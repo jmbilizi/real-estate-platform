@@ -157,6 +157,13 @@ with a fixed date. A failure means a spec reads the real clock.
     (`px-4`, `gap-2.5`, a 20px icon), so its icon and text sit under the icon and text of the bar.
     The "Where" panel has the width of the bar. The "What" panel is 352px wide, under the "What"
     field at the right. The phone pill and the phone sheet use the same 16px inset.
+  - **The header has the same space on the left and the right.** The brand mark starts at the gutter
+    and the More dots end at it, with no padding or margin after them. The More tap area never
+    covers the Account icon. Header icons and tab bar items are muted at rest and `text-ink` on
+    hover.
+  - **The page scrollbar takes no room.** On a mouse device `globals.css` hides the native page
+    scrollbar, and `PageScrollbar` draws a thin bar over the content, at the right edge and below
+    the header.
   - Account is a nav item. On `/account` and every page below it (`isAccountPath` in `NavBar.tsx`)
     it is the active item and no tab is. It gets the tab underline from `md`, and the brand color on
     a phone.

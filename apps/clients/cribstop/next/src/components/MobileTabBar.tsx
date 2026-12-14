@@ -80,8 +80,8 @@ export default function MobileTabBar() {
                 <span className="truncate">{tab.label}</span>
               </>
             );
-            const cls = `relative flex h-full min-h-11 w-full touch-manipulation flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors active:bg-surface-alt ${
-              active ? 'text-brand' : 'text-ink-muted'
+            const cls = `relative flex h-full min-h-11 w-full touch-manipulation flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors duration-150 active:bg-surface-alt ${
+              active ? 'text-brand' : 'text-ink-muted hover:text-ink'
             }`;
             return (
               <li key={tab.id} className="min-w-0">

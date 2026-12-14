@@ -441,16 +441,18 @@ describe('NavBar profile and right-side spacing', () => {
     }
   });
 
-  it('gives the More trigger the mirror margin of the logo, a tight glyph box and no extra gap', () => {
+  it('ends the More dots at the page gutter, as the logo starts at it', () => {
     mockUseApp.mockReturnValue(appValue(null));
     render(<NavBar />);
     const more = screen.getByLabelText('More options');
 
-    // From md: a 4px glyph box with -mr-1. On a phone: a 24px box with a 44px hit area.
-    expect(more.className).toContain('md:-mr-1');
+    // The box is the glyph: no fixed width, no padding, no margin past the gutter.
+    expect(more.className).toContain('w-auto');
+    expect(more.className).not.toMatch(/(^|\s)(md:)?(-?m[rx]|p[rx])-/);
     expect(more.className).toContain('h-6');
-    expect(more.className).toContain('md:w-1');
-    expect(more.className).toContain('max-md:before:-inset-x-2.5');
+    // The tap area is a pseudo element, so it takes no room in the row.
+    expect(more.className).toContain('before:-left-2');
+    expect(more.className).toContain('before:-right-4');
     expect(more.className).not.toContain('max-md:hidden');
     expect(more.querySelector('svg')?.getAttribute('viewBox')).toBe('10.2 3.2 3.6 17.6');
   });
@@ -460,7 +462,7 @@ describe('NavBar profile and right-side spacing', () => {
     const html = renderToStaticMarkup(<NavBar />);
 
     expect(html).toContain('viewBox="10.2 3.2 3.6 17.6"');
-    expect(html).toContain('h-6 w-6 shrink-0');
+    expect(html).toContain('h-6 w-auto shrink-0');
     expect(html).not.toContain('4.5px');
   });
 });

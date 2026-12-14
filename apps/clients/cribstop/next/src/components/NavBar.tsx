@@ -432,7 +432,7 @@ export default function NavBar() {
                  hydration. Only the menu behind them waits for the bundle. */
               <span
                 aria-hidden="true"
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-ink md:-mr-1 md:w-1 md:justify-end"
+                className="inline-flex h-6 w-auto shrink-0 items-center text-ink-muted"
               >
                 {MORE_ICON}
               </span>

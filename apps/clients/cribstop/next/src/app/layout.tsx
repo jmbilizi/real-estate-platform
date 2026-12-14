@@ -7,6 +7,7 @@ import QueryProvider from '@/components/QueryProvider';
 import SiteHeader from '@/components/SiteHeader';
 import Footer from '@/components/Footer';
 import MobileTabBar from '@/components/MobileTabBar';
+import PageScrollbar from '@/components/PageScrollbar';
 import AuthModalListener from '@/components/AuthModalListener';
 import ListingPanelHost from '@/components/listing/ListingPanelHost';
 import OnboardingListener from '@/components/OnboardingListener';
@@ -47,6 +48,7 @@ export default function RootLayout({
         <SiteOriginWarmer />
         <AnalyticsTracker />
         <WebVitalsReporter />
+        <PageScrollbar />
         <QueryProvider>
           <AppProvider>
             <SiteHeader />

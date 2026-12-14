@@ -57,6 +57,8 @@ export const Z_LAYERS = {
    * `searchBar` and nothing else, or the two layouts' labels are briefly legible at once.
    */
   searchBarMorphGhost: 56,
+  /** The page scrollbar drawn over the content (`PageScrollbar`). Its track starts below the header. */
+  pageScrollbar: 58,
   /** The full-screen mobile search experience. Still page chrome: a dialog covers it. */
   searchOverlay: 60,
   /**
