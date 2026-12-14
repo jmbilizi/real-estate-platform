@@ -142,9 +142,10 @@ export default function NavMenu({ signedIn, onAuth }: { signedIn: boolean; onAut
   return (
     <>
       {/*
-       * A bare glyph with no empty box space. The navbar flex gap sets the space to Account. -mr-1 mirrors
-       * the logo's -ml-1, so the dots end as far from the page edge as the logo starts. The pseudo element makes a 44px high tap area. It reaches into the gap on the left
-       * and to the page edge on the right, so it overlaps no neighbour and never overflows.
+       * The box is the glyph, with no padding or margin. So the dots end at the page gutter, as the
+       * logo starts at it, and the flex gap alone sets the space to Account. The pseudo element
+       * makes the tap area. It reaches 8px to the left, which ends inside the flex gap and the right
+       * padding of Account, so it never covers the Account icon. On a phone it reaches the page edge.
        */}
       <button
         ref={triggerRef}
@@ -157,7 +158,7 @@ export default function NavMenu({ signedIn, onAuth }: { signedIn: boolean; onAut
           if (Date.now() - closedAt.current < 300) return;
           setOpen((v) => !v);
         }}
-        className="relative inline-flex h-6 w-6 shrink-0 max-md:before:-inset-x-2.5 md:-mr-1 md:w-1 cursor-pointer items-center justify-center rounded md:justify-end text-ink before:absolute before:-inset-y-2.5 before:-left-1.5 before:-right-2 before:content-[''] md:before:-left-2 hover:text-ink-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1"
+        className="relative inline-flex h-6 w-auto shrink-0 cursor-pointer items-center rounded text-ink-muted transition-colors duration-150 before:absolute before:-inset-y-2.5 before:-left-2 before:-right-4 before:content-[''] md:before:-right-2 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1"
       >
         {MORE_ICON}
       </button>

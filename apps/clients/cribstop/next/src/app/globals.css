@@ -30,6 +30,50 @@
 .scrollbar-overlay::-webkit-scrollbar-thumb:hover {
   background-color: rgba(0, 0, 0, 0.36);
 }
+/*
+ * The page scrollbar takes no room, so the left and right gutters stay equal. Browsers removed
+ * `overflow: overlay`. On a mouse device the native page scrollbar is hidden, and `PageScrollbar`
+ * draws a thin bar over the content. A touch device keeps its native bar, which takes no room.
+ */
+.page-scrollbar {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  html {
+    scrollbar-width: none;
+  }
+  html::-webkit-scrollbar {
+    display: none;
+  }
+  .page-scrollbar {
+    display: block;
+  }
+}
+:root {
+  --scrollbar-thumb: rgba(0, 0, 0, 0.28);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.5);
+}
+/* A scroll area in a rounded panel. The track stops before the rounded corners. */
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+}
+.scrollbar-thin::-webkit-scrollbar-track {
+  margin-block: 8px;
+  background: transparent;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 4px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+@supports not selector(::-webkit-scrollbar) {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -54,7 +98,7 @@
   --navbar-h: 65px;
   /* The header search pill (md and up). `NavBar` reserves the slot and `CompactSearchBar` is fixed
      over it. Left = gutter + the 36px brand mark + the row gap. Width = what the tabs and the
-     right nav leave, with 16px spare for a classic scrollbar. The cap is 320px below `lg` and
+     right nav leave, with 16px spare. The cap is 320px below `lg` and
      440px from `lg`, so the pill never gets narrower as the window gets wider. Change these
      together with the row in `NavBar`. */
   --header-pill-left: 76px;

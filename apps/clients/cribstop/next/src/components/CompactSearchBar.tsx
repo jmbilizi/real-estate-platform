@@ -1085,7 +1085,7 @@ export default function CompactSearchBar({
   function renderWhatPanel(highlightRef: React.RefObject<HTMLDivElement | null>) {
     return (
       <div
-        className="search-panel-enter absolute right-0 z-[200] max-h-[70vh] w-[22rem] max-w-full origin-top-right overflow-y-auto rounded-2xl border border-surface-border bg-white shadow-card"
+        className="search-panel-enter absolute right-0 z-[200] max-h-[70vh] w-[22rem] max-w-full origin-top-right overflow-y-auto scrollbar-thin rounded-2xl border border-surface-border bg-white shadow-card"
         style={{ top: 'calc(100% + 8px)' }}
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -1197,7 +1197,7 @@ export default function CompactSearchBar({
         </div>
         <div
           ref={dropdownRef}
-          className={`relative max-h-[min(60vh,26rem)] overflow-y-auto pb-2 ${inputInBar ? 'pt-2' : ''}`}
+          className={`relative max-h-[min(60vh,26rem)] overflow-y-auto scrollbar-thin pb-2 ${inputInBar ? 'pt-2' : ''}`}
           onMouseLeave={() => clearHighlight(highlightRef)}
         >
           <div

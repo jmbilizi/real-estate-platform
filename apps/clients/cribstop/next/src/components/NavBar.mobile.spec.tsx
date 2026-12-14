@@ -84,7 +84,7 @@ describe('NavBar on a phone (#943)', () => {
     render(<NavBar />);
     const more = screen.getByRole('button', { name: 'More options' });
     expect(more.className).not.toContain('max-md:hidden');
-    expect(more.className).toContain('max-md:before:-inset-x-2.5');
+    expect(more.className).toContain('before:-left-2');
     expect(screen.queryByRole('link', { name: 'Saved' })).toBeNull();
   });
 
