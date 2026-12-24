@@ -251,9 +251,10 @@ with a fixed date. A failure means a spec reads the real clock.
   public client ID from the runtime `GOOGLE_CLIENT_ID` variable. The button stays hidden while it is
   `null` (unset, empty or the committed placeholder). `GoogleSignInButton.tsx` loads the GIS script
   and Google draws the button. The ID token goes to `/api/account/login/google`, which sets the same
-  cookies as `/api/account/login`. Local run: set `GOOGLE_CLIENT_ID` in the Next environment
-  (`next/.env.local`) and add `http://localhost:3000` as an authorized JavaScript origin. The CSP
-  `frame-src` lists `https://accounts.google.com` for the button frame.
+  cookies as `/api/account/login`. A `202` means the account needs a new-device code (#818). Local
+  run: set `GOOGLE_CLIENT_ID` in the Next environment (`next/.env.local`) and add
+  `http://localhost:3000` as an authorized JavaScript origin. The CSP `frame-src` lists
+  `https://accounts.google.com` for the button frame.
 - `next/scripts/check-legal-content.js` blocks the **prod** deploy while `src/content/legal/*.json`
   carries `isDraft: true` (#219). It runs only from the prod job in
   `.github/workflows/deploy-k8s-resources.yml`, keyed on `DEPLOYMENT_ENV=prod`. `DEPLOYMENT_ENV` is

@@ -127,24 +127,28 @@ export async function getGoogleClientId(): Promise<string | null> {
   }
 }
 
+export interface GoogleLoginResponse extends LoginResponse {
+  /** True when this sign-in opened the account. */
+  created?: boolean;
+}
+
 /**
  * Signs in, or signs up, with a Google ID token (#1049). A `401` means the token or the account
- * was refused and throws SignInFailedError. A `503` means Google sign-in is off.
+ * was refused and throws SignInFailedError. A `503` means Google sign-in is off. An account that
+ * asks for a new-device code throws DeviceCodeRequiredError (#818).
  */
 export async function loginWithGoogle(
   credential: string,
   remember = false,
-): Promise<LoginResponse> {
-  const res = await fetch('/api/account/login/google', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ credential, remember }),
-  });
+): Promise<GoogleLoginResponse> {
+  const res = await postJson('/api/account/login/google', { credential, remember });
   if (res.status === 401) throw new SignInFailedError();
-  if (res.status === 429) throw new RateLimitError(retryAfterSeconds(res));
-  if (res.status === 503) throw new CodesUnavailableError();
-  if (!res.ok) throw new Error(`Request failed (${res.status})`);
-  return (await res.json()) as LoginResponse;
+  const body = await res.json().catch(() => null);
+  if (res.status === 202 && body?.deviceCodeRequired === true) {
+    throw new DeviceCodeRequiredError(toTiming(body));
+  }
+  if (!res.ok || !body) throw new Error(`Request failed (${res.status})`);
+  return body as GoogleLoginResponse;
 }
 
 export async function logoutAccount(): Promise<void> {
@@ -568,7 +572,10 @@ export async function verifyDeviceSignIn(payload: {
   code: string;
   remember?: boolean;
 }): Promise<DeviceSignInResult> {
-  const res = await postJson('/api/account/login/device', payload);
+  return readDeviceSignIn(await postJson('/api/account/login/device', payload));
+}
+
+async function readDeviceSignIn(res: Response): Promise<DeviceSignInResult> {
   const body = await res.json().catch(() => null);
   if (res.ok) return { ok: true, session: body as LoginResponse };
   if (res.status === 401) throw new SignInFailedError();
@@ -581,6 +588,22 @@ export async function verifyDeviceSignIn(payload: {
     };
   }
   throw new Error('Unable to check the code');
+}
+
+/** Second step of a Google sign-in from a new device. The credential goes again with the code. */
+export async function verifyGoogleDeviceSignIn(payload: {
+  credential: string;
+  code: string;
+  remember?: boolean;
+}): Promise<DeviceSignInResult> {
+  return readDeviceSignIn(await postJson('/api/account/login/google', payload));
+}
+
+/** Sends a new device code for a Google sign-in. The credential gates the send. */
+export async function resendGoogleDeviceCode(credential: string): Promise<CodeTiming> {
+  const res = await postJson('/api/account/login/google', { credential });
+  if (res.status !== 202) throw new Error('Unable to send a new code');
+  return toTiming(await res.json().catch(() => null));
 }
 
 /** Sends a new device code. The password gates the send. */

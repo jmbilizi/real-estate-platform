@@ -18,6 +18,7 @@ import {
   identifyEmail,
   RateLimitError,
   resendDeviceCode,
+  resendGoogleDeviceCode,
   SignInFailedError,
   startPasswordReset,
   UndeliverableEmailError,
@@ -102,9 +103,11 @@ export default function AuthForm({
   const [loginFailed, setLoginFailed] = useState(false);
   // The code step serves sign-up and password reset. Its copy must stay neutral for a reset:
   // the server never says whether the address has an account.
-  const [codeFlow, setCodeFlow] = useState<'signup' | 'reset' | 'device'>('signup');
+  const [codeFlow, setCodeFlow] = useState<'signup' | 'reset' | 'device' | 'google'>('signup');
   // The password of a sign-in that waits for a device code. It lives in memory only.
   const [devicePassword, setDevicePassword] = useState<string | null>(null);
+  // The Google ID token of a sign-in that waits for a device code. It lives in memory only.
+  const [googleCredential, setGoogleCredential] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [codeTiming, setCodeTiming] = useState<CodeTiming>({
     resendAfterSeconds: 0,
@@ -118,7 +121,7 @@ export default function AuthForm({
   // The one-time sign-up proof. It lives in memory only: never in the URL, storage or logs.
   const [signupProof, setSignupProof] = useState<string | null>(null);
   const [resetProof, setResetProof] = useState<string | null>(null);
-  const { login, loginWithGoogle, completeDeviceLogin } = useApp();
+  const { login, loginWithGoogle, completeDeviceLogin, completeGoogleDeviceLogin } = useApp();
   const { toast } = useToast();
   const router = useRouter();
 
@@ -176,7 +179,10 @@ export default function AuthForm({
     setNotice(null);
     // A proof lives only while its own step shows.
     if (next !== 'resetPassword') setResetProof(null);
-    if (next !== 'code') setDevicePassword(null);
+    if (next !== 'code') {
+      setDevicePassword(null);
+      setGoogleCredential(null);
+    }
     if (next !== 'setPassword') setSignupProof(null);
   };
 
@@ -262,12 +268,23 @@ export default function AuthForm({
     setFormError(null);
     setIsSubmitting(true);
     try {
-      await loginWithGoogle(credential, remember);
+      const { created } = await loginWithGoogle(credential, remember);
+      if (created) trackAuth('auth_signup_done', { method: 'google', is_new_account: true });
       linkAnonToAccount();
-      toast('Welcome back!');
+      toast(created ? 'Welcome to Cribstop!' : 'Welcome back!');
       if (onSuccess) onSuccess();
       else router.push('/');
     } catch (err) {
+      if (err instanceof DeviceCodeRequiredError) {
+        // Google said yes and the account sent a code. Keep the credential in memory for the code step.
+        setGoogleCredential(credential);
+        setCodeFlow('google');
+        setCodeTiming(err.timing);
+        setCodeNotSent(err.timing.notSentReason);
+        setCodeRun((n) => n + 1);
+        goToStep('code');
+        return;
+      }
       trackAuth('auth_fail', {
         method: 'google',
         error_code:
@@ -346,6 +363,30 @@ export default function AuthForm({
       }
       throw err;
     }
+  };
+
+  // A refused credential is an expired Google sign-in most of the time. The user starts again.
+  const verifyGoogleCode = async (code: string) => {
+    try {
+      const outcome = await completeGoogleDeviceLogin(googleCredential ?? '', code, remember);
+      return outcome.ok
+        ? { ok: true as const, proof: '' }
+        : { ok: false as const, attemptsLeft: outcome.attemptsLeft };
+    } catch (err) {
+      if (err instanceof SignInFailedError) {
+        goToStep('email');
+        setFormError('That Google sign-in timed out. Start again.');
+        return { ok: false as const, attemptsLeft: null };
+      }
+      throw err;
+    }
+  };
+
+  const handleGoogleDeviceVerified = () => {
+    linkAnonToAccount();
+    toast('Welcome back!');
+    if (onSuccess) onSuccess();
+    else router.push('/');
   };
 
   const handleDeviceVerified = () => {
@@ -442,6 +483,9 @@ export default function AuthForm({
           )}
           {step === 'code' && codeFlow === 'device' && (
             <>You are signing in on a new device. Enter the 6-digit code we sent to {emailChip}.</>
+          )}
+          {step === 'code' && codeFlow === 'google' && (
+            <>You are signing in on a new device. Enter the 6-digit code we sent to your email.</>
           )}
           {step === 'setPassword' && <>Pick a password for {emailChip}.</>}
           {step === 'forgot' && "Enter your email and we'll send a code."}
@@ -653,16 +697,25 @@ export default function AuthForm({
                   ? trackAuth('auth_code_sent', { method: 'email_code', entry_point: codeFlow })
                   : trackAuth('auth_fail', { error_code: step.code })
               }
-              onVerified={codeFlow === 'device' ? handleDeviceVerified : handleVerified}
+              onVerified={
+                codeFlow === 'device'
+                  ? handleDeviceVerified
+                  : codeFlow === 'google'
+                    ? handleGoogleDeviceVerified
+                    : handleVerified
+              }
               onChangeEmail={() =>
                 goToStep(
                   codeFlow === 'reset' ? 'forgot' : codeFlow === 'device' ? 'password' : 'email',
                 )
               }
-              {...(codeFlow === 'device'
+              {...(codeFlow === 'device' || codeFlow === 'google'
                 ? {
-                    verify: verifyDeviceCode,
-                    resend: () => resendDeviceCode(email, devicePassword ?? ''),
+                    verify: codeFlow === 'google' ? verifyGoogleCode : verifyDeviceCode,
+                    resend: () =>
+                      codeFlow === 'google'
+                        ? resendGoogleDeviceCode(googleCredential ?? '')
+                        : resendDeviceCode(email, devicePassword ?? ''),
                     unavailableMessage: 'Sign-in codes are unavailable right now. Try again soon.',
                     focusOnMount: true,
                   }
