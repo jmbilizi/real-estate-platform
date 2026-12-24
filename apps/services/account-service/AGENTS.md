@@ -37,10 +37,15 @@ pnpm exec nx build account-service     # Also: lint, type-check, format
   verified address. An address match links the login (`AddLoginAsync`, provider `Google`). A new
   address makes a confirmed account with the `User` role. The session is the one `/account/login`
   issues: cookie with `useCookies`, bearer otherwise. A soft-deleted or locked account answers
-  `401 sign_in_failed` before any link or session. This path skips the new-device code, because
-  Google holds the sign-in factor. `ACCOUNT_SERVICE_GOOGLE_CLIENT_ID` sets the audience. Unset, or
-  the committed placeholder, makes the endpoint answer `503 google_unavailable`, and nothing fails
-  at startup. Tests: `Tests/Integration/GoogleSignInEndpointTests.cs`.
+  `401 sign_in_failed` before any link or session. An account with `RequireDeviceCode` on gets the
+  new-device challenge of `/account/login` before any link. The caller sends the same credential
+  with `code`, or with no code to get a new one. An address match on an unconfirmed account removes
+  the password, API keys, external logins and sessions first, because another person may hold them.
+  A new account answers with the header `X-Account-Created: true`. A lost race runs again.
+  `ACCOUNT_SERVICE_GOOGLE_CLIENT_ID` sets the audience. Unset, or the committed placeholder, makes
+  the endpoint answer `503 google_unavailable`, and nothing fails at startup. Tests:
+  `Tests/Integration/GoogleSignInEndpointTests.cs`,
+  `Tests/Integration/GoogleSignInAccountSafetyTests.cs`.
 - **Identity keeps `login`, `refresh` and `manage/*`.** They stay `MapIdentityApi`'s own handlers.
   `Routes/IdentityEndpoints.cs` maps Identity into a detached route builder and hides the five
   retired routes before the app sees them. Hand-mapping the kept endpoints would copy Identity's
@@ -285,7 +290,9 @@ pnpm exec nx build account-service     # Also: lint, type-check, format
   It shares `AccountRecoveryThrottleFilter` (scope `secure`). A bad, used or expired token gives one
   `400 invalid_token`. A GET does nothing.
 - One transaction: use the token (`Version` concurrency token, one winner), restore the old email,
-  null `PasswordHash`, drop pending email changes, rotate the stamp, write a `SecureAccount` event.
+  remove the credentials, rotate the stamp, write a `SecureAccount` event.
+  `Helpers/AccountCredentials.cs` nulls `PasswordHash`, revokes API keys and removes external logins
+  and pending email changes. A new credential type must be removed there too.
 - Restore only for an `EmailChanged` token, an unused `EmailChangeRestores` row of that change that
   has not passed `RestoreUntil`, and an address no other account holds. The check runs inside the
   transaction. A lost race on the user-name index retries the call without the restore.
@@ -306,8 +313,8 @@ pnpm exec nx build account-service     # Also: lint, type-check, format
 
 ## Email code on a new device (#818)
 
-- Off by default. `ApplicationUser.RequireDeviceCode` is the setting. A password sign-in from an
-  unrecognized device then needs an emailed `NewDeviceSignIn` code (`EmailCodeService`, same
+- Off by default. `ApplicationUser.RequireDeviceCode` is the setting. A password or Google sign-in
+  from an unrecognized device then needs an emailed `NewDeviceSignIn` code (`EmailCodeService`, same
   cooldown, caps and lock as every code flow).
 - `Helpers/DeviceSignInFilter.cs` runs over Identity's `/login`. Only a correct password gets the
   challenge: `401 { error: "device_code_required", resendAfterSeconds, expiresInSeconds, reason }`.

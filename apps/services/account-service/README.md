@@ -177,8 +177,9 @@ answers `204`. It signs nobody in.
 goes to the new address. `verify` swaps the address and signs the caller in again.
 
 **Secure account.** Each security notice carries a "This wasn't me" link. `POST /account/secure`
-takes the token, restores the old email after an email change, removes the password and ends every
-session. The owner then sets a password by the reset flow.
+takes the token, restores the old email after an email change, removes the password, the API keys
+and the linked Google logins, and ends every session. The owner then sets a password by the reset
+flow.
 
 ### Code design
 

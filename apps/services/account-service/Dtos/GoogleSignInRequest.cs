@@ -9,4 +9,7 @@ internal sealed class GoogleSignInRequest
 {
     /// <summary>Gets or sets the Google ID token (the GIS <c>credential</c>).</summary>
     public string? Credential { get; set; }
+
+    /// <summary>Gets or sets the emailed new-device code. Absent on the first call, and to ask for a new code.</summary>
+    public string? Code { get; set; }
 }
