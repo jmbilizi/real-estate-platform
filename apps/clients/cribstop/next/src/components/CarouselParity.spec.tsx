@@ -35,7 +35,7 @@ describe('carousel parity between NeighborhoodRow and ListingRow (#508)', () => 
     const listing = scrollerOf(a.container).className;
     const hood = scrollerOf(b.container).className;
     expect(hood).toBe(listing);
-    expect(hood).toContain('-mr-6');
+    expect(hood).toContain('-mr-4');
     expect(hood).toContain('sm:-mr-3');
     expect(hood).toContain('gap-3');
     expect(hood).toContain('sm:gap-5');
@@ -50,7 +50,7 @@ describe('carousel parity between NeighborhoodRow and ListingRow (#508)', () => 
       .getByRole('link', { name: 'Columbia Heights' })
       .closest('div')!.parentElement!;
     expect(widths(tile)).toEqual(widths(card));
-    expect(widths(tile)).toContain('2xl:w-[calc((100%-7.5rem)/7)]');
+    expect(widths(tile)).toContain('3xl:w-[calc((100%-7.5rem)/7)]');
     expect(widths(tile)).toContain('w-[42%]');
   });
 });

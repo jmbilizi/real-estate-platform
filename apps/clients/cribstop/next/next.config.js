@@ -17,6 +17,10 @@ const nextConfig = {
       { protocol: 'https', hostname: 'picsum.photos' },
     ],
   },
+  // Saved homes moved under the account (/account/favorites). Old links keep working.
+  async redirects() {
+    return [{ source: '/favorites', destination: '/account/favorites', permanent: true }];
+  },
   // frame-src is the only directive set. It limits iframes to the tour hosts the gallery embeds (#573, #590).
   // frame-src also checks every redirect target, so list the host a tour URL redirects to.
   // accounts.google.com is the "Continue with Google" button frame (#1049). Google Identity

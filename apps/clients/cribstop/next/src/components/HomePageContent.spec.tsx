@@ -180,7 +180,9 @@ describe('HomePageContent', () => {
 
       for (const [query] of mockedSearchListings.mock.calls) {
         // Rows that dedupe against each other fetch 7 extra cards (#873).
-        const dedupes = ['near-you', 'just-listed', 'price-drops'].includes(rowKind(query));
+        const dedupes = ['near-you', 'just-listed', 'coming-soon', 'price-drops'].includes(
+          rowKind(query),
+        );
         expect(query).toMatchObject({ skipTotal: true, pageSize: dedupes ? 15 : 8 });
       }
     });
@@ -614,6 +616,7 @@ describe('HomePageContent', () => {
       nearYou: ReturnType<typeof cards>;
       justListed: ReturnType<typeof cards>;
       priceDrops?: ReturnType<typeof cards>;
+      comingSoon?: ReturnType<typeof cards>;
     }) =>
       mockedSearchListings.mockImplementation((q: Query) => {
         if (q.listingType !== 'sale') return Promise.resolve(envelope([aListingCardRow()]));
@@ -622,6 +625,8 @@ describe('HomePageContent', () => {
         if (kind === 'just-listed') return Promise.resolve(envelope(rows.justListed));
         if (kind === 'price-drops')
           return Promise.resolve(envelope(rows.priceDrops ?? cards(1, 15)));
+        if (kind === 'coming-soon' && rows.comingSoon)
+          return Promise.resolve(envelope(rows.comingSoon));
         return Promise.resolve(envelope([aListingCardRow()]));
       });
 
@@ -638,6 +643,20 @@ describe('HomePageContent', () => {
         expect(near.has(pid(n))).toBe(true);
         expect(newest.has(pid(n))).toBe(false);
       }
+    });
+
+    it('drops from the Coming Soon row every card an earlier row shows, even a short row (#1048)', async () => {
+      mockRegionFetch({ city: 'Baltimore', state: 'MD' });
+      mockSaleRows({ nearYou: cards(1, 15), justListed: cards(20, 34), comingSoon: cards(5, 9) });
+
+      renderWithClient(<HomePageContent />);
+
+      const title = 'Be first to see homes coming for sale';
+      await screen.findByText('Homes for sale near you');
+      await waitFor(() => expect(linksIn(title).has(pid(8))).toBe(true));
+      const soon = linksIn(title);
+      for (const n of [5, 6, 7]) expect(soon.has(pid(n))).toBe(false);
+      expect(soon.has(pid(9))).toBe(true);
     });
 
     it('keeps the original cards when the drop would leave fewer than 4', async () => {
@@ -1142,12 +1161,15 @@ describe('HomePageContent', () => {
       expect(screen.getByText('Real, licensed listings')).toBeInTheDocument();
     });
 
-    it('shows an "Updated" freshness tile from dataUpdatedAt', async () => {
+    it('states the freshness one time, in the trust-block title', async () => {
       renderWithClient(<HomePageContent />);
-      await waitFor(() => expect(screen.getByText('Updated')).toBeInTheDocument());
+      await waitFor(() => expect(screen.getAllByText(/^Real listings, updated /)).toHaveLength(1));
+      // No tile repeats the title's freshness or the sentence's states.
+      expect(screen.queryByText('Updated')).not.toBeInTheDocument();
+      expect(screen.queryByText('States licensed')).not.toBeInTheDocument();
     });
 
-    it('omits the "Updated" tile when dataUpdatedAt is null', async () => {
+    it('states no freshness when dataUpdatedAt is null', async () => {
       mockedGetListingsMeta.mockResolvedValue({
         dataUpdatedAt: null,
         sources: ['internal'],
@@ -1156,7 +1178,7 @@ describe('HomePageContent', () => {
 
       renderWithClient(<HomePageContent />);
       await screen.findByText('Cheapest homes for sale');
-      expect(screen.queryByText('Updated')).not.toBeInTheDocument();
+      expect(screen.queryByText(/updated /)).not.toBeInTheDocument();
     });
 
     /** #438. "Updated X ago" is the last successful sync, never the newest listing timestamp. */
@@ -1272,80 +1294,15 @@ describe('HomePageContent', () => {
     });
   });
 
-  describe('recently viewed row (#366)', () => {
-    const TITLE = 'Recently viewed';
-    beforeEach(() => mockedRecentSaved.mockResolvedValue([]));
-    const card = (id: string, address: string) =>
-      aListingCardRow({ id, propertyId: `p-${id}`, address });
+  it('shows no recently viewed row: it lives on /account/recently-viewed', async () => {
+    mockUser = { email: 'a@b.co' };
+    mockedRecentSaved.mockResolvedValue([]);
 
-    it('renders the resolved cards, newest first, for a signed-in user', async () => {
-      mockUser = { email: 'a@b.co' };
-      mockedViewedIds.mockResolvedValue(['L2', 'L1']);
-      mockedByIds.mockResolvedValue([card('L2', '2 Newest St'), card('L1', '1 Older St')]);
+    renderWithClient(<HomePageContent />);
 
-      renderWithClient(<HomePageContent />);
-
-      expect(await screen.findByText(TITLE)).toBeInTheDocument();
-      expect(mockedByIds.mock.calls[0][0]).toEqual(['L2', 'L1']);
-      const newest = await screen.findByText(/2 Newest St/);
-      const older = await screen.findByText(/1 Older St/);
-      expect(newest.compareDocumentPosition(older) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    });
-
-    it('sits after the near-you rows and before coming soon', async () => {
-      mockUser = { email: 'a@b.co' };
-      mockRegionFetch({ city: 'Rockville', state: 'MD' });
-      mockedViewedIds.mockResolvedValue(['L1']);
-      mockedByIds.mockResolvedValue([card('L1', '1 Older St')]);
-
-      renderWithClient(<HomePageContent />);
-
-      const heading = await screen.findByText(TITLE);
-      const coming = await screen.findByText('Be first to see homes coming for sale');
-      expect(
-        heading.compareDocumentPosition(coming) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
-    });
-
-    it('is absent and makes no call when signed out', async () => {
-      renderWithClient(<HomePageContent />);
-
-      expect(await screen.findByText('Newest homes for sale')).toBeInTheDocument();
-      await waitFor(() => expect(screen.queryByText(TITLE)).not.toBeInTheDocument());
-      expect(mockedViewedIds).not.toHaveBeenCalled();
-    });
-
-    it('is absent for a signed-in user with an empty list, and looks up nothing', async () => {
-      mockUser = { email: 'a@b.co' };
-
-      renderWithClient(<HomePageContent />);
-
-      await waitFor(() => expect(mockedViewedIds).toHaveBeenCalled());
-      expect(await screen.findByText('Newest homes for sale')).toBeInTheDocument();
-      await waitFor(() => expect(screen.queryByText(TITLE)).not.toBeInTheDocument());
-      expect(mockedByIds).not.toHaveBeenCalled();
-    });
-
-    it('skips a listing that no longer resolves', async () => {
-      mockUser = { email: 'a@b.co' };
-      mockedViewedIds.mockResolvedValue(['L2', 'GONE', 'L1']);
-      mockedByIds.mockResolvedValue([card('L2', '2 Newest St'), card('L1', '1 Older St')]);
-
-      renderWithClient(<HomePageContent />);
-
-      expect(await screen.findByText(/2 Newest St/)).toBeInTheDocument();
-      expect(screen.getAllByText(/Newest St|Older St/)).toHaveLength(2);
-    });
-
-    it('hides the row, not the page, when the read fails', async () => {
-      mockUser = { email: 'a@b.co' };
-      mockedViewedIds.mockRejectedValue(new Error('503'));
-
-      renderWithClient(<HomePageContent />);
-
-      expect(await screen.findByText('Newest homes for sale')).toBeInTheDocument();
-      await waitFor(() => expect(screen.queryByText(TITLE)).not.toBeInTheDocument());
-    });
+    expect(await screen.findByText('Newest homes for sale')).toBeInTheDocument();
+    expect(screen.queryByText('Recently viewed')).not.toBeInTheDocument();
+    expect(mockedViewedIds).not.toHaveBeenCalled();
   });
 
   describe('one batch request for the rows (#960)', () => {
@@ -1436,8 +1393,11 @@ describe('HomePageContent', () => {
       const title = await screen.findByText('Price drops on homes for sale');
       const hrefOf = () =>
         title.closest('section')?.querySelector('a[href*="priceReduced"]')?.getAttribute('href');
-      await waitFor(() => expect(hrefOf()).toContain('state=MD'));
-      expect(hrefOf()).not.toContain('city=');
+      // Wait for the widened link itself. The first link names the city, before the scope arrives.
+      await waitFor(() => {
+        expect(hrefOf()).toContain('state=MD');
+        expect(hrefOf()).not.toContain('city=');
+      });
     });
   });
 });
