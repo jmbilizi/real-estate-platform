@@ -89,20 +89,70 @@ describe('the count source (#1050)', () => {
     expect(buildSearchQuery(searchRequestSchema.parse({})).where).toContain(collapseCondition());
   });
 
-  it('counts with the row query WHERE and params, and reads the page from the view', async () => {
+  it('counts the scope, then the collapse, with the row query params', async () => {
     const calls: { text: string; values?: unknown[] }[] = [];
     const request = searchRequestSchema.parse({ listingType: 'sale', city: 'Bethesda', beds: '2' });
-    const { where, params } = buildSearchQuery(request);
+    const { scope, params } = buildSearchQuery(request);
 
     const envelope = await searchListings(fakePool(calls), request);
 
     const count = calls.find((call) => /count\(\*\)::int AS total/i.test(call.text));
-    expect(count?.text).toContain(`FROM ${COUNT_SOURCE_SQL} WHERE ${where}`);
+    expect(count?.text).toContain(`FROM ${COUNT_SOURCE_SQL} WHERE ${scope} OFFSET 0) v`);
+    expect(count?.text).toContain('s.property_id = v.property_id');
+    // Read from the fence, `property_type` costs a `properties` lookup for every row of the city.
+    expect(count?.text).not.toContain('v.property_type');
     expect(count?.values).toEqual(params);
-    expect(calls.find((call) => /LIMIT \$\d+/.test(call.text))?.text).toContain(
-      'FROM listing_search_v v',
-    );
     expect(envelope.total).toBe(7);
+  });
+
+  describe('the page query (#1050)', () => {
+    const pageOf = async (input: Record<string, string>) => {
+      const calls: { text: string; values?: unknown[] }[] = [];
+      const request = searchRequestSchema.parse(input);
+      await searchListings(fakePool(calls), request);
+      const pages = calls.filter((call) => /LIMIT \$\d+ OFFSET/.test(call.text));
+      expect(pages).toHaveLength(1);
+      const [head = '', outer = ''] = (pages[0]?.text ?? '').split(') page\n');
+      const inner = head.slice(head.indexOf('(SELECT v.id'));
+      return { inner, outer, values: pages[0]?.values, ...buildSearchQuery(request) };
+    };
+
+    it('joins the view, the media and the prices to the picked ids only', async () => {
+      const { inner, outer, values, params, orderBy } = await pageOf({
+        city: 'Bethesda',
+        sort: 'newest',
+        page: '3',
+        pageSize: '24',
+      });
+      expect(inner).not.toContain('listing_media');
+      expect(inner).not.toContain('listing_search_v');
+      expect(outer).toContain('JOIN listing_search_v v ON v.id = page.id');
+      expect(outer).toContain('listing_media');
+      expect(outer).toContain(`ORDER BY ${orderBy}`);
+      expect(values).toEqual([...params, 24, 48]);
+    });
+
+    it.each<Record<string, string>>([{ city: 'Bethesda' }, { state: 'MD' }, { zip: '20814' }])(
+      'sorts the scope of one place before the collapse: %j',
+      async (place) => {
+        const { inner, scope, orderBy } = await pageOf(place);
+        expect(inner).toContain(
+          `FROM ${COUNT_SOURCE_SQL} WHERE ${scope} ORDER BY ${orderBy} OFFSET 0) v`,
+        );
+        expect(inner).toContain('s.property_id = v.property_id');
+        expect(inner).not.toContain('v.property_type');
+      },
+    );
+
+    it.each<Record<string, string>>([
+      {},
+      { city: 'Bethesda', listingType: 'sold' },
+      { city: 'Bethesda', query: 'oak' },
+    ])('walks a sort index when the place index does not hold the scope: %j', async (input) => {
+      const { inner, where } = await pageOf(input);
+      expect(inner).toContain(`FROM listing_search_v v WHERE ${where}`);
+      expect(inner).not.toContain('OFFSET 0');
+    });
   });
 
   it('counts a free-text search through the view', async () => {
