@@ -246,6 +246,12 @@ Provider mapping (Claude only — keep vendor names out of the rest of this guid
   `/code-review` stalls, review `git diff` by hand. `dev:review-range` also exits 1 when
   `NX_WORKSPACE_ROOT_PATH` names a tree other than the current worktree.
 - `tag:runtime:*` commands miss new projects until `pnpm run nx:reset`.
+- **An inherited `NX_WORKSPACE_ROOT_PATH` makes `nx` validate another tree (#318).** Nx obeys the
+  variable over the current directory. In a worktree under `.claude/worktrees/`, `nx test` then
+  reads the primary checkout and reports a pass for code it never read. A worktree with no override
+  resolves its own root and its own `.nx/` cache. Unset the variable. The Claude `PreToolUse` hook
+  `.agents/hooks/enforce-pnpm-wrappers.js` blocks `pnpm exec nx` when the variable names another
+  tree. A raw shell outside that hook has no guard.
 - **Nx runs without the .NET SDK.** `nx.json` loads `@nx/dotnet` through
   `tools/nx/optional-dotnet-plugin.js`. Each graph build checks for `dotnet`. If it exists, the real
   plugin runs. If not, the graph has no inferred .NET targets or dependencies. A `dotnet` that

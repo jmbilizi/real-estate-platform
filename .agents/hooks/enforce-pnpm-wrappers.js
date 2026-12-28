@@ -12,6 +12,11 @@
  * guardrail, not a security boundary.
  */
 
+const path = require('node:path');
+const { checkNxRootMismatch } = require(
+  path.join(__dirname, '..', '..', 'tools', 'nx', 'root-guard'),
+);
+
 let input = '';
 process.stdin.on('data', (chunk) => (input += chunk));
 process.stdin.on('end', () => {
@@ -69,6 +74,18 @@ process.stdin.on('end', () => {
       fix: 'never force-push in this repo (repo rule #4)',
     },
   ];
+
+  // #318: an inherited NX_WORKSPACE_ROOT_PATH makes nx validate another tree.
+  if (segments.some((segment) => /^\s*pnpm\s+(exec\s+)?nx\b/.test(segment))) {
+    const mismatch = checkNxRootMismatch(
+      process.env.NX_WORKSPACE_ROOT_PATH,
+      process.env.CLAUDE_PROJECT_DIR || process.cwd(),
+    );
+    if (mismatch) {
+      process.stderr.write(`Blocked: ${mismatch}\n`);
+      process.exit(2);
+    }
+  }
 
   for (const segment of segments) {
     for (const rule of rules) {
