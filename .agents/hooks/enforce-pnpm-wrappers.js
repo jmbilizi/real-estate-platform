@@ -13,16 +13,26 @@
  */
 
 const path = require('node:path');
-const { checkNxRootMismatch } = require(
-  path.join(__dirname, '..', '..', 'tools', 'nx', 'root-guard'),
-);
+
+/** Load the #318 guard. A missing or broken module disables only that check. */
+function loadNxRootGuard() {
+  try {
+    return require(path.join(__dirname, '..', '..', 'tools', 'nx', 'root-guard'))
+      .checkNxRootMismatch;
+  } catch {
+    return null;
+  }
+}
 
 let input = '';
 process.stdin.on('data', (chunk) => (input += chunk));
 process.stdin.on('end', () => {
   let command = '';
+  let payloadCwd;
   try {
-    command = JSON.parse(input)?.tool_input?.command ?? '';
+    const payload = JSON.parse(input);
+    command = payload?.tool_input?.command ?? '';
+    payloadCwd = payload?.cwd;
   } catch {
     process.exit(0); // fail open on malformed input
   }
@@ -77,10 +87,17 @@ process.stdin.on('end', () => {
 
   // #318: an inherited NX_WORKSPACE_ROOT_PATH makes nx validate another tree.
   if (segments.some((segment) => /^\s*pnpm\s+(exec\s+)?nx\b/.test(segment))) {
-    const mismatch = checkNxRootMismatch(
-      process.env.NX_WORKSPACE_ROOT_PATH,
-      process.env.CLAUDE_PROJECT_DIR || process.cwd(),
-    );
+    // The payload cwd is the lane's tree. CLAUDE_PROJECT_DIR can stay on the primary checkout.
+    const check = loadNxRootGuard();
+    let mismatch = null;
+    try {
+      mismatch = check?.(
+        process.env.NX_WORKSPACE_ROOT_PATH,
+        payloadCwd || process.env.CLAUDE_PROJECT_DIR || process.cwd(),
+      );
+    } catch {
+      mismatch = null;
+    }
     if (mismatch) {
       process.stderr.write(`Blocked: ${mismatch}\n`);
       process.exit(2);
