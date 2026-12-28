@@ -13,8 +13,10 @@ import {
   getProfile,
   getSession,
   loginAccount,
+  loginWithGoogle,
   logoutAccount,
   verifyDeviceSignIn,
+  verifyGoogleDeviceSignIn,
 } from '@/lib/api/account';
 import { store } from '@/lib/store/store';
 import { openAuthModal } from '@/lib/auth-modal';
@@ -84,6 +86,14 @@ interface AppContextValue {
   savedHomes: SavedEntry[];
   savedPropertyIds: Set<string>;
   login: (email: string, password: string, remember?: boolean) => Promise<void>;
+  /** Signs in, or signs up, with a Google ID token (#1049). `created` marks a new account. */
+  loginWithGoogle: (credential: string, remember?: boolean) => Promise<{ created: boolean }>;
+  /** Finishes a Google sign-in from a new device with the emailed code. */
+  completeGoogleDeviceLogin: (
+    credential: string,
+    code: string,
+    remember?: boolean,
+  ) => Promise<DeviceSignInResult>;
   completeSignup: (
     email: string,
     signupProof: string,
@@ -362,6 +372,24 @@ export function useApp(): AppContextValue {
     [startSession],
   );
 
+  const loginWithGoogleUser = useCallback(
+    async (credential: string, remember?: boolean) => {
+      const res = await loginWithGoogle(credential, remember);
+      await startSession(res.email, res);
+      return { created: res.created === true };
+    },
+    [startSession],
+  );
+
+  const completeGoogleDeviceLoginUser = useCallback(
+    async (credential: string, code: string, remember?: boolean) => {
+      const outcome = await verifyGoogleDeviceSignIn({ credential, code, remember });
+      if (outcome.ok) await startSession(outcome.session.email, outcome.session);
+      return outcome;
+    },
+    [startSession],
+  );
+
   const completeDeviceLoginUser = useCallback(
     async (email: string, password: string, code: string, remember?: boolean) => {
       const outcome = await verifyDeviceSignIn({ email, password, code, remember });
@@ -532,6 +560,8 @@ export function useApp(): AppContextValue {
     savedHomes,
     savedPropertyIds,
     login: loginUser,
+    loginWithGoogle: loginWithGoogleUser,
+    completeGoogleDeviceLogin: completeGoogleDeviceLoginUser,
     completeSignup: completeSignupUser,
     completeDeviceLogin: completeDeviceLoginUser,
     logout: logoutUser,

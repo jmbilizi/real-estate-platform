@@ -12,12 +12,24 @@ import { linkAnonToAccount, trackEvent } from '@/lib/analytics';
 
 const login = jest.fn();
 const completeSignup = jest.fn();
-jest.mock('@/lib/context', () => ({ useApp: () => ({ login, completeSignup }) }));
+const loginWithGoogle = jest.fn();
+jest.mock('@/lib/context', () => ({
+  useApp: () => ({ login, completeSignup, loginWithGoogle }),
+}));
+jest.mock('@/components/GoogleSignInButton', () => ({
+  __esModule: true,
+  default: ({ onCredential }: { onCredential: (credential: string) => void }) => (
+    <button type="button" onClick={() => onCredential('id-token')}>
+      Google
+    </button>
+  ),
+}));
 jest.mock('@/lib/useToast', () => ({ useToast: () => ({ toast: jest.fn() }) }));
 jest.mock('@/lib/analytics', () => ({ trackEvent: jest.fn(), linkAnonToAccount: jest.fn() }));
 jest.mock('@/lib/api/account', () => ({
   ...jest.requireActual('@/lib/api/account'),
   identifyEmail: jest.fn(),
+  getGoogleClientId: jest.fn().mockResolvedValue('client-1'),
   verifySignupCode: jest.fn(),
   getPasswordPolicy: jest.fn().mockResolvedValue({
     minLength: 8,
@@ -149,6 +161,23 @@ describe('AuthForm funnel events (#827)', () => {
       is_new_account: true,
     });
     expect(mockLink).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])('records auth_signup_done for Google only for a new account (%s)', async (created, count) => {
+    loginWithGoogle.mockResolvedValue({ created });
+    renderForm();
+    fireEvent.click(await screen.findByRole('button', { name: 'Google' }));
+    await waitFor(() => expect(mockLink).toHaveBeenCalledTimes(1));
+    expect(callsOf('auth_signup_done')).toHaveLength(count);
+    if (created) {
+      expect(callsOf('auth_signup_done')[0][1].props).toEqual({
+        method: 'google',
+        is_new_account: true,
+      });
+    }
   });
 
   it('records auth_fail password_rejected once for a rejected password, with no link', async () => {

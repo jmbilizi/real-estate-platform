@@ -230,7 +230,12 @@ internal static class DeviceSignIn
         return app;
     }
 
-    private static async Task IssueDeviceAsync(DeviceTrustService devices, HttpContext http, string userId)
+    /// <summary>Approves the calling device and puts its token in the response headers.</summary>
+    /// <param name="devices">The trusted device service.</param>
+    /// <param name="http">The request.</param>
+    /// <param name="userId">The account.</param>
+    /// <returns>A task that completes when the headers are set.</returns>
+    internal static async Task IssueDeviceAsync(DeviceTrustService devices, HttpContext http, string userId)
     {
         var token = await devices.IssueAsync(userId, http.Request.Headers[DeviceTrustService.LabelHeader].ToString(), http.RequestAborted)
             .ConfigureAwait(false);
@@ -242,6 +247,16 @@ internal static class DeviceSignIn
         http.Response.Headers[DeviceTrustService.IssuedTokenHeader] = token;
         http.Response.Headers[DeviceTrustService.IssuedMaxAgeHeader] =
             ((int)devices.Lifetime.TotalSeconds).ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>A <c>429</c> with <c>Retry-After</c>.</summary>
+    /// <param name="http">The request.</param>
+    /// <param name="retryAfterSeconds">The wait in seconds.</param>
+    /// <returns>The result.</returns>
+    internal static IResult Limited(HttpContext http, int retryAfterSeconds)
+    {
+        http.Response.Headers.RetryAfter = Math.Max(1, retryAfterSeconds).ToString(CultureInfo.InvariantCulture);
+        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
     }
 
     /// <summary>Finds the account and checks the password. A wrong password counts toward the lock.</summary>
@@ -265,12 +280,6 @@ internal static class DeviceSignIn
 
         var check = await signInManager.CheckPasswordSignInAsync(user, password, lockoutOnFailure: true).ConfigureAwait(false);
         return check.Succeeded ? (user, null) : (null, failed);
-    }
-
-    private static IResult Limited(HttpContext http, int retryAfterSeconds)
-    {
-        http.Response.Headers.RetryAfter = Math.Max(1, retryAfterSeconds).ToString(CultureInfo.InvariantCulture);
-        return Results.StatusCode(StatusCodes.Status429TooManyRequests);
     }
 
     private static IResult SessionRequired() =>

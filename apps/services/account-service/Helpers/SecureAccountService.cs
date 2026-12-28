@@ -14,7 +14,7 @@ namespace AccountService.Helpers;
 
 /// <summary>
 /// The "This wasn't me" link of #662. A valid token is used up once. In one transaction the service
-/// then ends every session, drops the password, and writes the audit row. If the token is for an
+/// then ends every session, drops the password, the API keys and the linked Google logins, and writes the audit row. If the token is for an
 /// email change that is inside its restore window and the old address is free, the old address comes
 /// back in the same transaction.
 /// </summary>
@@ -141,25 +141,7 @@ internal sealed class SecureAccountService(
 
                 var restored = outcome == RestoreOutcome.Restored;
 
-                // No hash means no password sign-in. The owner sets a new password by emailed code.
-                user.PasswordHash = null;
-                user.UpdatedAt = now;
-
-                // A key is a credential the stamp does not cover. The thief may hold one.
-                var keys = await db.ApiKeys
-                    .Where(k => k.UserId == user.Id && k.RevokedAt == null)
-                    .ToListAsync(cancellationToken)
-                    .ConfigureAwait(false);
-                foreach (var apiKey in keys)
-                {
-                    apiKey.RevokedAt = now;
-                }
-
-                var pending = await db.PendingEmailChanges
-                    .Where(p => p.UserId == user.Id)
-                    .ToListAsync(cancellationToken)
-                    .ConfigureAwait(false);
-                db.PendingEmailChanges.RemoveRange(pending);
+                await AccountCredentials.StageRemovalAsync(db, user, now, cancellationToken).ConfigureAwait(false);
 
                 // Saves the user with the new stamp. The stamp ends every cookie and bearer session.
                 var stamped = await users.UpdateSecurityStampAsync(user).ConfigureAwait(false);

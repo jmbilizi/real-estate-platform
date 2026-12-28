@@ -5,6 +5,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using AccountService.Configuration;
 using AccountService.Data;
 using AccountService.Helpers;
 using AccountService.Models;
@@ -73,6 +74,30 @@ namespace AccountService.Tests.Integration
             await ResetByCodeAsync(factory, anonymous, Old);
             (await anonymous.PostAsJsonAsync("/account/login", new { email = Old, password = NewPassword })).StatusCode
                 .Should().Be(HttpStatusCode.OK);
+        }
+
+        [Fact]
+        public async Task Secure_RemovesALinkedGoogleLogin_SoTheThiefCannotSignInWithGoogle()
+        {
+            using var recording = NoCooldown();
+            using var factory = recording.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            {
+                services.Configure<GoogleSignInOptions>(options => options.ClientId = "test-client");
+                services.AddSingleton<IGoogleIdTokenValidator>(new ThiefGoogle());
+            }));
+            var id = await CreateAccountAsync(factory, Old);
+            using var client = await SignInAsync(factory, Old);
+            await ChangeEmailAsync(client, recording);
+            using var anonymous = factory.CreateClient();
+            (await anonymous.PostAsJsonAsync("/account/login/google", new { credential = "thief" })).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await LoginOwnersAsync(factory)).Should().Equal(id);
+
+            (await anonymous.PostAsJsonAsync(SecurePath, new { token = TokenFor(recording, AccountSecurityEvent.EmailChanged) }))
+                .StatusCode.Should().Be(HttpStatusCode.OK);
+
+            (await LoginOwnersAsync(factory)).Should().BeEmpty();
+            (await anonymous.PostAsJsonAsync("/account/login/google", new { credential = "thief" })).StatusCode.Should().Be(HttpStatusCode.OK);
+            (await LoginOwnersAsync(factory)).Should().ContainSingle().Which.Should().NotBe(id, "the thief's Google login opens a new account, not the owner's");
         }
 
         [Fact]
@@ -368,6 +393,12 @@ namespace AccountService.Tests.Integration
             return await scope.ServiceProvider.GetRequiredService<AccountDbContext>().Users.AsNoTracking().SingleAsync(u => u.Id == id);
         }
 
+        private static async Task<List<string>> LoginOwnersAsync(WebApplicationFactory<TestEntryPoint> factory)
+        {
+            using var scope = factory.Services.CreateScope();
+            return await scope.ServiceProvider.GetRequiredService<AccountDbContext>().UserLogins.AsNoTracking().Select(l => l.UserId).ToListAsync();
+        }
+
         private static async Task AddApiKeyAsync(AccountRecoveryFactory factory, string userId)
         {
             using var scope = factory.Services.CreateScope();
@@ -398,6 +429,12 @@ namespace AccountService.Tests.Integration
         {
             using var scope = factory.Services.CreateScope();
             return await scope.ServiceProvider.GetRequiredService<AccountDbContext>().AccountSecurityEvents.AsNoTracking().ToListAsync();
+        }
+
+        private sealed class ThiefGoogle : IGoogleIdTokenValidator
+        {
+            public Task<GoogleIdentity?> ValidateAsync(string idToken, string clientId, CancellationToken cancellationToken = default) =>
+                Task.FromResult<GoogleIdentity?>(new GoogleIdentity("thief-sub", New, true));
         }
     }
 }
