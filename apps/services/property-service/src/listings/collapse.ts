@@ -147,19 +147,35 @@ function beatsConditions(subject: SubjectColumns): string {
 }
 
 /**
+ * The two tests of the collapse, for a caller that must count them apart (#1050).
+ * `sibling` is true when another live record of the same property exists. `unbeaten` is true when
+ * no better record of the same home exists.
+ */
+export function collapseParts(subject: SubjectColumns = VIEW_SUBJECT): {
+  sibling: string;
+  unbeaten: string;
+} {
+  return {
+    sibling: `EXISTS (
+      SELECT 1 FROM listings s
+      WHERE s.property_id = ${subject.propertyId} AND s.id <> ${subject.id}
+        AND s.deleted_at IS NULL AND s.internet_display_allowed
+        AND s.consumer_status IN ${LIVE_STATUS_SQL})`,
+    unbeaten: `NOT EXISTS (
+      SELECT 1 FROM listings o
+      WHERE ${[...sameHomeConditions(subject), beatsConditions(subject)].join('\n        AND ')})`,
+  };
+}
+
+/**
  * A `WHERE` fragment: true when no better record of the same home exists, so the record is its
  * home's card. The cheap probe comes first. The `OR` keeps Postgres on a per-row probe of the index.
  * Without it, the planner turns the heavy test into one anti-join over the whole table.
  */
 export function collapseCondition(subject: SubjectColumns = VIEW_SUBJECT): string {
-  return `(NOT EXISTS (
-      SELECT 1 FROM listings s
-      WHERE s.property_id = ${subject.propertyId} AND s.id <> ${subject.id}
-        AND s.deleted_at IS NULL AND s.internet_display_allowed
-        AND s.consumer_status IN ${LIVE_STATUS_SQL})
-    OR NOT EXISTS (
-      SELECT 1 FROM listings o
-      WHERE ${[...sameHomeConditions(subject), beatsConditions(subject)].join('\n        AND ')}))`;
+  const { sibling, unbeaten } = collapseParts(subject);
+  return `(NOT ${sibling}
+    OR ${unbeaten})`;
 }
 
 /**

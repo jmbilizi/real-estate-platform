@@ -3,7 +3,7 @@ import {
   OFFICE_KEY_UNLISTED,
   type SearchRequest,
 } from '@cribstop/property-contracts';
-import { collapseCondition } from './collapse';
+import { collapseCondition, collapseParts } from './collapse';
 import { visibleListingTypesFor } from './sold-gate';
 
 /**
@@ -168,6 +168,8 @@ export function isScopeOnlyRequest(request: SearchRequest): boolean {
  */
 export function buildSearchQuery(request: SearchRequest): {
   where: string;
+  /** `where` without the collapse condition, for `buildCountQuery`. */
+  scope: string;
   params: unknown[];
   orderBy: string;
 } {
@@ -396,13 +398,48 @@ export function buildSearchQuery(request: SearchRequest): {
     conditions.push('v.price_reduced');
   }
 
+  const scope = conditions.length > 0 ? conditions.join('\n  AND ') : 'TRUE';
+
   // #716. One card per home. The count, the page and the map pins all read this `where`, so the
   // total always equals the card count.
   conditions.push(collapseCondition());
 
   return {
-    where: conditions.length > 0 ? conditions.join('\n  AND ') : 'TRUE',
+    where: conditions.join('\n  AND '),
+    scope,
     params,
     orderBy: SORT_ORDERS[request.sort],
+  };
+}
+
+/**
+ * #1050. The exact total of `buildSearchQuery(request).where`, as two disjoint counts:
+ * rows with no other live record of the property, plus rows with one that no better record beats.
+ * Together they equal `count(*)` over `where` (`NOT s OR u` is `NOT s` plus `s AND u`).
+ * One `OR` forces one index probe per counted row, which took 1.4 s for a state-wide count on
+ * 825k rows. Each half is a plain anti-join or semi-join, so Postgres picks a hash join
+ * for a wide request and a probe for a narrow one (0.5 s and 15 ms on the same data).
+ * `source` is `countSource(request)`. The placeholders and `params` are those of
+ * `buildSearchQuery`.
+ */
+export function buildCountQuery(
+  request: SearchRequest,
+  source: string,
+): {
+  text: string;
+  params: unknown[];
+} {
+  const { scope, params } = buildSearchQuery(request);
+  const { sibling, unbeaten } = collapseParts();
+  return {
+    text: `SELECT count(*)::int AS total FROM (
+      SELECT 1 FROM ${source} WHERE ${scope}
+         AND NOT ${sibling}
+      UNION ALL
+      SELECT 1 FROM ${source} WHERE ${scope}
+         AND ${sibling}
+         AND ${unbeaten}
+    ) c`,
+    params,
   };
 }

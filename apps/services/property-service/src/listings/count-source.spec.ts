@@ -1,9 +1,9 @@
 import { searchRequestSchema } from '@cribstop/property-contracts';
-import { collapseCondition } from './collapse';
+import { collapseCondition, collapseParts } from './collapse';
 import { COUNT_COLUMNS, COUNT_SOURCE_SQL, countSource } from './count-source';
 import { LISTING_VISIBILITY_SQL } from './columns';
 import { getListingsMeta, type ReadPool, searchListings } from './repository';
-import { buildSearchQuery } from './search-query';
+import { buildCountQuery, buildSearchQuery } from './search-query';
 
 /** One request per filter the count may carry. */
 const LIGHT_FILTERS: Record<string, string>[] = [
@@ -37,7 +37,7 @@ function fakePool(calls: { text: string; values?: unknown[] }[]): ReadPool {
   const client = {
     query: (text: string, values?: unknown[]) => {
       calls.push({ text, values });
-      if (/count\(\*\)::int AS total/i.test(text)) return Promise.resolve({ rows: [{ total: 7 }] });
+      if (/AS total/i.test(text)) return Promise.resolve({ rows: [{ total: 7 }] });
       if (/listing_count/.test(text)) {
         return Promise.resolve({
           rows: [{ data_updated_at: null, sources: [], listing_count: 0, last_synced_at: null }],
@@ -92,12 +92,14 @@ describe('the count source (#1050)', () => {
   it('counts with the row query WHERE and params, and reads the page from the view', async () => {
     const calls: { text: string; values?: unknown[] }[] = [];
     const request = searchRequestSchema.parse({ listingType: 'sale', city: 'Bethesda', beds: '2' });
-    const { where, params } = buildSearchQuery(request);
+    const { scope, params } = buildSearchQuery(request);
 
     const envelope = await searchListings(fakePool(calls), request);
 
-    const count = calls.find((call) => /count\(\*\)::int AS total/i.test(call.text));
-    expect(count?.text).toContain(`FROM ${COUNT_SOURCE_SQL} WHERE ${where}`);
+    const count = calls.find((call) => /AS total/i.test(call.text));
+    const expected = buildCountQuery(request, COUNT_SOURCE_SQL);
+    expect(count?.text).toBe(expected.text);
+    expect(count?.text).toContain(`FROM ${COUNT_SOURCE_SQL} WHERE ${scope}`);
     expect(count?.values).toEqual(params);
     expect(calls.find((call) => /LIMIT \$\d+/.test(call.text))?.text).toContain(
       'FROM listing_search_v v',
@@ -110,9 +112,32 @@ describe('the count source (#1050)', () => {
 
     await searchListings(fakePool(calls), searchRequestSchema.parse({ query: 'oak' }));
 
-    expect(calls.find((call) => /count\(\*\)::int AS total/i.test(call.text))?.text).toContain(
+    expect(calls.find((call) => /AS total/i.test(call.text))?.text).toContain(
       'FROM listing_search_v v WHERE',
     );
+  });
+});
+
+describe('buildCountQuery (#1050)', () => {
+  const request = searchRequestSchema.parse({ listingType: 'sale', city: 'Bethesda' });
+  const { where, scope, params } = buildSearchQuery(request);
+  const count = buildCountQuery(request, COUNT_SOURCE_SQL);
+
+  it('counts the two disjoint halves of the collapse, never one OR', () => {
+    const { sibling, unbeaten } = collapseParts();
+    expect(count.text).toContain(`${scope}\n         AND NOT ${sibling}\n      UNION ALL`);
+    expect(count.text).toContain(`${scope}\n         AND ${sibling}\n         AND ${unbeaten}`);
+    expect(count.text).not.toContain(collapseCondition());
+  });
+
+  it('uses the page params and the page scope, so total and cards describe one set', () => {
+    expect(count.params).toEqual(params);
+    expect(where).toBe(`${scope}\n  AND ${collapseCondition()}`);
+  });
+
+  it('keeps the collapse condition equal to NOT sibling OR unbeaten', () => {
+    const { sibling, unbeaten } = collapseParts();
+    expect(collapseCondition()).toBe(`(NOT ${sibling}\n    OR ${unbeaten})`);
   });
 });
 

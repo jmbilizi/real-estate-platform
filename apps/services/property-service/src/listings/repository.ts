@@ -34,6 +34,7 @@ import { countSource } from './count-source';
 import { resolvedSearchRequest } from './on-demand';
 import { priceChangeLateral } from './price-change';
 import {
+  buildCountQuery,
   buildSearchQuery,
   isScopeOnlyRequest,
   LISTINGS_SCOPE_COLUMNS,
@@ -181,10 +182,8 @@ export async function searchListings(
     const exactTotal = request.skipTotal !== true;
     let total = 0;
     if (exactTotal) {
-      const countResult = await client.query<{ total: number }>(
-        `SELECT count(*)::int AS total FROM ${countSource(request)} WHERE ${where}`,
-        params,
-      );
+      const count = buildCountQuery(request, countSource(request));
+      const countResult = await client.query<{ total: number }>(count.text, count.params);
       total = countResult.rows[0]?.total ?? 0;
     }
 
