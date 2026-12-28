@@ -1,9 +1,15 @@
 import { searchRequestSchema } from '@cribstop/property-contracts';
-import { collapseCondition, collapseParts } from './collapse';
+import { collapseCondition } from './collapse';
 import { COUNT_COLUMNS, COUNT_SOURCE_SQL, countSource } from './count-source';
 import { LISTING_VISIBILITY_SQL } from './columns';
-import { getListingsMeta, type ReadPool, searchListings } from './repository';
-import { buildCountQuery, buildSearchQuery } from './search-query';
+import {
+  getListingsMeta,
+  PAGE_CANDIDATE_FACTOR,
+  PAGE_CANDIDATE_MARGIN,
+  type ReadPool,
+  searchListings,
+} from './repository';
+import { buildSearchQuery } from './search-query';
 
 /** One request per filter the count may carry. */
 const LIGHT_FILTERS: Record<string, string>[] = [
@@ -33,11 +39,11 @@ function viewColumnsRead(where: string): string[] {
 }
 
 /** A pool whose client answers the count with 7 and every other statement with no rows. */
-function fakePool(calls: { text: string; values?: unknown[] }[]): ReadPool {
+function fakePool(calls: { text: string; values?: unknown[] }[], total = 7): ReadPool {
   const client = {
     query: (text: string, values?: unknown[]) => {
       calls.push({ text, values });
-      if (/AS total/i.test(text)) return Promise.resolve({ rows: [{ total: 7 }] });
+      if (/count\(\*\)::int AS total/i.test(text)) return Promise.resolve({ rows: [{ total }] });
       if (/listing_count/.test(text)) {
         return Promise.resolve({
           rows: [{ data_updated_at: null, sources: [], listing_count: 0, last_synced_at: null }],
@@ -89,22 +95,81 @@ describe('the count source (#1050)', () => {
     expect(buildSearchQuery(searchRequestSchema.parse({})).where).toContain(collapseCondition());
   });
 
-  it('counts with the row query WHERE and params, and reads the page from the view', async () => {
+  it('counts with the row query WHERE and params', async () => {
     const calls: { text: string; values?: unknown[] }[] = [];
     const request = searchRequestSchema.parse({ listingType: 'sale', city: 'Bethesda', beds: '2' });
-    const { scope, params } = buildSearchQuery(request);
+    const { where, params } = buildSearchQuery(request);
 
-    const envelope = await searchListings(fakePool(calls), request);
+    await searchListings(fakePool(calls), request);
 
-    const count = calls.find((call) => /AS total/i.test(call.text));
-    const expected = buildCountQuery(request, COUNT_SOURCE_SQL);
-    expect(count?.text).toBe(expected.text);
-    expect(count?.text).toContain(`FROM ${COUNT_SOURCE_SQL} WHERE ${scope}`);
+    const count = calls.find((call) => /count\(\*\)::int AS total/i.test(call.text));
+    expect(count?.text).toContain(`FROM ${COUNT_SOURCE_SQL} WHERE ${where}`);
     expect(count?.values).toEqual(params);
-    expect(calls.find((call) => /LIMIT \$\d+/.test(call.text))?.text).toContain(
-      'FROM listing_search_v v',
-    );
-    expect(envelope.total).toBe(7);
+  });
+
+  describe('the page query (#1050)', () => {
+    const request = searchRequestSchema.parse({
+      listingType: 'sale',
+      city: 'Bethesda',
+      sort: 'newest',
+      page: '3',
+      pageSize: '24',
+    });
+    const { scope, params, orderBy } = buildSearchQuery(request);
+    const offset = 48;
+
+    it('picks a window of candidates from the scope alone, then collapses and joins for them', async () => {
+      const calls: { text: string; values?: unknown[] }[] = [];
+
+      await searchListings(fakePool(calls, 0), request);
+
+      const page = calls.filter((call) => /LIMIT \$\d+ OFFSET/.test(call.text));
+      expect(page).toHaveLength(1);
+      const text = page[0]?.text ?? '';
+      const [inner, outer] = text.split(') page\n');
+      expect(inner).toContain(`FROM ${COUNT_SOURCE_SQL}\n              WHERE ${scope}`);
+      expect(inner).toContain(`ORDER BY ${orderBy}`);
+      expect(inner).not.toContain('s.property_id = v.property_id');
+      expect(outer).toContain('JOIN listing_search_v v ON v.id = page.id');
+      expect(outer).toContain(collapseCondition());
+      expect(outer).toContain('ORDER BY page.last_updated DESC, page.id DESC');
+      expect(page[0]?.values).toEqual([
+        ...params,
+        24,
+        offset,
+        (offset + 24) * PAGE_CANDIDATE_FACTOR + PAGE_CANDIDATE_MARGIN,
+      ]);
+    });
+
+    it('answers from the window when it fills the page the exact total allows', async () => {
+      const calls: { text: string; values?: unknown[] }[] = [];
+
+      await searchListings(fakePool(calls, offset), request);
+
+      expect(calls.filter((call) => /LIMIT \$\d+ OFFSET/.test(call.text))).toHaveLength(1);
+    });
+
+    it('reads the full query when the window gives fewer rows than the total allows', async () => {
+      const calls: { text: string; values?: unknown[] }[] = [];
+
+      await searchListings(fakePool(calls, 200), request);
+
+      const page = calls.filter((call) => /LIMIT \$\d+ OFFSET/.test(call.text));
+      expect(page).toHaveLength(2);
+      const { where } = buildSearchQuery(request);
+      expect(page[1]?.text).toContain('FROM listing_search_v v');
+      expect(page[1]?.text).toContain(`WHERE ${where}`);
+      expect(page[1]?.values).toEqual([...params, 24, offset]);
+    });
+
+    it('counts and windows through the view for a request the light source cannot serve', async () => {
+      const calls: { text: string; values?: unknown[] }[] = [];
+
+      await searchListings(fakePool(calls, 0), searchRequestSchema.parse({ query: 'oak' }));
+
+      const text = calls.find((call) => /LIMIT \$\d+ OFFSET/.test(call.text))?.text ?? '';
+      expect(text).toContain('FROM listing_search_v v\n              WHERE');
+    });
   });
 
   it('counts a free-text search through the view', async () => {
@@ -112,32 +177,9 @@ describe('the count source (#1050)', () => {
 
     await searchListings(fakePool(calls), searchRequestSchema.parse({ query: 'oak' }));
 
-    expect(calls.find((call) => /AS total/i.test(call.text))?.text).toContain(
+    expect(calls.find((call) => /count\(\*\)::int AS total/i.test(call.text))?.text).toContain(
       'FROM listing_search_v v WHERE',
     );
-  });
-});
-
-describe('buildCountQuery (#1050)', () => {
-  const request = searchRequestSchema.parse({ listingType: 'sale', city: 'Bethesda' });
-  const { where, scope, params } = buildSearchQuery(request);
-  const count = buildCountQuery(request, COUNT_SOURCE_SQL);
-
-  it('counts the two disjoint halves of the collapse, never one OR', () => {
-    const { sibling, unbeaten } = collapseParts();
-    expect(count.text).toContain(`${scope}\n         AND NOT ${sibling}\n      UNION ALL`);
-    expect(count.text).toContain(`${scope}\n         AND ${sibling}\n         AND ${unbeaten}`);
-    expect(count.text).not.toContain(collapseCondition());
-  });
-
-  it('uses the page params and the page scope, so total and cards describe one set', () => {
-    expect(count.params).toEqual(params);
-    expect(where).toBe(`${scope}\n  AND ${collapseCondition()}`);
-  });
-
-  it('keeps the collapse condition equal to NOT sibling OR unbeaten', () => {
-    const { sibling, unbeaten } = collapseParts();
-    expect(collapseCondition()).toBe(`(NOT ${sibling}\n    OR ${unbeaten})`);
   });
 });
 

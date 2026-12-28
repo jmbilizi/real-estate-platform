@@ -238,6 +238,7 @@ const cardsOf = (results: ListingCardRow[], street: string): ListingCardRow[] =>
   results.filter((card) => homeOf(street).ids.includes(card.id));
 
 const idsOf = (cards: ListingCardRow[]): string[] => cards.map((card) => card.id).sort();
+const orderOf = (cards: ListingCardRow[]): string[] => cards.map((card) => card.id);
 
 beforeAll(async () => {
   seeded = await seedHomes(pool, HOMES);
@@ -352,6 +353,29 @@ describe('one card per home (#716)', () => {
     expect(light.total).toBe(expected);
     expect(view.total).toBe(light.total);
     expect(light.total).toBe(light.results.length);
+  });
+
+  it.each(['recommended', 'newest', 'newly-listed', 'price-asc', 'price-desc'])(
+    'pages through the same cards in the same order as one big page, sort %s (#1050)',
+    async (sort) => {
+      const whole = orderOf(await fetchAll({ sort }));
+      const paged: string[] = [];
+      for (let page = 1; page <= Math.ceil(whole.length / 3) + 1; page += 1) {
+        paged.push(...orderOf((await fetchPage({ pageSize: 3, page, sort })).results));
+      }
+      expect(paged).toEqual(whole);
+      // The same page through the view path: a free-text `query` skips the light source.
+      const viaView = orderOf(await fetchAll({ sort, query: COLLAPSE_CITY }));
+      expect(viaView).toEqual(whole);
+    },
+  );
+
+  it('returns the same page with and without the exact total (#1050)', async () => {
+    const withTotal = orderOf((await fetchPage({ pageSize: 4, page: 2, sort: 'newest' })).results);
+    const withoutTotal = orderOf(
+      (await fetchPage({ pageSize: 4, page: 2, sort: 'newest', skipTotal: true })).results,
+    );
+    expect(withoutTotal).toEqual(withTotal);
   });
 
   it('counts homes in the map pins and the map total', async () => {

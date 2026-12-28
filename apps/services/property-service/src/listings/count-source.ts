@@ -2,7 +2,7 @@ import type { SearchRequest } from '@cribstop/property-contracts';
 import { LISTING_VISIBILITY_SQL } from './columns';
 
 /**
- * #1050. A light stand-in for `listing_search_v`, used only to COUNT.
+ * #1050. A light stand-in for `listing_search_v`, used to COUNT and to pick the page's candidate rows.
  *
  * The view inner-joins `properties`, left-joins `units` and runs a lateral open-house probe for
  * every row. The count needs none of those joins to decide a row, so on the dev dataset
@@ -58,6 +58,8 @@ export const COUNT_COLUMNS: readonly CountColumn[] = [
   { name: 'amenities', expression: 'l.amenities' },
   { name: 'new_construction', expression: 'l.new_construction' },
   { name: 'listed_at', expression: 'l.listed_at' },
+  { name: 'featured', expression: 'l.featured' },
+  { name: 'last_updated', expression: 'l.last_updated' },
   {
     name: 'property_type',
     expression: '(SELECT p.property_type FROM properties p WHERE p.id = l.property_id)',
