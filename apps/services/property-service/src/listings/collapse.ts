@@ -21,10 +21,10 @@
  * record of any set has no better sibling. Every home keeps at least one card.
  *
  * Only live records count: a sold, taken-down or suppressed record neither hides nor is hidden.
- * `idx_listings_live_property` (migration 055) serves the sibling probe.
+ * `idx_listings_live_home` (migration 073) serves the sibling probe.
  */
 
-/** Statuses of a record that is on the market. Migration 055 repeats this list in its index. */
+/** Statuses of a record that is on the market. Migration 073 repeats this list in its indexes. */
 export const LIVE_STATUSES = ['Active', 'Coming Soon', 'Pending'] as const;
 
 const LIVE_STATUS_SQL = `(${LIVE_STATUSES.map((status) => `'${status}'`).join(', ')})`;
@@ -121,15 +121,17 @@ export function sameHomeConditions(subject: SubjectColumns, live = true): string
     `o.list_price <= 2 * ${subject.price} AND ${subject.price} <= 2 * o.list_price`,
     // Lots and land: `property_is_parcel` (migration 055) holds the street-line test.
     'NOT COALESCE(property_is_parcel(o.property_id), true)',
-    `(${subject.propertyType} NOT IN ('Multi-Family', 'Condo') OR ${subject.unitId} IS NOT NULL)`,
+    // #1050. `o` has the subject's unit, type and office here, so this test and the next read `o`.
+    // Written on the subject, they run and read pages before `o` proves to be the same home.
+    `(o.unit_id IS NOT NULL OR ${subject.propertyType} NOT IN ('Multi-Family', 'Condo'))`,
     `NOT EXISTS (
       SELECT 1 FROM listings x
-      WHERE x.property_id = ${subject.propertyId}
-        AND x.unit_id IS NOT DISTINCT FROM ${subject.unitId}
-        AND x.listing_type = ${subject.listingType}
+      WHERE x.property_id = o.property_id
+        AND x.unit_id IS NOT DISTINCT FROM o.unit_id
+        AND x.listing_type = o.listing_type
         AND x.deleted_at IS NULL AND x.internet_display_allowed
         AND x.consumer_status IN ${LIVE_STATUS_SQL}
-        AND x.office_name IS DISTINCT FROM ${subject.officeName})`,
+        AND x.office_name IS DISTINCT FROM o.office_name)`,
   ];
 }
 
@@ -155,6 +157,7 @@ export function collapseCondition(subject: SubjectColumns = VIEW_SUBJECT): strin
   return `(NOT EXISTS (
       SELECT 1 FROM listings s
       WHERE s.property_id = ${subject.propertyId} AND s.id <> ${subject.id}
+        AND s.unit_id IS NOT DISTINCT FROM ${subject.unitId}
         AND s.deleted_at IS NULL AND s.internet_display_allowed
         AND s.consumer_status IN ${LIVE_STATUS_SQL})
     OR NOT EXISTS (

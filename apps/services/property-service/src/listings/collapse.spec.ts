@@ -50,7 +50,7 @@ describe('collapseCondition', () => {
     expect(sql).toContain('o.unit_id IS NOT DISTINCT FROM v.unit_id');
     expect(sql).toContain('o.listing_type = v.listing_type');
     expect(sql).toContain('o.office_name = v.office_name');
-    expect(sql).toContain('x.office_name IS DISTINCT FROM v.office_name');
+    expect(sql).toContain('x.office_name IS DISTINCT FROM o.office_name');
   });
 
   it('does not add a bind parameter', () => {
@@ -68,6 +68,14 @@ describe('buildSearchQuery', () => {
 describe('mergedRecordsLateral', () => {
   it('treats a source_listing_id equal to the feed key as an unknown MLS number', () => {
     expect(mergedRecordsLateral()).toContain('NULLIF(o.source_listing_id, o.source_listing_key)');
+  });
+});
+
+describe('collapseCondition for another subject', () => {
+  it('counts only a record of the same unit as a sibling, and reads the property type last (#1050)', () => {
+    const sql = collapseCondition({ ...VIEW_SUBJECT, propertyType: 'TYPE_PROBE' });
+    expect(sql).toContain('s.unit_id IS NOT DISTINCT FROM v.unit_id');
+    expect(sql).toContain('(o.unit_id IS NOT NULL OR TYPE_PROBE NOT IN');
   });
 });
 

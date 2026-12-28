@@ -29,8 +29,9 @@ import {
   DISABLE_JIT_SQL,
   LISTINGS_SUBJECT,
   mergedRecordsLateral,
+  VIEW_SUBJECT,
 } from './collapse';
-import { countSource } from './count-source';
+import { COUNT_SOURCE_SQL, countSource } from './count-source';
 import { resolvedSearchRequest } from './on-demand';
 import { priceChangeLateral } from './price-change';
 import {
@@ -119,10 +120,6 @@ export const mediaVisibleSql = (listingAlias: string): string =>
   `(${listingAlias}.media_display_allowed OR m.retained_when_suppressed)`;
 const MEDIA_VISIBLE = mediaVisibleSql('v');
 
-/** #1050. Window rows per wanted row, and a fixed margin, for the page's candidate query. */
-export const PAGE_CANDIDATE_FACTOR = 3;
-export const PAGE_CANDIDATE_MARGIN = 50;
-
 /**
  * The soonest-first primary image when media is not suppressed: `is_primary` wins; failing that
  * the lowest `sort_order`, with `id` as a final tiebreaker so the chosen image is stable across
@@ -150,6 +147,39 @@ const PRIMARY_MEDIA_JOIN = `
 export const CARD_UNIT_NUMBER = `CASE WHEN v.address IS NULL THEN NULL
          ELSE (SELECT u.unit_number FROM units u WHERE u.id = v.unit_id) END AS unit_number`;
 
+/** #1050. The collapse of a fenced scope. A `property_type` in the fence would be read for every row. */
+const FENCED_COLLAPSE = collapseCondition({
+  ...VIEW_SUBJECT,
+  propertyType: LISTINGS_SUBJECT.propertyType,
+});
+
+/**
+ * #1050. The cards of a search, for the count and for the page.
+ *
+ * `idx_listings_live_place` holds every column a live-status scope reads. `OFFSET 0` fences the scope,
+ * so the planner prices its scan without the collapse. Unfenced, the high collapse cost makes it read
+ * the city's rows from the heap. The page sorts a place inside the fence, then runs the collapse row
+ * by row until the page is full. A wide search has no fence: it walks a sort index and stops.
+ */
+function cardSources(
+  request: SearchRequest,
+  plan: { where: string; scope: string; orderBy: string },
+): { count: string; page: string } {
+  const source = countSource(request);
+  const live = request.listingType !== 'sold' && request.status.length > 0;
+  const fenced = (order: string): string =>
+    `(SELECT v.* FROM ${source} WHERE ${plan.scope}${order} OFFSET 0) v WHERE ${FENCED_COLLAPSE}`;
+  const light = live && source === COUNT_SOURCE_SQL;
+  const onePlace = Boolean(request.state || request.city || request.zip);
+  return {
+    count: light ? fenced('') : `${source} WHERE ${plan.where}`,
+    page:
+      light && onePlace
+        ? fenced(` ORDER BY ${plan.orderBy}`)
+        : `listing_search_v v WHERE ${plan.where}`,
+  };
+}
+
 /**
  * Search: an exact `COUNT(*)` and one page, as two statements inside ONE
  * `REPEATABLE READ READ ONLY` transaction.
@@ -175,7 +205,9 @@ export async function searchListings(
   pool: ReadPool,
   request: SearchRequest,
 ): Promise<ListingsEnvelope> {
-  const { where, scope, params, orderBy } = buildSearchQuery(request);
+  const plan = buildSearchQuery(request);
+  const { params, orderBy } = plan;
+  const cards = cardSources(request, plan);
   const client = await pool.connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -186,7 +218,7 @@ export async function searchListings(
     let total = 0;
     if (exactTotal) {
       const countResult = await client.query<{ total: number }>(
-        `SELECT count(*)::int AS total FROM ${countSource(request)} WHERE ${where}`,
+        `SELECT count(*)::int AS total FROM ${cards.count}`,
         params,
       );
       total = countResult.rows[0]?.total ?? 0;
@@ -200,46 +232,21 @@ export async function searchListings(
     // offset issued are one definition rather than two copies of the same arithmetic.
     const offset = resultOffsetFor(request.page, request.pageSize);
 
-    const cardSelect = `SELECT ${LISTING_CARD_SELECT}, pm.primary_media_url, pm.primary_media_alt_text,
+    // #1050. The inner query picks the page's ids. Only those rows join the view and run the media,
+    // price and open-house laterals. In one flat query those joins ran for every row of the city
+    // before the sort.
+    const pageResult = await client.query<ListingCardDbRow>(
+      `SELECT ${LISTING_CARD_SELECT}, pm.primary_media_url, pm.primary_media_alt_text,
               pc.previous_price, pc.price_changed_at,
-              ${CARD_UNIT_NUMBER}`;
-    const cardJoins = `${PRIMARY_MEDIA_JOIN}${PRICE_CHANGE_JOIN}`;
-    const { pageSize } = request;
-
-    // #1050. The page runs in two steps. The window query picks the first `candidates` rows in sort
-    // order from the scope filters alone. The outer query joins the view, applies the #716 collapse
-    // and runs the media and price laterals for those rows only. One query ran the collapse and
-    // every lateral on each row of a large city before the sort, then kept 24: 1.3 s to 11 s on
-    // 825k rows. The window holds every survivor of the first `offset + pageSize` unless more than
-    // 2 in 3 rows collapse. A page shorter than the exact total allows means the window was too
-    // small, and the full query below answers instead. Both statements read one snapshot.
-    const candidates = (offset + pageSize) * PAGE_CANDIDATE_FACTOR + PAGE_CANDIDATE_MARGIN;
-    const outerOrder = orderBy.replace(/\bv\./g, 'page.');
-    const windowed = await client.query<ListingCardDbRow>(
-      `${cardSelect}
-       FROM (SELECT v.id, v.featured, v.last_updated, v.listed_at, v.price
-               FROM ${countSource(request)}
-              WHERE ${scope}
+              ${CARD_UNIT_NUMBER}
+       FROM (SELECT v.id
+               FROM ${cards.page}
               ORDER BY ${orderBy}
-              LIMIT $${params.length + 3}) page
-       JOIN listing_search_v v ON v.id = page.id${cardJoins}
-       WHERE ${collapseCondition()}
-       ORDER BY ${outerOrder}
-       LIMIT ${limitPlaceholder} OFFSET ${offsetPlaceholder}`,
-      [...params, pageSize, offset, candidates],
+              LIMIT ${limitPlaceholder} OFFSET ${offsetPlaceholder}) page
+       JOIN listing_search_v v ON v.id = page.id${PRIMARY_MEDIA_JOIN}${PRICE_CHANGE_JOIN}
+       ORDER BY ${orderBy}`,
+      [...params, request.pageSize, offset],
     );
-    const expectedRows = exactTotal ? Math.max(0, Math.min(pageSize, total - offset)) : pageSize;
-    const pageResult =
-      windowed.rows.length >= expectedRows
-        ? windowed
-        : await client.query<ListingCardDbRow>(
-            `${cardSelect}
-       FROM listing_search_v v${cardJoins}
-       WHERE ${where}
-       ORDER BY ${orderBy}
-       LIMIT ${limitPlaceholder} OFFSET ${offsetPlaceholder}`,
-            [...params, pageSize, offset],
-          );
 
     await client.query('COMMIT');
 

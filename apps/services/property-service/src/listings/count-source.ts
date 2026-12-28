@@ -2,7 +2,7 @@ import type { SearchRequest } from '@cribstop/property-contracts';
 import { LISTING_VISIBILITY_SQL } from './columns';
 
 /**
- * #1050. A light stand-in for `listing_search_v`, used to COUNT and to pick the page's candidate rows.
+ * #1050. A light stand-in for `listing_search_v`, used to COUNT and to pick the page's ids.
  *
  * The view inner-joins `properties`, left-joins `units` and runs a lateral open-house probe for
  * every row. The count needs none of those joins to decide a row, so on the dev dataset

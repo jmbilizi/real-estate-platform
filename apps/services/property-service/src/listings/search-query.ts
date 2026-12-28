@@ -168,7 +168,7 @@ export function isScopeOnlyRequest(request: SearchRequest): boolean {
  */
 export function buildSearchQuery(request: SearchRequest): {
   where: string;
-  /** `where` without the collapse condition, for the page query's candidate window. */
+  /** `where` without the collapse condition. */
   scope: string;
   params: unknown[];
   orderBy: string;
@@ -398,7 +398,7 @@ export function buildSearchQuery(request: SearchRequest): {
     conditions.push('v.price_reduced');
   }
 
-  const scope = conditions.length > 0 ? conditions.join('\n  AND ') : 'TRUE';
+  const scope = conditions.join('\n  AND ');
 
   // #716. One card per home. The count, the page and the map pins all read this `where`, so the
   // total always equals the card count.

@@ -2,13 +2,7 @@ import { searchRequestSchema } from '@cribstop/property-contracts';
 import { collapseCondition } from './collapse';
 import { COUNT_COLUMNS, COUNT_SOURCE_SQL, countSource } from './count-source';
 import { LISTING_VISIBILITY_SQL } from './columns';
-import {
-  getListingsMeta,
-  PAGE_CANDIDATE_FACTOR,
-  PAGE_CANDIDATE_MARGIN,
-  type ReadPool,
-  searchListings,
-} from './repository';
+import { getListingsMeta, type ReadPool, searchListings } from './repository';
 import { buildSearchQuery } from './search-query';
 
 /** One request per filter the count may carry. */
@@ -39,11 +33,11 @@ function viewColumnsRead(where: string): string[] {
 }
 
 /** A pool whose client answers the count with 7 and every other statement with no rows. */
-function fakePool(calls: { text: string; values?: unknown[] }[], total = 7): ReadPool {
+function fakePool(calls: { text: string; values?: unknown[] }[]): ReadPool {
   const client = {
     query: (text: string, values?: unknown[]) => {
       calls.push({ text, values });
-      if (/count\(\*\)::int AS total/i.test(text)) return Promise.resolve({ rows: [{ total }] });
+      if (/count\(\*\)::int AS total/i.test(text)) return Promise.resolve({ rows: [{ total: 7 }] });
       if (/listing_count/.test(text)) {
         return Promise.resolve({
           rows: [{ data_updated_at: null, sources: [], listing_count: 0, last_synced_at: null }],
@@ -95,80 +89,69 @@ describe('the count source (#1050)', () => {
     expect(buildSearchQuery(searchRequestSchema.parse({})).where).toContain(collapseCondition());
   });
 
-  it('counts with the row query WHERE and params', async () => {
+  it('counts the scope, then the collapse, with the row query params', async () => {
     const calls: { text: string; values?: unknown[] }[] = [];
     const request = searchRequestSchema.parse({ listingType: 'sale', city: 'Bethesda', beds: '2' });
-    const { where, params } = buildSearchQuery(request);
+    const { scope, params } = buildSearchQuery(request);
 
-    await searchListings(fakePool(calls), request);
+    const envelope = await searchListings(fakePool(calls), request);
 
     const count = calls.find((call) => /count\(\*\)::int AS total/i.test(call.text));
-    expect(count?.text).toContain(`FROM ${COUNT_SOURCE_SQL} WHERE ${where}`);
+    expect(count?.text).toContain(`FROM ${COUNT_SOURCE_SQL} WHERE ${scope} OFFSET 0) v`);
+    expect(count?.text).toContain('s.property_id = v.property_id');
+    // Read from the fence, `property_type` costs a `properties` lookup for every row of the city.
+    expect(count?.text).not.toContain('v.property_type');
     expect(count?.values).toEqual(params);
+    expect(envelope.total).toBe(7);
   });
 
   describe('the page query (#1050)', () => {
-    const request = searchRequestSchema.parse({
-      listingType: 'sale',
-      city: 'Bethesda',
-      sort: 'newest',
-      page: '3',
-      pageSize: '24',
-    });
-    const { scope, params, orderBy } = buildSearchQuery(request);
-    const offset = 48;
-
-    it('picks a window of candidates from the scope alone, then collapses and joins for them', async () => {
+    const pageOf = async (input: Record<string, string>) => {
       const calls: { text: string; values?: unknown[] }[] = [];
+      const request = searchRequestSchema.parse(input);
+      await searchListings(fakePool(calls), request);
+      const pages = calls.filter((call) => /LIMIT \$\d+ OFFSET/.test(call.text));
+      expect(pages).toHaveLength(1);
+      const [head = '', outer = ''] = (pages[0]?.text ?? '').split(') page\n');
+      const inner = head.slice(head.indexOf('(SELECT v.id'));
+      return { inner, outer, values: pages[0]?.values, ...buildSearchQuery(request) };
+    };
 
-      await searchListings(fakePool(calls, 0), request);
-
-      const page = calls.filter((call) => /LIMIT \$\d+ OFFSET/.test(call.text));
-      expect(page).toHaveLength(1);
-      const text = page[0]?.text ?? '';
-      const [inner, outer] = text.split(') page\n');
-      expect(inner).toContain(`FROM ${COUNT_SOURCE_SQL}\n              WHERE ${scope}`);
-      expect(inner).toContain(`ORDER BY ${orderBy}`);
-      expect(inner).not.toContain('s.property_id = v.property_id');
+    it('joins the view, the media and the prices to the picked ids only', async () => {
+      const { inner, outer, values, params, orderBy } = await pageOf({
+        city: 'Bethesda',
+        sort: 'newest',
+        page: '3',
+        pageSize: '24',
+      });
+      expect(inner).not.toContain('listing_media');
+      expect(inner).not.toContain('listing_search_v');
       expect(outer).toContain('JOIN listing_search_v v ON v.id = page.id');
-      expect(outer).toContain(collapseCondition());
-      expect(outer).toContain('ORDER BY page.last_updated DESC, page.id DESC');
-      expect(page[0]?.values).toEqual([
-        ...params,
-        24,
-        offset,
-        (offset + 24) * PAGE_CANDIDATE_FACTOR + PAGE_CANDIDATE_MARGIN,
-      ]);
+      expect(outer).toContain('listing_media');
+      expect(outer).toContain(`ORDER BY ${orderBy}`);
+      expect(values).toEqual([...params, 24, 48]);
     });
 
-    it('answers from the window when it fills the page the exact total allows', async () => {
-      const calls: { text: string; values?: unknown[] }[] = [];
+    it.each<Record<string, string>>([{ city: 'Bethesda' }, { state: 'MD' }, { zip: '20814' }])(
+      'sorts the scope of one place before the collapse: %j',
+      async (place) => {
+        const { inner, scope, orderBy } = await pageOf(place);
+        expect(inner).toContain(
+          `FROM ${COUNT_SOURCE_SQL} WHERE ${scope} ORDER BY ${orderBy} OFFSET 0) v`,
+        );
+        expect(inner).toContain('s.property_id = v.property_id');
+        expect(inner).not.toContain('v.property_type');
+      },
+    );
 
-      await searchListings(fakePool(calls, offset), request);
-
-      expect(calls.filter((call) => /LIMIT \$\d+ OFFSET/.test(call.text))).toHaveLength(1);
-    });
-
-    it('reads the full query when the window gives fewer rows than the total allows', async () => {
-      const calls: { text: string; values?: unknown[] }[] = [];
-
-      await searchListings(fakePool(calls, 200), request);
-
-      const page = calls.filter((call) => /LIMIT \$\d+ OFFSET/.test(call.text));
-      expect(page).toHaveLength(2);
-      const { where } = buildSearchQuery(request);
-      expect(page[1]?.text).toContain('FROM listing_search_v v');
-      expect(page[1]?.text).toContain(`WHERE ${where}`);
-      expect(page[1]?.values).toEqual([...params, 24, offset]);
-    });
-
-    it('counts and windows through the view for a request the light source cannot serve', async () => {
-      const calls: { text: string; values?: unknown[] }[] = [];
-
-      await searchListings(fakePool(calls, 0), searchRequestSchema.parse({ query: 'oak' }));
-
-      const text = calls.find((call) => /LIMIT \$\d+ OFFSET/.test(call.text))?.text ?? '';
-      expect(text).toContain('FROM listing_search_v v\n              WHERE');
+    it.each<Record<string, string>>([
+      {},
+      { city: 'Bethesda', listingType: 'sold' },
+      { city: 'Bethesda', query: 'oak' },
+    ])('walks a sort index when the place index does not hold the scope: %j', async (input) => {
+      const { inner, where } = await pageOf(input);
+      expect(inner).toContain(`FROM listing_search_v v WHERE ${where}`);
+      expect(inner).not.toContain('OFFSET 0');
     });
   });
 

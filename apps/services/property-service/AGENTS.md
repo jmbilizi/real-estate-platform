@@ -942,6 +942,22 @@ so this data lives here, keyed by account id like `saved_homes`.
 - `src/main.ts` finishes in-flight requests on SIGTERM. The Deployments wait 10 s in `preStop`
   first, so the Service has dropped the pod before the process stops.
 
+## Cold search reads (#1050)
+
+A city search must stay inside the 4 s statement timeout on a cold cache. Judge a change to these
+queries by the pages it reads after a Postgres restart (`EXPLAIN (ANALYZE, BUFFERS)`), not by warm
+time.
+
+- `cardSources` (`repository.ts`) builds the count and the page. A live-status search of one place
+  reads `idx_listings_live_place` only. A column that a new scope filter, sort or collapse rule
+  reads must be in that index, or every city search reads the heap again.
+- The page picks its ids first. Only those rows join `listing_search_v`, media, prices and open
+  houses.
+- Index-only scans need a current visibility map. Migration 073 sets the autovacuum scale factors of
+  `listings` to 2%.
+- Not covered, so still slow on a cold cache: `listingType=sold`, `propertyType`, `amenities`,
+  `bounds` and free text. They read the heap or `properties`.
+
 ## One card per home (#716)
 
 Search, the result total, the page count and the map pins show one card per home. A home can have
