@@ -179,6 +179,11 @@ runs:
           yq eval '.stringData.ACCOUNT_SERVICE_GOOGLE_CLIENT_ID = env(ACCOUNT_SERVICE_GOOGLE_CLIENT_ID)' infra/k8s/base/secrets/account-service.secret.yaml \
           > /tmp/account-service.google-client-id.processed.yaml
           mv /tmp/account-service.google-client-id.processed.yaml infra/k8s/base/secrets/account-service.secret.yaml
+          # Pods read this key at start only. The hash changes the pod template when the ID changes, so the apply restarts both readers.
+          export GOOGLE_CLIENT_ID_HASH=$(printf '%s' "$ACCOUNT_SERVICE_GOOGLE_CLIENT_ID" | sha256sum | cut -c1-16)
+          for DEPLOYMENT in account-service cribstop-web; do
+            yq eval -i '.spec.template.metadata.annotations."cribstop.com/google-client-id-hash" = strenv(GOOGLE_CLIENT_ID_HASH)' "infra/k8s/base/deployments/$DEPLOYMENT.deployment.yaml"
+          done
         else
           echo "::warning::ACCOUNT_SERVICE_GOOGLE_CLIENT_ID is not set for this environment. The placeholder stays and Continue with Google is off."
         fi
