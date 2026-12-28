@@ -538,7 +538,7 @@ components:
     rounded: '{rounded.sm}'
     padding: 14px 24px
     height: 48px
-    note: 'Continue with Google / Continue with Apple — 1px ink outline'
+    note: 'Continue with Google — 1px ink outline'
   avatar:
     rounded: '{rounded.full}'
     note: 'Sizes: 24px (inline), 32px (nav), 40px (card), 56px (profile), 96px (detail)'

@@ -232,21 +232,28 @@ describe('AuthForm', () => {
       expect(screen.queryByPlaceholderText('••••••••')).not.toBeInTheDocument();
     });
 
-    it('puts the email field first, then "or", then Apple, with no Google button without a client ID', () => {
+    it('shows only the email form without a Google client ID', () => {
       render(<AuthForm />);
 
+      expect(screen.getByPlaceholderText('you@example.com')).toBeInTheDocument();
+      expect(screen.queryByText('or')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('google-signin')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Apple/ })).not.toBeInTheDocument();
+      expect(screen.queryByText('Welcome back')).not.toBeInTheDocument();
+    });
+
+    it('puts the email field first, then "or", then Google, with a Google client ID', async () => {
+      mockGoogleClientId.mockResolvedValueOnce('client-1.apps.googleusercontent.com');
+      render(<AuthForm />);
+
+      const google = await screen.findByTestId('google-signin');
       const email = screen.getByPlaceholderText('you@example.com');
       const or = screen.getByText('or');
-      const apple = screen.getByRole('button', { name: 'Continue with Apple' });
       const follows = (x: Node, y: Node) =>
         Boolean(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING);
       expect(follows(email, or)).toBe(true);
-      expect(follows(or, apple)).toBe(true);
-      expect(apple).toHaveClass('rounded-full');
-      expect(apple.className).toContain('min-h-11');
-      expect(apple).toHaveAttribute('title', 'Continue with Apple');
-      expect(screen.queryByTestId('google-signin')).not.toBeInTheDocument();
-      expect(screen.queryByText('Welcome back')).not.toBeInTheDocument();
+      expect(follows(or, google)).toBe(true);
+      expect(screen.queryByRole('button', { name: /Apple/ })).not.toBeInTheDocument();
     });
 
     it('labels the field inside it and shows the helper line only on focus or a value', () => {
