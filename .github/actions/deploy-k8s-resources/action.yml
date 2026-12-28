@@ -1197,8 +1197,20 @@ runs:
           echo "rollout_success=true" >> $GITHUB_OUTPUT
         fi
 
+    - name: Decide deploy verdict
+      id: verdict
+      shell: bash
+      run: |
+        # #320: one verdict for the rollback and the red deploy. A crash of the script
+        # must fail the deploy, never pass it, so the fallback is failed=true.
+        node tools/infra/rollout-verdict.js \
+          --failed-file failed-workloads.txt \
+          --pvc-cleanup-ran "${{ steps.pvc_cleanup.outputs.pvc_cleanup_ran }}" \
+          --rollout-success "${{ steps.rollout.outputs.rollout_success }}" >> "$GITHUB_OUTPUT" \
+          || echo "failed=true" >> "$GITHUB_OUTPUT"
+
     - name: Conditional rollback
-      if: ${{ steps.rollout.outputs.rollout_success != 'true' && steps.pvc_cleanup.outputs.rollout_success != 'true' }}
+      if: ${{ steps.verdict.outputs.failed != 'false' }}
       shell: bash
       run: |
         # Roll back ONLY what failed. This used to re-read manifests.yaml and undo every
@@ -1534,7 +1546,7 @@ runs:
         fi
 
     - name: Mark failure if rollout did not succeed
-      if: ${{ steps.rollout.outputs.rollout_success != 'true' && steps.pvc_cleanup.outputs.rollout_success != 'true' }}
+      if: ${{ steps.verdict.outputs.failed != 'false' }}
       shell: bash
       run: |
         echo "❌ Deployment failed or rollback executed"
