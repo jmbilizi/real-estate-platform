@@ -6,7 +6,7 @@ import { AppProvider } from './context';
 import { AuthError } from '@/lib/api/account';
 import { accountKeys } from '@/lib/query/account';
 import { savedKeys } from '@/lib/query/saved-homes';
-import { store } from '@/lib/store/store';
+import { AUTH_CACHE_KEY, store } from '@/lib/store/store';
 import { login, logout } from '@/lib/store/slices/authSlice';
 import { makeTestQueryClient } from '@/test/renderWithClient';
 
@@ -76,6 +76,18 @@ describe('account query sync', () => {
     renderHook(() => null, { wrapper });
     seed('a@example.com');
     expect(client.getQueryData(accountKeys.profile('a@example.com'))).toBeDefined();
+  });
+
+  it('clears the cache when another tab switches the account (#1077)', () => {
+    // jsdom reports `location.reload` as not implemented.
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    store.dispatch(login({ email: 'a@example.com' }));
+    renderHook(() => null, { wrapper });
+    seed('a@example.com');
+    localStorage.setItem(AUTH_CACHE_KEY, JSON.stringify({ user: { email: 'b@example.com' } }));
+    window.dispatchEvent(new StorageEvent('storage', { key: AUTH_CACHE_KEY }));
+    expect(client.getQueryData(accountKeys.profile('a@example.com'))).toBeUndefined();
+    consoleError.mockRestore();
   });
 
   it('signs out on an AuthError from an account query', async () => {

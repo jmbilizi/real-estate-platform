@@ -119,6 +119,14 @@ export const SIGN_IN_REQUIRED_BODY = Object.freeze({
   } as const),
 } as const);
 
+/** The 503 body for "My requests" (#1077). The session is unknown, so a client may retry. */
+export const REQUESTS_UNAVAILABLE_BODY = Object.freeze({
+  error: Object.freeze({
+    code: 'unavailable',
+    message: 'Your requests are briefly unavailable. Try again.',
+  } as const),
+} as const);
+
 /** The single 403 body for the role guard (#628): a valid credential with no allowed role. */
 export const FORBIDDEN_BODY = Object.freeze({
   error: Object.freeze({

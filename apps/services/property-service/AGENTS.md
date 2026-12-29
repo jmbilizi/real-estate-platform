@@ -798,6 +798,20 @@ the Property API document. Never publish a second document.
 - The read routes add `isSaved` and `isFavorited` only for a caller that resolves to an account.
   That response is `private, no-store`. An anonymous response stays public and byte-identical.
 
+## My requests (`src/inquiries/buyer-requests-*.ts`, #1077)
+
+`GET /requests` lists the requests of the calling account, newest first, with paging.
+
+- The account comes from the credential only. Each statement filters on `account_id`. Never match a
+  request by email or phone. There is no route by id, so an id of another account cannot be probed.
+- `buyer-request-status.ts` maps each lead status to a buyer status. A new lead status fails
+  type-check until it has an entry. The response never holds the lead status, a decline, a note, a
+  staff id, a phone or a consent record.
+- `agent` needs an open assignment with `accepted_at`, an active profile and an account email. It is
+  null in every other case, a failed contact lookup included.
+- `listing` is the card of `findListingCardsByIds`, so the view decides the masking. A listing the
+  view does not hold is null, with no id.
+
 ## Account erasure (`src/account-erasure/`, #803)
 
 `DELETE /internal/account/:accountId/data`. account-service calls it after an account delete. It
