@@ -33,6 +33,15 @@
             "command": "node \"$CLAUDE_PROJECT_DIR/.agents/hooks/format-on-edit.js\""
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.agents/hooks/review-after-pr.js\""
+          }
+        ]
       }
     ],
     "SessionStart": [

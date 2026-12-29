@@ -1706,9 +1706,10 @@ Backlog"), not in a separate PM tool. Two agents run the loop: a `cribstop-produ
 ticket, decomposes it, orchestrates specialized subagents for parallel domain work
 (frontend/backend/database/infra) while personally verifying everything they produce, and opens a PR
 titled `#<issue> type(scope): ...` with `Closes #<issue>` in the body — In Review is its terminal
-state; a human merges. Interactive sessions can do the same via the `pick-next-ticket` and
-`close-ticket` skills. None of them talk to `git`/`gh` directly for board operations — everything
-goes through the wrapper scripts below (per the "Always Use Project Scripts" rule).
+state. A human merges, except a `review:low` PR when automatic merging is on
+([PR review](#pr-review-levels)). Interactive sessions can do the same via the `pick-next-ticket`
+and `close-ticket` skills. None of them talk to `git`/`gh` directly for board operations —
+everything goes through the wrapper scripts below (per the "Always Use Project Scripts" rule).
 
 These lanes start in parallel at the beginning of each work cycle. The product owner reviews
 shipped, In Progress, Ready, Backlog, blocked, and human-action work; researches product gaps; and
@@ -1903,6 +1904,15 @@ label can leave earlier edits in the same invocation already applied — e.g.
 `--issue 42 --status Ready --add-label typo` writes Status first, then fails on the label, and the
 Status change stays. That's the accepted trade-off of letting `gh` reject unknown labels, not a bug;
 a failed call isn't necessarily an atomic no-op.
+
+<a id="pr-review-levels"></a>**PR review**: every PR to `dev` gets an agent review, two at most.
+`pnpm run gh:pr:review -- next --pr <n>` prints the next step. The author agent dispatches one
+`pr-reviewer` right after it opens the PR, fixes the findings, and stops. The loop is in the
+`review-pr` skill. The review rules are in `REVIEW.md`. `.github/workflows/pr-review.yml` puts one
+label on each PR: `review:low`, `review:medium` or `review:high`. The label sets only how much
+attention the PR needs from the human reviewer: none, the summary, or the diff. The workflow merges
+`low` only when the variable `REVIEW_AUTO_MERGE` is `low`. Agents never merge. What is specific to a
+project is in its optional `review.json`, beside its `AGENTS.md`.
 
 **Session brief**: a repo-scoped SessionStart hook (`.claude/settings.json` →
 `tools/github/session-brief.js`, manual run: `pnpm run gh:session-brief`) primes every Claude Code

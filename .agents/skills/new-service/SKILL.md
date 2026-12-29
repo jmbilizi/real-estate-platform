@@ -225,6 +225,9 @@ description, commands, and notes (copy the shape of an existing service guide). 
 `pnpm run agents:sync`: it creates the sibling `CLAUDE.md` stub and adds the guide to the root
 `AGENTS.md` list. `agents:check` fails until the guide exists.
 
+Add a `review.json` beside the guide when the service has sensitive paths or its own product
+documents. The reviewer of each PR reads it. Format: the `review-pr` skill.
+
 ## 9. Verify everything
 
 ```bash

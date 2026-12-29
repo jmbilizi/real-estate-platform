@@ -1,0 +1,48 @@
+{
+  "docs": ["PRD.md"],
+  "high": [
+    "**/*agent*",
+    "**/*lead*",
+    "**/*inquir*",
+    "**/*contact*",
+    "**/*waitlist*",
+    "**/*saved*",
+    "**/*looking*for*",
+    "**/*recently*viewed*",
+    "**/*notification*",
+    "**/*anon*id*",
+    "**/*onboarding*",
+    "**/*device*",
+    "**/*analytics*",
+    "**/*funnel*",
+    "**/*events*",
+    "**/*feed*profile*",
+    "**/*introspect*",
+    "**/*identif*",
+    "**/*redact*",
+    "**/store/**",
+    "src/home-feed/routes.ts",
+    "src/home-feed/service.ts",
+    "src/listings/routes.ts",
+    "**/*attribution*",
+    "**/*provenance*",
+    "**/*disclos*",
+    "**/*sponsor*",
+    "**/*mortgage*",
+    "**/*brand*",
+    "**/*suppression*",
+    "**/*sold-gate*",
+    "src/listings/columns.ts"
+  ],
+  "checklists": [
+    {
+      "paths": [
+        "src/**/*attribution*",
+        "src/**/*provenance*",
+        "src/**/*suppression*",
+        "src/**/*sold-gate*"
+      ],
+      "read": ".agents/agents/cribstop-compliance-reviewer.md"
+    }
+  ]
+}
