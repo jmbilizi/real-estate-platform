@@ -1,0 +1,114 @@
+name: K3s Certificates
+
+# #1036: a k3s certificate lasts 365 days. This workflow renews the certificates of every node and
+# reports a certificate that is close to its expiry date. Logic and unit tests:
+# `tools/infra/k3s-certificates.js`. Operation: "K3s Certificates" in `infra/k8s/operations.md`.
+#
+# The monthly run restarts k3s, one node at a time, where a certificate has less than 90 days left.
+# It then checks every node and the KUBECONFIG secret. It fails below 60 days, on a failed renewal,
+# or when it cannot read a certificate.
+#
+# A schedule runs only from the default branch (dev). GitHub mails the last person who changed the
+# cron line in this file when a scheduled run fails.
+#
+# The GitHub environments accept only their own branch: dev from dev, test from test, prod from
+# main. The scheduled run starts this workflow on the branches test and main and waits for it.
+
+run-name: K3s certificates ${{ inputs.mode || 'schedule' }} ${{ inputs.environment }} ${{ inputs.request_id }}
+
+on:
+  schedule:
+    - cron: "17 8 1 * *" # 03:17 or 04:17 US Eastern on day 1 of the month
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check is read-only. renew restarts k3s where less than 90 days are left."
+        required: true
+        type: choice
+        default: check
+        options:
+          - check
+          - renew
+      environment:
+        description: "Cluster. Run dev from dev, test from test, prod from main."
+        required: true
+        type: choice
+        default: dev
+        options:
+          - dev
+          - test
+          - prod
+      force:
+        description: "renew only: `all` or one node name. Renews at any certificate age."
+        required: false
+        type: string
+        default: ""
+      request_id:
+        description: "Leave empty. The scheduled run uses it to find its own run."
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# The same group as provision-hetzner-k8s-cluster.yml, so the two never restart nodes together.
+concurrency:
+  group: provision-hetzner-k8s-cluster-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  cluster:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.5"
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: "v1.32.0"
+
+      - name: Check or renew the certificates
+        env:
+          MODE: ${{ inputs.mode || 'renew' }}
+          CLUSTER_ENV: ${{ inputs.environment || 'dev' }}
+          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG }}
+          HCLOUD_TOKEN: ${{ secrets.HETZNER_TOKEN }}
+          FORCE: ${{ inputs.force }}
+          SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
+        run: node tools/infra/k3s-certificates.js "$MODE"
+
+  other-clusters:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: write # Starts this workflow on the branch of the environment.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - environment: test
+            ref: test
+          - environment: prod
+            ref: main
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.5"
+
+      - name: Run this workflow for ${{ matrix.environment }}
+        env:
+          CLUSTER_ENV: ${{ matrix.environment }}
+          TARGET_REF: ${{ matrix.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/infra/k3s-certificates.js dispatch
