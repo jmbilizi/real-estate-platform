@@ -1,0 +1,89 @@
+name: Cluster Alerts
+
+# #1037: every 10 minutes, checks nodes, pods in `default` and the listings read of one cluster.
+# It opens one GitHub issue per environment and closes it when a run passes. Logic and unit tests:
+# `tools/ci/cluster-alerts.js`. Operation: "Cluster Alerts" in `infra/k8s/operations.md`.
+# It runs only `kubectl get`.
+#
+# A schedule runs only from the default branch (dev) and can start late. A GitHub environment
+# accepts only its own branch: dev from dev, test from test, prod from main. The scheduled run
+# checks dev, then starts this workflow on the branches test and main. A run for an environment
+# with no KUBECONFIG secret prints a notice and passes.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Cluster. Run dev from dev, test from test, prod from main."
+        required: true
+        type: choice
+        default: dev
+        options:
+          - dev
+          - test
+          - prod
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}
+    timeout-minutes: 10
+    # One run per environment at a time, so two runs never open two issues.
+    concurrency:
+      group: cluster-alerts-${{ inputs.environment || 'dev' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.5"
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: "v1.32.0"
+
+      - name: Check the cluster
+        env:
+          CLUSTER_ENV: ${{ inputs.environment || 'dev' }}
+          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG }}
+          # Optional. `user:password` of the ingress basic auth. Without it the public host check is off.
+          PROBE_BASIC_AUTH: ${{ secrets.PROBE_BASIC_AUTH }}
+          CRIBSTOP_DOMAIN: ${{ secrets.CRIBSTOP_DOMAIN }}
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci/cluster-alerts.js
+
+  other-clusters:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write # Starts this workflow on the branch of the environment.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - environment: test
+            ref: test
+          - environment: prod
+            ref: main
+    steps:
+      - name: Run this workflow for ${{ matrix.environment }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENVIRONMENT: ${{ matrix.environment }}
+          TARGET_REF: ${{ matrix.ref }}
+        run: |
+          if gh workflow run cluster-alerts.yml --repo "$GITHUB_REPOSITORY" --ref "$TARGET_REF" -f environment="$ENVIRONMENT"; then
+            echo "Started the $ENVIRONMENT check on $TARGET_REF."
+          else
+            echo "::notice title=Cluster alerts not started ($ENVIRONMENT)::This workflow is not on branch $TARGET_REF yet, so $ENVIRONMENT is not checked."
+          fi
