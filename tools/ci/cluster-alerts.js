@@ -111,7 +111,8 @@ function evaluatePods(podList, nowMs) {
 
 /**
  * Reads one listings target until it answers 200 with JSON, up to `attempts` times.
- * `read()` returns `{ status, body }`. Status 0 is a timeout or a network error.
+ * `read()` returns `{ status, body, reason }`. Status 0 with no `reason` is a timeout or a network
+ * error. `reason` is the error word of the API server, for example `BadRequest`.
  */
 async function checkListings({
   key,
@@ -140,9 +141,11 @@ async function checkListings({
   }
   const what = last.invalid
     ? 'returned a body that is not JSON'
-    : last.status === 0
-      ? 'did not answer'
-      : `returned ${last.status}`;
+    : last.reason
+      ? `returned the error ${last.reason}`
+      : last.status === 0
+        ? 'did not answer'
+        : `returned ${last.status}`;
   return { key, detail: `Listings read (${label}) ${what} in ${attempts} attempts.` };
 }
 
@@ -280,8 +283,11 @@ async function kubectl(
 ) {
   let lastError = 'kubectl failed';
   for (let i = 0; i < attempts; i += 1) {
-    const res = run('kubectl', [...args, `--request-timeout=${timeoutSeconds}s`], {
+    // No --request-timeout: kubectl adds it to the URL as `timeout=`, and `--raw` through the
+    // Service proxy sends it to the app, which answers 400 to an unknown parameter (#1105).
+    const res = run('kubectl', args, {
       encoding: 'utf8',
+      timeout: timeoutSeconds * 1000,
       maxBuffer: 64 * 1024 * 1024,
     });
     if (res.status === 0) return res.stdout;
@@ -315,8 +321,10 @@ async function collectFailures({ env, nowMs, kubectl: kube, publicRead, sleep })
           { attempts: 1, timeoutSeconds: LISTINGS_KUBECTL_TIMEOUT_S },
         );
         return { status: 200, body };
-      } catch {
-        return { status: 0 };
+      } catch (error) {
+        // kubectl prints `Error from server (BadRequest): ...`. Keep only the reason word.
+        const reason = /Error from server \((\w+)\)/.exec(error.message)?.[1];
+        return { status: 0, reason };
       }
     };
     targets.push(
