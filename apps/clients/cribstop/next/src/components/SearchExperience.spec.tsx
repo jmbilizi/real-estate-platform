@@ -169,6 +169,19 @@ describe('SearchExperience follows the URL it is given', () => {
     await waitFor(() => expect(requestedQueries()).toContain('Washington, DC'));
   });
 
+  it('geocodes a place but not a street name, so the map fits the results (#1070)', async () => {
+    const geocoded = () =>
+      (global.fetch as jest.Mock).mock.calls.filter(([url]) =>
+        String(url).includes('/api/geocode'),
+      );
+    const { rerender } = renderWithClient(<SearchExperience initialQuery="q=Main+St" />);
+    await waitFor(() => expect(requestedQueries()).toContain('Main St'));
+    expect(geocoded()).toHaveLength(0);
+
+    rerender(<SearchExperience initialQuery="q=Alexandria" />);
+    await waitFor(() => expect(geocoded().length).toBeGreaterThan(0));
+  });
+
   it('returns to page 1 when the new query carries no page', async () => {
     const { rerender } = renderWithClient(<SearchExperience initialQuery="q=Alexandria&page=3" />);
     await waitFor(() => expect(lastRequestedPage()).toBe(3));
