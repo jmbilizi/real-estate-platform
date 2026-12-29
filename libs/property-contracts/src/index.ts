@@ -20,5 +20,6 @@ export * from './home-feed';
 export * from './staff';
 export * from './staff-metrics';
 export * from './agent-leads';
+export * from './buyer-requests';
 export * from './analytics-event';
 export * from './city-stats';
