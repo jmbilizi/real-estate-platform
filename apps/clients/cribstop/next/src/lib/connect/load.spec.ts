@@ -75,6 +75,22 @@ describe('resolvePlace', () => {
   });
 });
 
+describe('resolvePlace with a punctuated city', () => {
+  it('finds Mt. Airy by the first word when the full-name read misses', async () => {
+    const read: Read = async (path, q) => {
+      if (path === '/suggest') {
+        return q.get('q') === 'mt'
+          ? { suggestions: [{ kind: 'city', name: 'Mt. Airy', city: 'Mt. Airy', state: 'MD' }] }
+          : { suggestions: [] };
+      }
+      return envelope([], 4);
+    };
+    const result = await resolvePlace({ kind: 'city', cityWords: 'mt airy', state: 'MD' }, read);
+    expect(result).toMatchObject({ status: 'found', activeCount: 4 });
+    expect(result.status === 'found' && result.place.path).toBe('/connect/mt-airy-md');
+  });
+});
+
 describe('loadPlaceRows', () => {
   const place = neighborhoodPlace('Del Ray', 'Alexandria', 'VA');
 

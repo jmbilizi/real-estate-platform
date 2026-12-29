@@ -12,11 +12,14 @@ export default function PlaceLinkList({
   note,
   links,
   navLabel,
+  showCounts = true,
 }: {
   heading: string;
   note: string;
   links: PlaceLinks;
   navLabel: string;
+  /** False when no feed date is known. A count with no date is not shown. */
+  showCounts?: boolean;
 }) {
   if (links.status === 'ok' && links.links.length === 0) return null;
   return (
@@ -46,7 +49,7 @@ export default function PlaceLinkList({
                         <span className="block truncate text-xs text-ink-muted">{link.detail}</span>
                       )}
                     </span>
-                    {link.count !== null && (
+                    {showCounts && link.count !== null && (
                       <span className="shrink-0 text-xs text-ink-muted">
                         {formatCount(link.count)}
                       </span>

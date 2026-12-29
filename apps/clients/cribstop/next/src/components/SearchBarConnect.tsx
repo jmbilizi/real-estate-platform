@@ -55,19 +55,33 @@ export default function SearchBarConnect({ onDone }: { onDone?: () => void }) {
       setActive((i) => (i + 1) % places.length);
     } else if (e.key === 'ArrowUp' && places.length > 0) {
       e.preventDefault();
+      setOpen(true);
       setActive((i) => (i <= 0 ? places.length - 1 : i - 1));
     } else if (e.key === 'Escape') {
       setOpen(false);
+      setActive(-1);
     }
   };
 
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const pick = places[active] ?? (places.length === 1 ? places[0] : undefined);
+    const pick = open
+      ? (places[active] ?? (places.length === 1 ? places[0] : undefined))
+      : undefined;
     if (pick) go(pick);
   };
 
-  const showList = open && query.trim().length >= 2 && state.status !== 'idle';
+  const showOptions = open && query.trim().length >= 2 && places.length > 0;
+  const message =
+    open && query.trim().length >= 2 && places.length === 0
+      ? state.status === 'loading'
+        ? 'Searching…'
+        : state.status === 'unavailable'
+          ? 'Places could not load. Try again.'
+          : state.status === 'ok'
+            ? 'No place found. Places come from listing data.'
+            : null
+      : null;
   const status =
     state.status === 'loading'
       ? 'Searching places'
@@ -97,14 +111,15 @@ export default function SearchBarConnect({ onDone }: { onDone?: () => void }) {
             id={`${listId}-input`}
             type="text"
             role="combobox"
-            aria-expanded={showList && places.length > 0}
+            aria-expanded={showOptions}
             aria-controls={listId}
             aria-autocomplete="list"
-            aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
+            aria-activedescendant={showOptions && active >= 0 ? `${listId}-${active}` : undefined}
             autoComplete="off"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
+              setActive(-1);
               setOpen(true);
             }}
             onFocus={() => setOpen(true)}
@@ -124,7 +139,7 @@ export default function SearchBarConnect({ onDone }: { onDone?: () => void }) {
       <p className="sr-only" role="status" aria-live="polite">
         {status}
       </p>
-      {showList && (
+      {showOptions && (
         <ul
           id={listId}
           role="listbox"
@@ -148,22 +163,12 @@ export default function SearchBarConnect({ onDone }: { onDone?: () => void }) {
               </span>
             </li>
           ))}
-          {state.status === 'ok' && places.length === 0 && (
-            <li role="presentation" className="px-4 py-3 text-sm text-ink-muted">
-              No place found. Places come from listing data.
-            </li>
-          )}
-          {state.status === 'unavailable' && (
-            <li role="presentation" className="px-4 py-3 text-sm text-ink-muted">
-              Places could not load. Try again.
-            </li>
-          )}
-          {state.status === 'loading' && (
-            <li role="presentation" className="px-4 py-3 text-sm text-ink-muted">
-              Searching…
-            </li>
-          )}
         </ul>
+      )}
+      {message && (
+        <p className="absolute left-0 right-0 z-20 mt-2 rounded-lg border border-surface-border bg-white px-4 py-3 text-left text-sm text-ink-muted shadow-lg">
+          {message}
+        </p>
       )}
     </div>
   );

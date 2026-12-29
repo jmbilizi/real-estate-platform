@@ -5,6 +5,7 @@ import { CityNeighborhoods, IndexLists } from './StreamedLists';
 
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
 jest.mock('@/lib/connect/load', () => ({
+  INDEX_NEIGHBORHOODS_MAX: 24,
   loadCityNeighborhoods: jest.fn(),
   loadConnectIndex: jest.fn(),
   loadFreshness: jest.fn(),
@@ -24,16 +25,24 @@ describe('streamed place lists (#1076)', () => {
       status: 'ok',
       links: [link('Del Ray', 12, '/connect/alexandria-va/del-ray-neighborhood')],
     });
+    (loadFreshness as jest.Mock).mockResolvedValue({
+      asOf: '2026-12-29T15:00:00.000Z',
+      sources: ['brightMLS'],
+    });
     render(await CityNeighborhoods({ place: cityPlace('Alexandria', 'VA') }));
     const nav = screen.getByRole('navigation', { name: 'Neighborhoods' });
     expect(within(nav).getByRole('link', { name: /Del Ray/ })).toHaveAttribute(
       'href',
       '/connect/alexandria-va/del-ray-neighborhood',
     );
-    expect(screen.getByText(/Ordered by active listing count, then by name/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Ordered by active listing count, then by name.*as of Dec 29, 2026/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('12 active listings')).toBeInTheDocument();
   });
 
   it('shows a retry for a failed neighborhood read on a city page', async () => {
+    (loadFreshness as jest.Mock).mockResolvedValue(null);
     (loadCityNeighborhoods as jest.Mock).mockResolvedValue({ status: 'failed' });
     render(await CityNeighborhoods({ place: cityPlace('Alexandria', 'VA') }));
     expect(screen.getByRole('alert')).toHaveTextContent('We could not load this list.');
@@ -73,5 +82,17 @@ describe('streamed place lists (#1076)', () => {
     render(await IndexLists());
     expect(screen.getAllByRole('alert')).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(2);
+  });
+
+  it('hides every count when the feed date is unknown, and states the cap', async () => {
+    (loadFreshness as jest.Mock).mockResolvedValue(null);
+    (loadConnectIndex as jest.Mock).mockResolvedValue({
+      cities: { status: 'ok', links: [link('Alexandria, VA', 80, '/connect/alexandria-va')] },
+      neighborhoods: { status: 'ok', links: [] },
+    });
+    render(await IndexLists());
+    expect(screen.queryByText(/active listings$/)).toBeNull();
+    expect(screen.getByText(/Shows up to 24 neighborhoods/)).toBeInTheDocument();
+    expect(screen.getByText(/feed date is unavailable/)).toBeInTheDocument();
   });
 });

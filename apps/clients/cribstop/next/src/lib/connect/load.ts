@@ -77,18 +77,31 @@ export type PlaceResolution =
 
 const sameWords = (a: string, b: string) => slugify(a) === slugify(b);
 
-/** The city as the listing data spells it. Null: read failed. Undefined: no such city. */
+/**
+ * The city as the listing data spells it. Null: read failed. Undefined: no such city.
+ *
+ * A slug drops punctuation ("Mt. Airy" is `mt-airy`), and the suggest read matches a name prefix.
+ * The first read uses every word. If it misses, a second read uses the first word only. The exact
+ * match on the slug picks the city in both.
+ */
 async function resolveCity(
   read: Read,
   cityWords: string,
   state: string,
 ): Promise<string | null | undefined> {
-  const body = await read('/suggest', new URLSearchParams({ q: cityWords, limit: '10' }));
-  const parsed = suggestResponseSchema.safeParse(body);
-  if (!parsed.success) return null;
-  return parsed.data.suggestions.find(
-    (s) => s.kind === 'city' && s.state === state && sameWords(s.name, cityWords),
-  )?.name;
+  const queries = [cityWords, cityWords.split(' ')[0] as string].filter(
+    (q, i, all) => q.length >= 2 && all.indexOf(q) === i,
+  );
+  for (const q of queries) {
+    const body = await read('/suggest', new URLSearchParams({ q, limit: '10' }));
+    const parsed = suggestResponseSchema.safeParse(body);
+    if (!parsed.success) return null;
+    const hit = parsed.data.suggestions.find(
+      (s) => s.kind === 'city' && s.state === state && sameWords(s.name, cityWords),
+    );
+    if (hit) return hit.name;
+  }
+  return undefined;
 }
 
 /**

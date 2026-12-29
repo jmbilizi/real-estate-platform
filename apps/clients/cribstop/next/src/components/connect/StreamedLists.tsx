@@ -1,5 +1,11 @@
 import { Suspense } from 'react';
-import { loadCityNeighborhoods, loadConnectIndex, loadFreshness } from '@/lib/connect/load';
+import {
+  INDEX_NEIGHBORHOODS_MAX,
+  loadCityNeighborhoods,
+  loadConnectIndex,
+  loadFreshness,
+} from '@/lib/connect/load';
+import { timeZoneForState } from '@/lib/time-zone';
 import { formatDate } from '@/lib/format';
 import type { Place } from '@/lib/connect/place';
 import PlaceLinkList from './PlaceLinkList';
@@ -27,11 +33,15 @@ function ListSkeleton({ label }: { label: string }) {
 }
 
 export async function CityNeighborhoods({ place }: { place: Place }) {
-  const links = await loadCityNeighborhoods(place);
+  const [links, freshness] = await Promise.all([loadCityNeighborhoods(place), loadFreshness()]);
+  const asOf = freshness
+    ? ` as of ${formatDate(freshness.asOf, timeZoneForState(place.state))}`
+    : '';
   return (
     <PlaceLinkList
       heading={`Neighborhoods in ${place.city}`}
-      note="Ordered by active listing count, then by name. Counts include homes for sale and rentals."
+      note={`Ordered by active listing count, then by name. Counts are active listings${asOf}, homes for sale and rentals together.`}
+      showCounts={freshness !== null}
       links={links}
       navLabel="Neighborhoods"
     />
@@ -49,22 +59,26 @@ export function CityNeighborhoodsSlot({ place }: { place: Place }) {
 export async function IndexLists() {
   const [index, freshness] = await Promise.all([loadConnectIndex(), loadFreshness()]);
   const asOf = freshness ? formatDate(freshness.asOf) : null;
-  const note = asOf
-    ? `Highest count first, then by name. Counts are active listings as of ${asOf}, homes for sale and rentals together.`
-    : 'Highest count first, then by name. Counts are active listings, homes for sale and rentals together.';
+  const counts = asOf
+    ? `Counts are active listings as of ${asOf}, homes for sale and rentals together.`
+    : 'The feed date is unavailable, so no counts show.';
+  const cap = `Shows up to ${INDEX_NEIGHBORHOODS_MAX} neighborhoods with the most active listings, then the cities of those neighborhoods. Use Find a place for any other place.`;
+  const note = `Highest count first, then by name. ${cap} ${counts}`;
   return (
     <>
       <PlaceLinkList
-        heading="Cities with active listings"
+        heading="Cities"
         note={note}
         links={index.cities}
         navLabel="Cities"
+        showCounts={freshness !== null}
       />
       <PlaceLinkList
-        heading="Neighborhoods with active listings"
+        heading="Neighborhoods"
         note={note}
         links={index.neighborhoods}
         navLabel="Neighborhoods"
+        showCounts={freshness !== null}
       />
     </>
   );

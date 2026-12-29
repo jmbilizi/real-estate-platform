@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { aListingCardRow } from '@/test/fixtures';
 import { cityPlace, neighborhoodPlace } from '@/lib/connect/place';
 import type { PlaceRow } from '@/lib/connect/load';
