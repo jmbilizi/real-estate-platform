@@ -69,7 +69,7 @@ function Brief({ categoryId }: { categoryId: string }) {
   const [draft, setDraft] = useState<BriefDraft>(EMPTY_DRAFT);
   const [loaded, setLoaded] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const copyTimer = useRef<number>();
+  const copyTimer = useRef<number | undefined>(undefined);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const factsRef = useRef<HTMLHeadingElement>(null);
   const lastView = useRef<string | null>(null);
