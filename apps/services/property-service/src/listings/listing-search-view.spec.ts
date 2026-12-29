@@ -54,15 +54,14 @@ function fakePgm(statements: string[]): CapturingMigrationBuilder {
 
 const MIGRATIONS_DIR = join(__dirname, '..', '..', 'migrations');
 
-/** The `CREATE VIEW listing_search_v` statement emitted by the newest migration that creates it. */
-function newestCreateViewSql(): string {
+/** The `CREATE VIEW` statement of `view`, as the newest migration that creates it emits it. */
+function newestCreateViewSql(view = 'listing_search_v'): string {
   const requireMigration = createRequire(__filename);
+  const createsView = new RegExp(`CREATE VIEW\\s+${view}\\b`, 'i');
 
   const candidates = readdirSync(MIGRATIONS_DIR)
     .filter((file) => file.endsWith('.js'))
-    .filter((file) =>
-      /CREATE VIEW\s+listing_search_v/.test(readFileSync(join(MIGRATIONS_DIR, file), 'utf8')),
-    )
+    .filter((file) => createsView.test(readFileSync(join(MIGRATIONS_DIR, file), 'utf8')))
     // node-pg-migrate orders by filename and `checkOrder` enforces it, so lexicographic sort over
     // the zero-padded numeric prefix is the same order Postgres will see them applied in.
     .sort();
@@ -79,13 +78,11 @@ function newestCreateViewSql(): string {
   const migration = requireMigration(join(MIGRATIONS_DIR, newest)) as ViewMigration;
   migration.up(fakePgm(statements));
 
-  const createView = statements.find((statement) =>
-    /CREATE VIEW\s+listing_search_v/i.test(statement),
-  );
+  const createView = statements.find((statement) => createsView.test(statement));
   if (!createView) {
     throw new Error(
       `listing-search-view.spec: ${newest} is the newest migration containing "CREATE VIEW", but ` +
-        'its up() emitted no `CREATE VIEW listing_search_v`. Either the view was renamed or a ' +
+        `its up() emitted no \`CREATE VIEW ${view}\`. Either the view was renamed or a ` +
         'newer migration creates an unrelated view; fix the discovery above rather than deleting ' +
         'this guard.',
     );
@@ -435,5 +432,49 @@ describe("the count source's columns match the view's (#1050)", () => {
     const view = newestCreateViewSql().replace(/--[^\n]*/g, '');
     expect(view).toMatch(/\bJOIN\s+properties\s+p\s+ON\s+p\.id\s*=\s*l\.property_id/i);
     expect(view).not.toMatch(/LEFT\s+JOIN\s+properties/i);
+  });
+});
+
+/**
+ * #1065. `listing_text_v` serves a free-text search. It must hold the same rows and values as
+ * `listing_search_v`. A difference in `title` or `address` could match a withheld address.
+ */
+describe('listing_text_v matches listing_search_v (#1065)', () => {
+  const strip = (sql: string): string => sql.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ');
+  const textView = newestCreateViewSql('listing_text_v');
+  /** The text view looks up what the search view joins. This rewrites each lookup as the join column. */
+  const asJoined = (sql: string): string =>
+    strip(sql)
+      .replace(/\(SELECT p\.(\w+) FROM properties p WHERE p\.id = l\.property_id\)/g, 'p.$1')
+      .replace(/\(SELECT u\.(\w+) FROM units u WHERE u\.id = l\.unit_id\)/g, 'u.$1')
+      .replace(
+        '(SELECT oh.starts_at FROM listing_open_houses oh WHERE oh.listing_id = l.id' +
+          ' AND NOT oh.is_cancelled AND oh.ends_at > now() ORDER BY oh.starts_at, oh.id LIMIT 1)',
+        'upcoming_open_house.starts_at',
+      )
+      .trim();
+  /** `p.county_fips AS county_fips` names the same column as `p.county_fips`. */
+  const withoutOwnName = (sql: string): string => sql.replace(/^(\w+\.(\w+)) AS \2$/, '$1');
+  const textProjections = parseProjections(textView);
+
+  it('carries every light column, the title and the address, and nothing else', () => {
+    expect(textProjections.map((item) => item.outputName).sort()).toEqual(
+      [...COUNT_COLUMNS.map((column) => column.name), 'title', 'address'].sort(),
+    );
+  });
+
+  it.each(textProjections.map((item) => [item.outputName, item.expression] as const))(
+    'writes %s as listing_search_v does',
+    (name, expression) => {
+      const searchSide = projections.find((item) => item.outputName === name)?.expression ?? '';
+      expect(withoutOwnName(asJoined(expression))).toBe(withoutOwnName(strip(searchSide).trim()));
+    },
+  );
+
+  it('applies the same row filter', () => {
+    const where = (sql: string): string => strip(sql).split(' FROM listings l ')[1] ?? '';
+    const rowFilter = (sql: string): string => where(sql).slice(where(sql).lastIndexOf('WHERE'));
+    expect(rowFilter(textView)).toContain('l.internet_display_allowed');
+    expect(rowFilter(textView).trim()).toBe(rowFilter(newestCreateViewSql()).trim());
   });
 });

@@ -91,6 +91,13 @@ export const COUNT_SOURCE_SQL = `(
 ) v`;
 
 /**
+ * #1065. The view of migration 074: the light source plus the masked `title` and `address`. Covering
+ * indexes serve it for live records. `listing-search-view.spec.ts` compares it with
+ * `listing_search_v`.
+ */
+export const TEXT_VIEW_SQL = 'listing_text_v v';
+
+/**
  * Filters that read a view column the light source does not carry: masked address, title and
  * the geography. A request with one of them counts through the view, the always correct path.
  */
