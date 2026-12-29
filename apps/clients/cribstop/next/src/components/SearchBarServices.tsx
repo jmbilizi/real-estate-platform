@@ -4,13 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useApp } from '@/lib/context';
 import { SERVICE_CATEGORIES } from '@/lib/services/categories';
 
 export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
-  const { searchLocation, setSearchLocation } = useApp();
   const router = useRouter();
-  const [activeField, setActiveField] = useState<'what' | 'where' | null>(null);
+  const [activeField, setActiveField] = useState<'what' | null>(null);
   const [serviceType, setServiceType] = useState('');
   const barRef = useRef<HTMLDivElement>(null);
 
@@ -26,12 +24,11 @@ export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
   }, [activeField]);
 
   const handleSearch = () => {
-    const params = new URLSearchParams();
-    if (serviceType) params.set('type', serviceType);
-    if (searchLocation) params.set('location', searchLocation);
-    router.push(
-      serviceType ? `/services/brief?category=${serviceType}` : `/services?${params.toString()}`,
-    );
+    if (serviceType) {
+      router.push(`/services/brief?category=${serviceType}`);
+    } else {
+      router.push('/services');
+    }
     setActiveField(null);
     onDone?.();
   };
@@ -49,21 +46,6 @@ export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
           <p className="text-[11px] font-semibold text-ink leading-none mb-0.5">What</p>
           <p className={`text-sm truncate ${serviceType ? 'text-ink' : 'text-ink-muted'}`}>
             {SERVICE_CATEGORIES.find((s) => s.id === serviceType)?.label || 'Service type'}
-          </p>
-        </button>
-
-        <div className="w-px h-8 bg-surface-border" />
-
-        {/* Where */}
-        <button
-          onClick={() => setActiveField(activeField === 'where' ? null : 'where')}
-          className={`flex-1 min-w-0 px-5 py-3.5 rounded-full text-left transition-colors ${
-            activeField === 'where' ? 'bg-white shadow-md' : 'hover:bg-surface-soft'
-          }`}
-        >
-          <p className="text-[11px] font-semibold text-ink leading-none mb-0.5">Where</p>
-          <p className={`text-sm truncate ${searchLocation ? 'text-ink' : 'text-ink-muted'}`}>
-            {searchLocation || 'Search locations'}
           </p>
         </button>
 
@@ -93,7 +75,7 @@ export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
                 key={cat.id}
                 onClick={() => {
                   setServiceType(cat.id);
-                  setActiveField('where');
+                  setActiveField(null);
                 }}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm transition-colors ${
                   serviceType === cat.id
@@ -104,27 +86,6 @@ export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
                 {cat.label}
               </button>
             ))}
-          </motion.div>
-        )}
-
-        {activeField === 'where' && (
-          <motion.div
-            key="where-panel"
-            initial={{ opacity: 0, y: -8, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.97 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute top-full right-12 mt-3 w-80 bg-white rounded-2xl shadow-xl border border-surface-border p-5 z-50"
-          >
-            <label className="text-xs font-semibold text-ink mb-2 block">Location</label>
-            <input
-              type="text"
-              value={searchLocation}
-              onChange={(e) => setSearchLocation(e.target.value)}
-              placeholder="City, neighborhood, ZIP..."
-              className="w-full px-4 py-3 rounded-xl border border-surface-border text-sm text-ink placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
-              autoFocus
-            />
           </motion.div>
         )}
       </AnimatePresence>

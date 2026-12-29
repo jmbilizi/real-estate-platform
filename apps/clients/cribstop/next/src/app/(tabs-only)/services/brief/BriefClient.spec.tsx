@@ -154,4 +154,52 @@ describe('BriefClient', () => {
     renderWithClient(<BriefClient />);
     expect(await screen.findByLabelText('Notes')).toHaveAttribute('maxlength', '1000');
   });
+
+  it('goes back to the picker on Change home and clears the draft on Start over', async () => {
+    mockQuery = `category=plumbing&home=${HOME_ID}`;
+    mockedGet.mockResolvedValue(toListingDetailView(aListingDetail()));
+    const user = userEvent.setup();
+    renderWithClient(<BriefClient />);
+    await screen.findByLabelText('Address');
+    await user.click(screen.getByRole('button', { name: 'Start over' }));
+    expect(mockReplace).toHaveBeenCalledWith(
+      '/services/brief?category=plumbing',
+      expect.anything(),
+    );
+    expect(window.sessionStorage.getItem('cribstop.services-brief.plumbing')).toContain(
+      '"homeId":null',
+    );
+  });
+
+  it('keeps the visitor edits from a restored session', async () => {
+    mockQuery = 'category=plumbing';
+    window.sessionStorage.setItem(
+      'cribstop.services-brief.plumbing',
+      JSON.stringify({
+        homeId: HOME_ID,
+        address: '9 Typed Ln',
+        facts: [{ key: 'beds', label: 'Bedrooms', value: '9', fromListing: false }],
+        answers: { problem: 'Leak' },
+        notes: 'kept',
+      }),
+    );
+    mockedGet.mockResolvedValue(toListingDetailView(aListingDetail()));
+    renderWithClient(<BriefClient />);
+    expect(await screen.findByLabelText('Address')).toHaveValue('9 Typed Ln');
+    expect(screen.getByRole('textbox', { name: 'Bedrooms' })).toHaveValue('9');
+    expect(screen.getByLabelText('Notes')).toHaveValue('kept');
+  });
+
+  it('says so when the copy fails and offers print', async () => {
+    mockCopy.mockResolvedValueOnce(false);
+    window.sessionStorage.setItem(
+      'cribstop.services-brief.plumbing',
+      JSON.stringify({ homeId: 'none', address: '', facts: null, answers: {}, notes: '' }),
+    );
+    const user = userEvent.setup();
+    renderWithClient(<BriefClient />);
+    await user.click(await screen.findByRole('button', { name: 'Copy brief' }));
+    expect(await screen.findByText(/Copy did not work/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Print brief' })).toBeInTheDocument();
+  });
 });

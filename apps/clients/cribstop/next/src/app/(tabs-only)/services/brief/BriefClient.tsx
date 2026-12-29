@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -69,6 +69,12 @@ function Brief({ categoryId }: { categoryId: string }) {
   const [draft, setDraft] = useState<BriefDraft>(EMPTY_DRAFT);
   const [loaded, setLoaded] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const copyTimer = useRef<number>();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const factsRef = useRef<HTMLHeadingElement>(null);
+  const lastView = useRef<string | null>(null);
+
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
   useEffect(() => {
     setDraft(loadDraft(categoryId));
@@ -93,7 +99,8 @@ function Brief({ categoryId }: { categoryId: string }) {
 
   const detail = useQuery({
     ...listingDetailOptions(validId ? homeId : ''),
-    enabled: loaded && validId,
+    // Wait for the URL home to replace a restored draft home, so the old home is never fetched.
+    enabled: loaded && validId && (!urlHome || draft.homeId === urlHome),
   });
 
   const mapped = useMemo(() => (detail.data ? mapListingToHome(detail.data) : null), [detail.data]);
@@ -141,7 +148,8 @@ function Brief({ categoryId }: { categoryId: string }) {
 
   const copy = async () => {
     setCopyState((await copyToClipboard(briefText)) ? 'copied' : 'failed');
-    window.setTimeout(() => setCopyState('idle'), 3000);
+    window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopyState('idle'), 3000);
   };
 
   const setFact = (fact: BriefFact, value: string) =>
@@ -154,8 +162,10 @@ function Brief({ categoryId }: { categoryId: string }) {
         ),
       };
     });
-  const removeFact = (key: string) =>
+  const removeFact = (key: string) => {
     setDraft((d) => ({ ...d, facts: (d.facts ?? []).filter((f) => f.key !== key) }));
+    factsRef.current?.focus();
+  };
   const restoreFact = (fact: BriefFact) =>
     setDraft((d) => ({ ...d, facts: [...(d.facts ?? []), fact] }));
   const removed = (mapped?.facts ?? []).filter(
@@ -171,20 +181,38 @@ function Brief({ categoryId }: { categoryId: string }) {
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         All services
       </Link>
-      <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+      <h1
+        ref={titleRef}
+        tabIndex={-1}
+        className="font-display text-2xl font-bold tracking-tight text-ink focus:outline-none sm:text-3xl"
+      >
         Home brief: {category.label}
       </h1>
       <p className="mt-2 text-ink-muted">
         Fill in a short brief about your home and the job. Copy it or print it, then send it to any
-        professional you choose. Nothing leaves your browser.
+        professional you choose. Nothing is saved on our servers.
       </p>
     </div>
   );
 
   let body: React.ReactNode;
-  if (!loaded || (validId && detail.isPending)) {
+  const waitingForHome =
+    loaded &&
+    ((urlHome !== null && draft.homeId !== urlHome) ||
+      (validId && !detail.isError && (detail.isPending || draft.facts === null)));
+  const view =
+    !loaded || waitingForHome
+      ? 'loading'
+      : homeId === null || unknownHome
+        ? 'picker'
+        : detail.isError
+          ? 'error'
+          : 'form';
+
+  if (!loaded || waitingForHome) {
     body = (
-      <div role="status" aria-label="Loading your brief" className="mt-8 space-y-3">
+      <div role="status" className="mt-8 space-y-3">
+        <span className="sr-only">Loading your brief</span>
         <div className="h-10 animate-pulse rounded-md bg-surface-soft" />
         <div className="h-10 animate-pulse rounded-md bg-surface-soft" />
         <div className="h-10 animate-pulse rounded-md bg-surface-soft" />
@@ -200,7 +228,7 @@ function Brief({ categoryId }: { categoryId: string }) {
         />
       </div>
     );
-  } else if (homeKnown && detail.isError) {
+  } else if (view === 'error') {
     body = (
       <EmptyState
         variant="error"
@@ -242,7 +270,7 @@ function Brief({ categoryId }: { categoryId: string }) {
               id="brief-address"
               className="input-field min-h-11"
               value={draft.address}
-              autoComplete="street-address"
+              autoComplete="off"
               aria-describedby={mapped?.addressWithheld ? 'brief-address-hint' : undefined}
               onChange={(e) => setDraft((d) => ({ ...d, address: e.target.value }))}
             />
@@ -255,7 +283,13 @@ function Brief({ categoryId }: { categoryId: string }) {
 
           {homeKnown && (
             <div>
-              <h3 className="text-sm font-semibold text-ink">Home facts</h3>
+              <h3
+                ref={factsRef}
+                tabIndex={-1}
+                className="text-sm font-semibold text-ink focus:outline-none"
+              >
+                Home facts
+              </h3>
               <p className="mt-1 text-xs text-ink-muted">{FACTS_DISCLAIMER}</p>
               {(draft.facts ?? []).length === 0 ? (
                 <p className="mt-3 text-sm text-ink-muted">
@@ -273,14 +307,19 @@ function Brief({ categoryId }: { categoryId: string }) {
                           className="mb-1 block text-xs font-medium text-ink-muted"
                         >
                           {f.label}
-                          {f.fromListing ? ' (from listing)' : ''}
                         </label>
                         <input
                           id={`fact-${f.key}`}
                           className="input-field min-h-11"
                           value={f.value}
+                          aria-describedby={f.fromListing ? `fact-${f.key}-src` : undefined}
                           onChange={(e) => setFact(f, e.target.value)}
                         />
+                        {f.fromListing && (
+                          <p id={`fact-${f.key}-src`} className="mt-1 text-xs text-ink-muted">
+                            From the listing
+                          </p>
+                        )}
                       </div>
                       <button
                         type="button"
@@ -412,6 +451,14 @@ function Brief({ categoryId }: { categoryId: string }) {
       </form>
     );
   }
+
+  // After the view swaps, the focused button is gone. Move focus to the page title.
+  useEffect(() => {
+    if (lastView.current !== null && lastView.current !== view && view !== 'loading') {
+      titleRef.current?.focus();
+    }
+    if (view !== 'loading' || lastView.current === null) lastView.current = view;
+  }, [view]);
 
   return (
     <div className="min-h-screen bg-white">

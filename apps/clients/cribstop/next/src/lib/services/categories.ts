@@ -137,7 +137,7 @@ export const SERVICE_CATEGORIES: readonly ServiceCategory[] = [
         id: 'work',
         label: 'Type of work',
         kind: 'choice',
-        options: ['Leak repair', 'Partial repair', 'Full replacement', 'Inspection'],
+        options: ['Leak repair', 'Partial repair', 'Full replacement', 'Roof check'],
       },
       { id: 'material', label: 'Roof material, if you know it', kind: 'text' },
       { id: 'leak', label: 'Is water coming in now?', kind: 'choice', options: YES_NO },
