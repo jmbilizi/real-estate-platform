@@ -25,10 +25,12 @@ import {
 } from '@/lib/services/brief';
 import HomePicker from './HomePicker';
 
+// Keeps only the brief and its ancestors in the layout. A hidden page still takes space, and then the
+// printer adds blank pages.
 const PRINT_CSS = `@media print {
-  body * { visibility: hidden; }
-  #brief-print, #brief-print * { visibility: visible; }
-  #brief-print { position: absolute; left: 0; top: 0; width: 100%; font-size: 11pt; border: 0; padding: 0; }
+  body *:not(:has(#brief-print)):not(#brief-print):not(#brief-print *) { display: none !important; }
+  body, body *:has(#brief-print) { min-height: 0 !important; margin: 0 !important; padding: 0 !important; }
+  #brief-print { font-size: 11pt; border: 0; padding: 0; background: none; }
 }`;
 
 function CategoryChooser() {
@@ -300,35 +302,35 @@ function Brief({ categoryId }: { categoryId: string }) {
               ) : (
                 <ul className="mt-3 space-y-3">
                   {(draft.facts ?? []).map((f) => (
-                    <li key={f.key} className="flex items-end gap-2">
-                      <div className="min-w-0 flex-1">
-                        <label
-                          htmlFor={`fact-${f.key}`}
-                          className="mb-1 block text-xs font-medium text-ink-muted"
-                        >
-                          {f.label}
-                        </label>
+                    <li key={f.key}>
+                      <label
+                        htmlFor={`fact-${f.key}`}
+                        className="mb-1 block text-xs font-medium text-ink-muted"
+                      >
+                        {f.label}
+                      </label>
+                      <div className="flex items-center gap-2">
                         <input
                           id={`fact-${f.key}`}
-                          className="input-field min-h-11"
+                          className="input-field min-h-11 min-w-0 flex-1"
                           value={f.value}
                           aria-describedby={f.fromListing ? `fact-${f.key}-src` : undefined}
                           onChange={(e) => setFact(f, e.target.value)}
                         />
-                        {f.fromListing && (
-                          <p id={`fact-${f.key}-src`} className="mt-1 text-xs text-ink-muted">
-                            From the listing
-                          </p>
-                        )}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${f.label}`}
+                          onClick={() => removeFact(f.key)}
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-surface-border text-ink-muted hover:border-ink hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${f.label}`}
-                        onClick={() => removeFact(f.key)}
-                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-surface-border text-ink-muted hover:border-ink hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ink"
-                      >
-                        <X className="h-4 w-4" aria-hidden="true" />
-                      </button>
+                      {f.fromListing && (
+                        <p id={`fact-${f.key}-src`} className="mt-1 text-xs text-ink-muted">
+                          From the listing
+                        </p>
+                      )}
                     </li>
                   ))}
                 </ul>
