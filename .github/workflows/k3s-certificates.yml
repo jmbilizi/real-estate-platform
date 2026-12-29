@@ -4,7 +4,7 @@ name: K3s Certificates
 # reports a certificate that is close to its expiry date. Logic and unit tests:
 # `tools/infra/k3s-certificates.js`. Operation: "K3s Certificates" in `infra/k8s/operations.md`.
 #
-# The monthly run restarts k3s, one node at a time, where a certificate has less than 120 days left.
+# The monthly run restarts k3s, one node at a time, where a certificate has less than 90 days left.
 # It then checks every node and the KUBECONFIG secret. It fails below 60 days, on a failed renewal,
 # or when it cannot read a certificate.
 #
@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "check is read-only. renew restarts k3s where less than 120 days are left."
+        description: "check is read-only. renew restarts k3s where less than 90 days are left."
         required: true
         type: choice
         default: check

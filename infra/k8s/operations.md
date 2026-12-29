@@ -152,8 +152,7 @@ kubectl rollout status statefulset/jaeger -w
 
 A k3s certificate lasts 365 days. An expired one takes its node down (#1030).
 `.github/workflows/k3s-certificates.yml` runs on day 1 of each month at 08:17 UTC. It renews each
-node that has a certificate with less than 120 days left, then checks everything. The run fails
-when:
+node that has a certificate with less than 90 days left, then checks everything. The run fails when:
 
 - a node or the `KUBECONFIG` secret cannot be read
 - a renewal fails

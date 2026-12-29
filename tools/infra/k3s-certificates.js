@@ -26,8 +26,8 @@ const path = require('node:path');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ALERT_BELOW_DAYS = 60;
-// The renewal window of k3s v1.32.5 and later. A monthly run renews with 89 to 120 days left.
-const RENEW_BELOW_DAYS = 120;
+// A monthly run renews with 59 to 90 days left. At least one more run follows a failed one.
+const RENEW_BELOW_DAYS = 90;
 const NODE_TIMEOUT_MS = 10 * 60 * 1000;
 const POLL_MS = 10 * 1000;
 const DISPATCH_TIMEOUT_MS = 80 * 60 * 1000;

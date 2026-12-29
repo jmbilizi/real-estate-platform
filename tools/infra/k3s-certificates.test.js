@@ -186,24 +186,24 @@ test('check fails when the KUBECONFIG secret is close to expiry or cannot be rea
 test('renew does servers first, then the agent that expires first, and skips a new node', async () => {
   const io = fakeCluster([
     { name: 'w-new', days: 364 },
-    { name: 'w2', days: 119 },
+    { name: 'w2', days: 89 },
     { name: 'w1', days: 10 },
-    { name: 'm1', isServer: true, days: 119.9 },
+    { name: 'm1', isServer: true, days: 89.9 },
   ]);
   assert.deepEqual(await renew(io), []);
   assert.deepEqual(io.calls, ['m1', 'w1', 'w2']);
 });
 
 test('renew restarts nothing when no certificate is due', async () => {
-  const io = fakeCluster([{ name: 'm1', isServer: true, days: 120 }]);
+  const io = fakeCluster([{ name: 'm1', isServer: true, days: 90 }]);
   assert.deepEqual(await renew(io), []);
   assert.deepEqual(io.calls, []);
 });
 
 test('an agent renewal passes with the unchanged copies of a server that is not due', async () => {
   const io = fakeCluster([
-    { name: 'm1', isServer: true, days: 125 },
-    { name: 'w1', days: 119, copy: 125 },
+    { name: 'm1', isServer: true, days: 95 },
+    { name: 'w1', days: 89, copy: 95 },
   ]);
   assert.deepEqual(await renew(io), []);
   assert.deepEqual(io.calls, ['w1']);
@@ -212,19 +212,19 @@ test('an agent renewal passes with the unchanged copies of a server that is not 
 test('an agent gets the newer copies of a server that was renewed earlier', async () => {
   const io = fakeCluster([
     { name: 'm1', isServer: true, days: 300 },
-    { name: 'w1', days: 200, copy: 100 },
+    { name: 'w1', days: 200, copy: 80 },
   ]);
   assert.deepEqual(await renew(io), []);
   assert.deepEqual(await renew(io), []);
   assert.deepEqual(io.calls, ['w1']);
 });
 
-test('monthly runs over 5 years restart each node about every 8 months', async () => {
+test('monthly runs over 5 years restart each node about every 9 months', async () => {
   const io = fakeCluster(
     [
-      { name: 'm1', isServer: true, days: 125 },
-      { name: 'w1', days: 121, copy: 119 },
-      { name: 'w2', days: 364, copy: 125 },
+      { name: 'm1', isServer: true, days: 95 },
+      { name: 'w1', days: 91, copy: 89 },
+      { name: 'w2', days: 364, copy: 95 },
     ],
     { kubeconfig: '' },
   );
@@ -237,20 +237,20 @@ test('monthly runs over 5 years restart each node about every 8 months', async (
     await io.sleep(31 * DAY);
     for (const node of await io.listNodes()) {
       const expires = (await io.readCertificates(node)).map((c) => c.expires);
-      assert.ok(Math.min(...expires) - io.now() > 88 * DAY, `${node.name} in month ${month}`);
+      assert.ok(Math.min(...expires) - io.now() > 58 * DAY, `${node.name} in month ${month}`);
     }
   }
   for (const name of ['m1', 'w1', 'w2']) {
     const restarts = io.calls.filter((call) => call === name).length;
     // w1 starts out of step with its server, which costs one extra restart, once.
-    assert.ok(restarts >= 7 && restarts <= 9, `${name}: ${restarts}`);
+    assert.ok(restarts >= 6 && restarts <= 8, `${name}: ${restarts}`);
   }
 });
 
 test('renew reports a bad KUBECONFIG secret and still renews the nodes', async () => {
   // The test certificate has 54 days left after 310 days.
   for (const kubeconfig of ['users: []', KUBECONFIG]) {
-    const io = fakeCluster([{ name: 'm1', isServer: true, days: 400 }], { kubeconfig });
+    const io = fakeCluster([{ name: 'm1', isServer: true, days: 380 }], { kubeconfig });
     await io.sleep(310 * DAY);
     const failures = await renew(io);
     assert.equal(failures.length, 1);
@@ -315,7 +315,7 @@ test('force needs a manual renew run and a valid value', () => {
 
 test('renew restarts nothing when a node is unreadable or NotReady', async () => {
   for (const bad of [{ name: 'w1' }, { name: 'w1', days: 200, ready: false }]) {
-    const io = fakeCluster([{ name: 'm1', isServer: true, days: 100 }, bad]);
+    const io = fakeCluster([{ name: 'm1', isServer: true, days: 80 }, bad]);
     const failures = await renew(io);
     assert.match(failures[0], /^w1: /);
     assert.deepEqual(io.calls, []);
@@ -332,8 +332,8 @@ test('renew repairs a node that is NotReady because its certificate expired', as
 });
 
 const TWO_DUE = [
-  { name: 'm1', isServer: true, days: 100 },
-  { name: 'w1', days: 100 },
+  { name: 'm1', isServer: true, days: 80 },
+  { name: 'w1', days: 80 },
 ];
 
 test('renew stops at the first failed node', async () => {
