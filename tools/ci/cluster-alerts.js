@@ -24,11 +24,33 @@ const path = require('node:path');
 const MINUTE_MS = 60 * 1000;
 const NODE_NOT_READY_MS = 5 * MINUTE_MS;
 const POD_NOT_READY_MS = 10 * MINUTE_MS;
-const LISTINGS_ATTEMPTS = 4;
-const LISTINGS_DELAY_MS = 30 * 1000;
+const LISTINGS_ATTEMPTS = 3;
+const LISTINGS_DELAY_MS = 15 * 1000;
 const REQUEST_TIMEOUT_MS = 10 * 1000;
-const KUBECTL_ATTEMPTS = 3;
+// A listings read makes one kubectl call. `checkListings` owns the retries.
+const KUBECTL_ATTEMPTS = 2;
 const KUBECTL_DELAY_MS = 10 * 1000;
+const KUBECTL_TIMEOUT_S = 20;
+const LISTINGS_KUBECTL_TIMEOUT_S = 15;
+const GITHUB_TIMEOUT_MS = 15 * 1000;
+// listOpen reads up to 5 pages and runs twice when an issue is created. Plus create or update.
+const GITHUB_CALLS_MAX = 12;
+const JOB_TIMEOUT_MINUTES = 12;
+
+/**
+ * Longest run time when every probe hangs. `spawnSync` blocks, so the two kubectl listings reads
+ * run one after the other. The sleeps between retries overlap with the other reads.
+ */
+function worstCaseMs() {
+  const kubeRead =
+    KUBECTL_ATTEMPTS * KUBECTL_TIMEOUT_S * 1000 + (KUBECTL_ATTEMPTS - 1) * KUBECTL_DELAY_MS;
+  const nodesAndPods = 2 * kubeRead;
+  const listings =
+    2 * LISTINGS_ATTEMPTS * LISTINGS_KUBECTL_TIMEOUT_S * 1000 +
+    (LISTINGS_ATTEMPTS - 1) * LISTINGS_DELAY_MS;
+  const github = GITHUB_CALLS_MAX * GITHUB_TIMEOUT_MS;
+  return nodesAndPods + listings + github;
+}
 const LISTINGS_QUERY = 'listingType=sale&sort=newly-listed&pageSize=15&skipTotal=true';
 // These environments may have no cluster. Dev always has one.
 const OPTIONAL_ENVIRONMENTS = ['test', 'prod'];
@@ -217,7 +239,7 @@ function githubApi({ repository, token, fetchImpl = fetch }) {
         'content-type': 'application/json',
       },
       body: payload ? JSON.stringify(payload) : undefined,
-      signal: AbortSignal.timeout(30 * 1000),
+      signal: AbortSignal.timeout(GITHUB_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`GitHub API ${method} ${url} returned ${res.status}`);
     return res.json();
@@ -247,16 +269,24 @@ function githubApi({ repository, token, fetchImpl = fetch }) {
 const sleepMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Runs kubectl with retries. Returns stdout, or throws a redacted error. */
-async function kubectl(args, { sleep = sleepMs, run = spawnSync } = {}) {
+async function kubectl(
+  args,
+  {
+    sleep = sleepMs,
+    run = spawnSync,
+    attempts = KUBECTL_ATTEMPTS,
+    timeoutSeconds = KUBECTL_TIMEOUT_S,
+  } = {},
+) {
   let lastError = 'kubectl failed';
-  for (let i = 0; i < KUBECTL_ATTEMPTS; i += 1) {
-    const res = run('kubectl', [...args, '--request-timeout=20s'], {
+  for (let i = 0; i < attempts; i += 1) {
+    const res = run('kubectl', [...args, `--request-timeout=${timeoutSeconds}s`], {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
     });
     if (res.status === 0) return res.stdout;
     lastError = redact(res.stderr || res.error?.message || 'kubectl failed').slice(0, 300);
-    if (i < KUBECTL_ATTEMPTS - 1) await sleep(KUBECTL_DELAY_MS);
+    if (i < attempts - 1) await sleep(KUBECTL_DELAY_MS);
   }
   throw new Error(lastError);
 }
@@ -276,11 +306,14 @@ async function collectFailures({ env, nowMs, kubectl: kube, publicRead, sleep })
     // The API server proxy reaches a Service without the ingress credential.
     const proxy = (service, route) => async () => {
       try {
-        const body = await kube([
-          'get',
-          '--raw',
-          `/api/v1/namespaces/default/services/http:${service}/proxy${route}?${LISTINGS_QUERY}`,
-        ]);
+        const body = await kube(
+          [
+            'get',
+            '--raw',
+            `/api/v1/namespaces/default/services/http:${service}/proxy${route}?${LISTINGS_QUERY}`,
+          ],
+          { attempts: 1, timeoutSeconds: LISTINGS_KUBECTL_TIMEOUT_S },
+        );
         return { status: 200, body };
       } catch {
         return { status: 0 };
@@ -380,6 +413,14 @@ async function main(env = process.env) {
     publicRead ? undefined : 'The public host check is off: no PROBE_BASIC_AUTH secret.',
     issue ? `Issue: ${issue.action}${issue.number ? ` #${issue.number}` : ''}` : undefined,
   ]);
+  // One mail per change, not one per run. An unchanged set is a warning and the issue stays open.
+  const quiet = issue?.action === 'unchanged' && !failures.some((f) => f.key === 'alert:issue');
+  if (quiet) {
+    console.info(
+      `::warning title=Cluster alert still open (${cluster})::${failures.length} problem(s) unchanged. See the open alert issue.`,
+    );
+    return 0;
+  }
   return failures.length ? 1 : 0;
 }
 
@@ -394,6 +435,9 @@ if (require.main === module) {
 }
 
 module.exports = {
+  worstCaseMs,
+  JOB_TIMEOUT_MINUTES,
+  main,
   evaluateNodes,
   evaluatePods,
   checkListings,

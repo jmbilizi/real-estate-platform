@@ -33,7 +33,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'dev' }}
-    timeout-minutes: 10
+    timeout-minutes: 12
     # One run per environment at a time, so two runs never open two issues.
     concurrency:
       group: cluster-alerts-${{ inputs.environment || 'dev' }}

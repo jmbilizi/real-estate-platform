@@ -12,6 +12,8 @@ const {
   missingKubeconfigDecision,
   kubectl,
   redact,
+  worstCaseMs,
+  JOB_TIMEOUT_MINUTES,
 } = require('./cluster-alerts');
 
 const NOW = Date.parse('2026-12-29T12:00:00Z');
@@ -160,7 +162,7 @@ test('#1037: kubectl retries and redacts its error', async () => {
     }),
     (e) => /\[IP\]/.test(e.message) && !/10\.1\.2\.3/.test(e.message),
   );
-  assert.equal(calls, 3);
+  assert.equal(calls, 2);
 });
 
 function fakeApi(initial = []) {
@@ -241,4 +243,46 @@ test('#1037: test and prod skip without a cluster; dev never skips', () => {
 test('#1037: redact removes IPs, URLs and credentials', () => {
   const text = redact('GET https://host.example/x 10.0.0.9 Basic abc123=');
   assert.doesNotMatch(text, /host\.example|10\.0\.0\.9|abc123/);
+});
+
+test('#1037: a listings read that always fails makes one kubectl call per attempt', async () => {
+  const calls = [];
+  const kube = async (args, opts) => {
+    if (args[1] === 'nodes') return JSON.stringify({ items: [] });
+    if (args[1] === 'pods') return JSON.stringify({ items: [] });
+    calls.push(opts);
+    throw new Error('hang');
+  };
+  const failures = await collectFailures({
+    env: 'dev',
+    nowMs: NOW,
+    sleep: async () => {},
+    kubectl: kube,
+    publicRead: null,
+  });
+  assert.deepEqual(
+    failures.map((f) => f.key),
+    ['listings:web', 'listings:gateway'],
+  );
+  assert.equal(calls.length, 2 * 3);
+  assert.ok(calls.every((o) => o.attempts === 1));
+});
+
+test('#1037: kubectl makes one call when asked for one attempt', async () => {
+  let calls = 0;
+  await assert.rejects(
+    kubectl(['get', '--raw', '/x'], {
+      attempts: 1,
+      sleep: async () => {},
+      run: () => {
+        calls += 1;
+        return { status: 1, stderr: 'x' };
+      },
+    }),
+  );
+  assert.equal(calls, 1);
+});
+
+test('#1037: the worst case of a run stays well under the job limit', () => {
+  assert.ok(worstCaseMs() <= JOB_TIMEOUT_MINUTES * 60 * 1000 * 0.6, `${worstCaseMs()} ms`);
 });

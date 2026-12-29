@@ -199,14 +199,18 @@ branch.
 - a node is NotReady or Unknown for more than 5 minutes
 - a pod in `default` is not Ready for more than 10 minutes. A normal rolling deploy stays below
   this.
-- the listings read does not return 200 in 4 tries, 30 seconds apart. The workflow reads the web app
+- the listings read does not return 200 in 3 tries, 15 seconds apart. The workflow reads the web app
   and the gateway through the API server proxy. It also reads the public host when the environment
   secret `PROBE_BASIC_AUTH` (`user:password` of the ingress basic auth) exists.
 - the API server does not answer
 
 A failure opens one issue, labelled `type:bug` and `scope:infra`, per environment. The workflow
-comments only when the set of problems changes. It closes the issue when a run passes. The runs of
-one environment queue, so two runs never open two issues.
+comments only when the set of problems changes. It closes the issue when a run passes.
+
+- **Mail**: a run exits 1 only when it opens the issue, when the set of problems changes, or when
+  the issue update fails. A run with the same problems as the open issue prints a `::warning` and
+  passes, so a long outage sends no mail per run. The runs of one environment queue, so two runs
+  never open two issues.
 
 ```bash
 gh workflow run cluster-alerts.yml --ref dev -f environment=dev
@@ -219,8 +223,8 @@ gh workflow run cluster-alerts.yml --ref dev -f environment=dev
   workflow must exist on `test` and `main` before those runs start.
 - **Public host check off**: without `PROBE_BASIC_AUTH`, the run summary says so. The `INGRESS_AUTH`
   secret holds a hash and cannot log in.
-- **Mail**: a failed scheduled run mails the last person who changed the `cron` line. A long outage
-  sends one mail per run. GitHub disables a schedule after 60 days without repository activity.
+- **Schedule**: GitHub disables a schedule after 60 days without repository activity. Enable it
+  again.
 - **Deploy gaps**: `dev-availability-probe.yml` stays. It runs on manual dispatch only, and for a
   set time. It measures gaps during a deploy and cannot see an outage that no one started it for.
 
