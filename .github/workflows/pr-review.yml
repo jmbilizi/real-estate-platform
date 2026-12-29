@@ -10,11 +10,13 @@
 name: PR Review Level
 
 on:
-  # Not pull_request_target: GitHub blocks it on public repositories by default. CI runs on each push
-  # to a PR, so a PR gets its label when CI starts and is judged again when CI ends.
+  # One run for each push to a PR, when its CI ends. CI also runs after a merge, and no PR is there
+  # to judge, so the maintained branches are left out.
+  # Not pull_request_target: GitHub blocks it on public repositories by default.
   workflow_run:
     workflows: [CI]
-    types: [requested, completed]
+    types: [completed]
+    branches-ignore: [dev, test, main]
   workflow_dispatch:
 
 permissions:

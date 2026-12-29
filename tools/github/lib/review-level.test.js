@@ -393,6 +393,8 @@ test('workflow: runs base code, and only the merge step holds the deploy token',
   assert.match(workflow, /persist-credentials: false/);
   // GitHub refuses to start a workflow with this trigger in a public repository.
   assert.doesNotMatch(workflow, /^ {2}pull_request_target:/m);
+  // CI also runs after a merge. Without this line each merge starts a run that has no PR to judge.
+  assert.match(workflow, /types: \[completed\]\n {4}branches-ignore: \[dev, test, main\]/);
   assert.match(workflow, /^ {2}pr-review:$/m);
   assert.equal(workflow.split('secrets.').length, 2);
   assert.ok(workflow.indexOf('secrets.') > workflow.indexOf('- name: Merge'));
