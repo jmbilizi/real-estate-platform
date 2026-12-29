@@ -25,7 +25,8 @@ route file.
 ## Rules
 
 - **Nothing crosses the two schemas**: no table, view, foreign key or query.
-  `src/schema-boundary.spec.ts` fails when a file names the schema of the other pillar.
+  `src/schema-boundary.spec.ts` fails when a file names the schema or imports the code of the other
+  pillar.
 - **Name the schema in every runtime query** (`services.profiles`). The search path of the pool
   holds neither schema. In a migration the search path is the schema of the lineage.
 - **Each lineage has its own `pgmigrations` table and its own numbers.** Name a file
@@ -62,5 +63,5 @@ pnpm exec nx build engagement-service
 pnpm exec nx run engagement-service:migrate
 pnpm exec nx run engagement-service:migrate-down services   # or connect
 pnpm exec nx serve engagement-service
-pnpm exec nx run engagement-service:e2e
+pnpm exec nx run engagement-service:e2e   # ENGAGEMENT_E2E_DISPOSABLE_DB=1 adds the down test
 ```

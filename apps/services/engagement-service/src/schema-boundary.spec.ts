@@ -9,12 +9,19 @@ type Schema = 'services' | 'connect';
 const SCHEMAS: readonly Schema[] = ['services', 'connect'];
 
 function namesSchema(source: string, schema: Schema): boolean {
-  // `connect.posts` and `"connect"."posts"`, but not `client.connect.x` or prose ("connect. ").
-  const qualified = new RegExp(`(?<![.\\w])"?${schema}"?\\."?[a-z_]`, 'i');
-  // node-pg-migrate names: `{ schema: 'connect', name: 'posts' }`.
-  const option = new RegExp(`schema['"]?\\s*:\\s*['"\`]${schema}['"\`]`, 'i');
-  return qualified.test(source) || option.test(source);
+  return [
+    // `connect.posts`, `"connect"."posts"`, `connect.${TABLE}`. Not `client.connect.x`, not prose.
+    `(?<![.\\w])"?${schema}"?\\."?[a-z_$]`,
+    // A quoted name on its own: `{ schema: 'connect' }`, `createSchema('connect')`, a constant.
+    `['"\`]${schema}['"\`]`,
+    `schema\\s+(if\\s+(not\\s+)?exists\\s+)?"?${schema}\\b`,
+    `search_path[^;]*\\b${schema}\\b`,
+  ].some((pattern) => new RegExp(pattern, 'i').test(source));
 }
+
+/** An import of the code of the other pillar runs its queries. */
+const importsPillar = (source: string, schema: Schema): boolean =>
+  new RegExp(`['"][./]+/${schema}(/|['"])`).test(source);
 
 const projectRoot = join(__dirname, '..');
 
@@ -28,7 +35,7 @@ function sources(directory: string): { file: string; source: string }[] {
 
 const offenders = (directory: string, forbidden: Schema): string[] =>
   sources(directory)
-    .filter(({ source }) => namesSchema(source, forbidden))
+    .filter(({ source }) => namesSchema(source, forbidden) || importsPillar(source, forbidden))
     .map(({ file }) => file);
 
 describe('schema boundary', () => {
@@ -42,7 +49,7 @@ describe('schema boundary', () => {
     expect(offenders(join('db', own), other)).toEqual([]);
   });
 
-  it('no file outside both directories names both schemas', () => {
+  it('no other file names both schemas', () => {
     const both = sources('src')
       .filter(({ source }) => SCHEMAS.every((schema) => namesSchema(source, schema)))
       .map(({ file }) => file);
@@ -55,8 +62,18 @@ describe('schema boundary', () => {
     'REFERENCES connect."posts"',
     "pgm.createTable({ schema: 'connect', name: 'posts' })",
     'SELECT 1 FROM CONNECT.posts',
+    'SELECT * FROM connect.${TABLE}',
+    "const SCHEMA = 'connect';",
+    "pgm.createSchema('connect')",
+    'SET search_path TO connect',
+    'GRANT USAGE ON SCHEMA connect TO x',
   ])('detects %s', (source) => {
     expect(namesSchema(source, 'connect')).toBe(true);
+  });
+
+  it('detects an import of the other pillar', () => {
+    expect(importsPillar("import { postsOf } from '../connect/posts';", 'connect')).toBe(true);
+    expect(importsPillar("import { postsOf } from './posts';", 'connect')).toBe(false);
   });
 
   it.each(['await client.connect()', 'pool.connect.bind(pool)', 'They connect. Then stop.'])(

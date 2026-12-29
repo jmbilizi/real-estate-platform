@@ -45,11 +45,16 @@ describe('createHttpIntrospectionClient', () => {
     });
   });
 
-  it.each([{ isValid: false }, { isValid: true }, { isValid: true, accountId: 'not-a-uuid' }])(
-    'reads %j as signed out',
+  it('reads an invalid credential as signed out', async () => {
+    answer({ isValid: false, accountId: null });
+    await expect(client.introspect({ cookie })).resolves.toEqual({ kind: 'signed-out' });
+  });
+
+  it.each([{}, { isValid: true }, { isValid: true, accountId: 'not-a-uuid' }])(
+    'reads the unknown answer %j as unavailable',
     async (body) => {
       answer(body);
-      await expect(client.introspect({ cookie })).resolves.toEqual({ kind: 'signed-out' });
+      await expect(client.introspect({ cookie })).resolves.toEqual({ kind: 'unavailable' });
     },
   );
 

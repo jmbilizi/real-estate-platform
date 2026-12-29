@@ -31,7 +31,8 @@ export function createPool(): Pool {
     statement_timeout: envInt('ENGAGEMENT_DB_STATEMENT_TIMEOUT_MS', 4000),
     connectionTimeoutMillis: envInt('ENGAGEMENT_DB_CONNECT_TIMEOUT_MS', 3000),
   });
-  // An idle connection that drops emits 'error'. Without a listener the process exits.
-  pool.on('error', (error) => console.error('Idle database connection failed:', error));
+  // Without a listener a dropped idle connection stops the process. Log the message only: the error
+  // object holds the client and its cancel key.
+  pool.on('error', (error) => console.error('Idle database connection failed:', error.message));
   return pool;
 }

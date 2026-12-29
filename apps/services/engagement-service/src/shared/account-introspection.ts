@@ -76,12 +76,14 @@ export function createHttpIntrospectionClient(options: {
           return { kind: 'unavailable' };
         }
         const body = (await response.json()) as IntrospectionResponseBody;
+        if (body.isValid === false) return { kind: 'signed-out' };
         if (
           body.isValid !== true ||
           typeof body.accountId !== 'string' ||
           !ACCOUNT_ID_PATTERN.test(body.accountId)
         ) {
-          return { kind: 'signed-out' };
+          console.warn('Credential introspection answered an unknown shape.');
+          return { kind: 'unavailable' };
         }
         return {
           kind: 'account',

@@ -30,4 +30,15 @@ describe('migration lineages', () => {
     expect([await applied('services'), await applied('connect')]).toEqual(before);
     expect(await schemas()).toEqual(['connect', 'services']);
   });
+
+  // A down run deletes data, so it needs an explicit opt-in.
+  (process.env.ENGAGEMENT_E2E_DISPOSABLE_DB === '1' ? it : it.skip)(
+    'removes one lineage on a down run and creates it again',
+    async () => {
+      while ((await schemas()).includes('services')) migrate('down', 'services');
+      expect(await schemas()).toEqual(['connect']);
+      migrate();
+      expect(await schemas()).toEqual(['connect', 'services']);
+    },
+  );
 });

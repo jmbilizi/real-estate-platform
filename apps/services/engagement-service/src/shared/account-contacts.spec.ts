@@ -1,8 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { CONTACTS_BATCH_MAX, createHttpContactsClient } from './account-contacts';
+import { type AccountContact, CONTACTS_BATCH_MAX, createHttpContactsClient } from './account-contacts';
 
-const contactOf = (accountId: string) => ({
+const contactOf = (accountId: string): AccountContact => ({
   accountId,
   displayName: `Name ${accountId}`,
   email: `${accountId}@example.com`,
