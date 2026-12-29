@@ -1706,9 +1706,11 @@ Backlog"), not in a separate PM tool. Two agents run the loop: a `cribstop-produ
 ticket, decomposes it, orchestrates specialized subagents for parallel domain work
 (frontend/backend/database/infra) while personally verifying everything they produce, and opens a PR
 titled `#<issue> type(scope): ...` with `Closes #<issue>` in the body — In Review is its terminal
-state; a human merges. Interactive sessions can do the same via the `pick-next-ticket` and
-`close-ticket` skills. None of them talk to `git`/`gh` directly for board operations — everything
-goes through the wrapper scripts below (per the "Always Use Project Scripts" rule).
+state. The workflow merges `review:low` PRs and a human merges the rest
+([PR review levels](#pr-review-levels)). Interactive sessions can do the same via the
+`pick-next-ticket` and `close-ticket` skills. None of them talk to `git`/`gh` directly for board
+operations — everything goes through the wrapper scripts below (per the "Always Use Project Scripts"
+rule).
 
 These lanes start in parallel at the beginning of each work cycle. The product owner reviews
 shipped, In Progress, Ready, Backlog, blocked, and human-action work; researches product gaps; and
@@ -1903,6 +1905,12 @@ label can leave earlier edits in the same invocation already applied — e.g.
 `--issue 42 --status Ready --add-label typo` writes Status first, then fails on the label, and the
 Status change stays. That's the accepted trade-off of letting `gh` reject unknown labels, not a bug;
 a failed call isn't necessarily an atomic no-op.
+
+<a id="pr-review-levels"></a>**PR review levels**: `.github/workflows/pr-review.yml` puts one label
+on each PR to `dev`: `review:low`, `review:medium`, `review:high` or `review:critical`. The changed
+paths set the level (`tools/github/lib/review-level.js`). A path with no rule is `high`, so add a
+rule when you add a project. The workflow merges green `low` PRs. The variable `REVIEW_AUTO_MERGE`
+turns that off. Agents never merge. Use the `review-pr` skill to raise a level or to get a review.
 
 **Session brief**: a repo-scoped SessionStart hook (`.claude/settings.json` →
 `tools/github/session-brief.js`, manual run: `pnpm run gh:session-brief`) primes every Claude Code
