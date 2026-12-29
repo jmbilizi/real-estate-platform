@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { MessageSquare } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -12,9 +12,17 @@ import { SkeletonBar, SkeletonBlock } from '@/components/Skeleton';
 import { ListingErrorState } from '@/components/listing/ListingStates';
 import { myRequestsOptions } from '@/lib/query/requests';
 
+const noSubscription = () => () => undefined;
+
 /** The tour requests and messages the signed-in buyer sent, with the agent who accepted (#1077). */
 export default function MyRequestsPage() {
   const { user } = useApp();
+  // The server does not know the user. Show the loading state, not "Sign in", until hydration.
+  const hydrated = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
 
   return (
     <div className="page-gutter mx-auto max-w-3xl py-8">
@@ -23,7 +31,13 @@ export default function MyRequestsPage() {
         Your tour requests and messages about homes, newest first.
       </p>
       <div className="mt-6">
-        {user ? <Requests key={user.email} account={user.email} /> : <SignedOut />}
+        {!hydrated ? (
+          <RequestsSkeleton />
+        ) : user ? (
+          <Requests key={user.email} account={user.email} />
+        ) : (
+          <SignedOut />
+        )}
       </div>
     </div>
   );

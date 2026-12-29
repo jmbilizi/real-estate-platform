@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { renderToString } from 'react-dom/server';
 import type { BuyerRequest, BuyerRequestStatus } from '@cribstop/property-contracts';
 import { renderWithClient } from '@/test/renderWithClient';
 import { aListingCardRow, aSuppressedAddressRow } from '@/test/fixtures';
@@ -109,6 +110,12 @@ describe('MyRequestsPage', () => {
       'href',
       'mailto:alex@example.com',
     );
+  });
+
+  it('shows the loading state, not a sign-in prompt, in the server HTML', () => {
+    const html = renderToString(<MyRequestsPage />);
+    expect(html).toContain('Loading your requests');
+    expect(html).not.toContain('Sign in');
   });
 
   it('says that the contact is unavailable when the agent is absent', async () => {
