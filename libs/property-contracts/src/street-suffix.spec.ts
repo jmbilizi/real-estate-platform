@@ -16,7 +16,7 @@ describe('streetSuffixForms', () => {
     ['Highway', 'Hwy'],
     ['Square', 'Sq'],
     ['Trail', 'Trl'],
-    ['Way', 'Wy'],
+    ['Way', 'Way'],
   ])('gives %s and %s the same forms in any case', (full, short) => {
     const forms = streetSuffixForms(full);
     expect(forms).toEqual(expect.arrayContaining([full.toLowerCase(), short.toLowerCase()]));
@@ -24,7 +24,7 @@ describe('streetSuffixForms', () => {
     expect(streetSuffixForms(`${short}.`)).toBe(forms);
   });
 
-  it.each(['Stanton', 'Waterfront', 'Hill', 'Park', ''])('has none for %p', (word) => {
+  it.each(['Stanton', 'Waterfront', 'Hill', 'Park', 'Wy', ''])('has none for %p', (word) => {
     expect(streetSuffixForms(word)).toBeUndefined();
   });
 });

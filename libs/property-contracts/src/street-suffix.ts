@@ -4,7 +4,7 @@
  *
  * Each row holds the full word, the USPS abbreviation (Publication 28, C1), then other forms in
  * common use. Suffixes that are also city words (Hill, Grove, Heights, Park) stay out, so that a
- * search for "Cherry Hill" does not change.
+ * search for "Cherry Hill" does not change. "Wy" stays out: USPS does not list it, and it is Wyoming.
  *
  * This is not the table in `address-slug.ts`. That table sets property identity and must not change.
  */
@@ -26,7 +26,7 @@ const SUFFIX_FORMS: readonly (readonly string[])[] = [
   ['terrace', 'ter', 'terr'],
   ['trail', 'trl'],
   ['turnpike', 'tpke'],
-  ['way', 'wy'],
+  ['way'],
 ];
 
 const FORMS_BY_WORD = new Map(SUFFIX_FORMS.flatMap((forms) => forms.map((word) => [word, forms])));

@@ -27,17 +27,21 @@ const STATES = new Set(
 const CITY_STATE_ZIP = /^([A-Za-z][A-Za-z .'-]*?)([,\s]+)([A-Za-z]{2})(?:[,\s]+(\d{5}))?$/;
 
 /**
- * #1070. Two state codes also end a street name. `CT` is Court unless a comma comes before it.
+ * #1070. Two state codes also end a street name. `CT` is Court unless a comma comes before it
+ * or a Connecticut ZIP comes after it.
  * `NE` is a direction after a street suffix, as in "H St NE".
  */
-function isState(code: string, city: string, separator: string): boolean {
+function isState(code: string, city: string, separator: string, zip?: string): boolean {
   if (!STATES.has(code)) {
     return false;
   }
   if (separator.includes(',')) {
     return true;
   }
-  return code !== 'CT' && !(code === 'NE' && endsWithStreetSuffix(city));
+  if (code === 'CT') {
+    return zip?.startsWith('06') === true;
+  }
+  return !(code === 'NE' && endsWithStreetSuffix(city));
 }
 
 /** Bright stores city names capitalised ("Silver Spring"); search input arrives in any case. */
@@ -54,7 +58,7 @@ function placeOf(text: string): Area | null {
   if (match !== null) {
     const [, city = '', separator = '', code = '', zip] = match;
     const state = code.toUpperCase();
-    if (isState(state, city, separator)) {
+    if (isState(state, city, separator, zip)) {
       return { city: titleCase(city), state, ...(zip === undefined ? {} : { zip }) };
     }
   }

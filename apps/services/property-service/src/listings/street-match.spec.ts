@@ -38,7 +38,7 @@ describe('streetPattern', () => {
   });
 
   it('gives one pattern for each form', () => {
-    expect(streetPattern('Fairfax Way')).toBe(streetPattern('Fairfax Wy'));
+    expect(streetPattern('Fairfax Avenue')).toBe(streetPattern('Fairfax Ave'));
     expect(streetPattern('Main St')).toBe(streetPattern('Main  Street.'));
   });
 
