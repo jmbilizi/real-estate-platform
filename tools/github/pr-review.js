@@ -217,11 +217,14 @@ function raiseCommand(args) {
     die(`PR #${args.pr} is already above ${args.level}. This command cannot lower a level.`);
   }
   const label = rules.labelOf(args.level);
-  // Set the label again, so the event names a person and not the bot.
-  if (names.includes(label)) {
-    ghApi(`${target}/labels/${encodeURIComponent(label)}`, { method: 'DELETE' });
+  const events = ghApi(`${target}/events?per_page=100`, { paginate: true });
+  if (!names.includes(label) || !rules.raisedLevels(events).includes(args.level)) {
+    // Set a label that the bot added again, so the event names a person.
+    if (names.includes(label)) {
+      ghApi(`${target}/labels/${encodeURIComponent(label)}`, { method: 'DELETE' });
+    }
+    ghApi(`${target}/labels`, { method: 'POST', body: { labels: [label] } });
   }
-  ghApi(`${target}/labels`, { method: 'POST', body: { labels: [label] } });
   ghApi(`${target}/comments`, {
     method: 'POST',
     body: { body: `Review level raised to \`${args.level}\`: ${args.reason}` },
