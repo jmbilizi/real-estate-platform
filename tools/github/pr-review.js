@@ -55,7 +55,12 @@ function syncLabel(api, pr, level) {
     api(`issues/${pr.number}/labels`, { method: 'POST', body: { labels: [wanted] } });
   }
   for (const name of present.filter((label) => label !== wanted)) {
-    api(`issues/${pr.number}/labels/${encodeURIComponent(name)}`, { method: 'DELETE' });
+    try {
+      api(`issues/${pr.number}/labels/${encodeURIComponent(name)}`, { method: 'DELETE' });
+    } catch (error) {
+      // Someone removed it after the PR list was read.
+      if (!/HTTP 404/.test(error.message)) throw error;
+    }
   }
 }
 
@@ -188,7 +193,12 @@ function classifyCommand(args) {
   for (const line of merges.split('\0')) {
     const match = /^\s*([0-9a-f]{40}) Merge pull request #(\d+) from \S+\s*(.*)/.exec(line);
     if (!match) continue;
-    const rating = rules.classify(changedFiles(`${match[1]}^1`, `${match[1]}^2`));
+    let rating;
+    try {
+      rating = rules.classify(changedFiles(`${match[1]}^1`, `${match[1]}^2`));
+    } catch {
+      rating = rules.classify([]);
+    }
     counts[rating.level]++;
     printRating(`#${match[2]} ${match[3]}`, rating);
   }

@@ -54,6 +54,8 @@ const TABLE = {
     file('tools/nx/repair-nx.js'),
     file('libs/property-contracts/src/listing-card.ts'),
     file(`${PROPERTY}/migrations/1_x.js`, 'A'),
+    file(`${PROPERTY}/migrations/1_x.test.js`, 'A'),
+    file(`${PROPERTY}/src/listings/columns.ts`),
     file(`${PROPERTY}/src/openapi/openapi.ts`),
     file(`${PROPERTY}/src/listings/suppression.ts`),
     file(`${PROPERTY}/jest.config.ts`),
@@ -104,6 +106,13 @@ for (const [level, files] of Object.entries(TABLE)) {
     }
   });
 }
+
+test('classify: each file that handles identity under a plain name exists and is critical', () => {
+  for (const identity of rules.IDENTITY_FILES) {
+    assert.ok(fs.existsSync(path.join(__dirname, '../../..', identity)), `${identity} moved`);
+    assert.equal(levelOf(file(identity)), 'critical', identity);
+  }
+});
 
 test('classify: the highest file wins, and nothing readable is high', () => {
   assert.equal(levelOf(file('README.md'), file('.github/workflows/ci.yml')), 'critical');

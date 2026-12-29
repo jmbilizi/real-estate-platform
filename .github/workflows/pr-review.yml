@@ -66,7 +66,8 @@ jobs:
       # A merge by GITHUB_TOKEN starts no push workflow, so dev would not build or deploy.
       # `sha` makes GitHub refuse the merge if the head moved after the decision.
       - name: Merge
-        if: steps.sweep.outputs.pr != ''
+        # An error on another PR fails the sweep. That does not hold back a PR that qualified.
+        if: ${{ !cancelled() && steps.sweep.outputs.pr != '' }}
         env:
           GH_TOKEN: ${{ secrets.INFRA_DEPLOY_TOKEN }}
           PR: ${{ steps.sweep.outputs.pr }}

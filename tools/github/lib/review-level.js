@@ -39,12 +39,26 @@ const isDoc = (path) =>
   /^(README\.md|docs\/(?!agent)[^/]+\.md)$/.test(path) ||
   /^(apps|libs)\/([^.][^/]*\/)*README\.md$/.test(path);
 
+/** Files that handle the session, the visitor id or per-account responses under a plain name. */
+const IDENTITY_FILES = [
+  `${WEB}components/HomePageContent.tsx`,
+  `${WEB}components/NavBar.tsx`,
+  `${WEB}components/PersonaliseSwitch.tsx`,
+  `${WEB}components/SettingsSheet.tsx`,
+  `${WEB}lib/api/home-feed.ts`,
+  `${WEB}lib/context.tsx`,
+  `${WEB}lib/home-feed.ts`,
+  `${WEB}lib/query/query-client.ts`,
+  `${WEB}lib/useHomeFeed.ts`,
+  `${PROPERTY}listings/routes.ts`,
+];
+
 /** Names that mean auth, accounts, permissions, leads, or personal data, in any project. */
 const SENSITIVE =
   /auth|log-?in|sign-?(in|up|out)|password|session|account|secur|secret|token|credential|permission|introspect|identi(ty|fy)|role|staff|admin|agent|lead|inquir|contact|consent|waitlist|saved|looking-?for|recently-?viewed|notification|e-?mail|phone|anon-?id|erasure|privacy|onboarding|device|google|cookie|analytics|funnel|events|feed-?profile|redact|middleware|(^|[/.-])env([/.-]|$)|store\//i;
 
 const LEGAL =
-  /legal|privacy|terms|fair-housing|accessibility|licensed-markets|attribution|provenance|disclos|sponsor|mortgage|brand|footer|\/about\/|\/business\/|suppression|sold-gate|llms\.txt/i;
+  /legal|privacy|terms|fair-housing|accessibility|licensed-markets|attribution|provenance|disclos|sponsor|mortgage|brand|footer|\/about\/|\/business\/|suppression|sold-gate|listings\/columns|llms\.txt/i;
 
 /**
  * `guarded` rules also hold for docs and added tests. Those paths are agent instructions or
@@ -98,7 +112,9 @@ const RULES = [
     level: 'critical',
     name: 'auth, permissions, leads or personal data',
     // A path such as `<project>/AGENTS.md` is a guide, not lead code.
-    test: (p) => PROJECT.test(p) && !/\.md$/i.test(p) && SENSITIVE.test(p.replace(PROJECT, '')),
+    test: (p) =>
+      IDENTITY_FILES.includes(p) ||
+      (PROJECT.test(p) && !/\.md$/i.test(p) && SENSITIVE.test(p.replace(PROJECT, ''))),
   },
   {
     level: 'high',
@@ -116,7 +132,13 @@ const RULES = [
     name: 'API contract',
     test: (p) => p.startsWith(`${PROPERTY}openapi/`) || p.startsWith(`${INFERENCE}schemas/`),
   },
-  { level: 'high', name: 'database migration', test: (p) => /\/migrations\//i.test(p) },
+  // The migrator runs every file in the directory, also one with a test name.
+  {
+    level: 'high',
+    name: 'database migration',
+    guarded: true,
+    test: (p) => /\/migrations\//i.test(p),
+  },
   {
     level: 'high',
     name: 'database writes and data jobs',
@@ -339,6 +361,7 @@ module.exports = {
   LEVELS,
   BASE_BRANCH,
   STOP_LABEL,
+  IDENTITY_FILES,
   VERDICTS,
   rank,
   rateFile,

@@ -19,6 +19,8 @@ function github(prs, writes) {
     ...prs[number].pr,
   });
   return (path, { method, body } = {}) => {
+    const gone = method === 'DELETE' && prs[path.split('/')[1]].deleteError;
+    if (gone) throw new Error(gone);
     if (method) return void writes.push([method, path, body && body.labels[0]]);
     if (path.startsWith('pulls?')) return Object.keys(prs).map(detail);
     const number = (/(?:issues|pulls)\/(\d+)/.exec(path) || [])[1];
@@ -84,6 +86,14 @@ test('sweep: leaves exactly one review label', () => {
     ['DELETE', 'issues/1/labels/review%3Alow', undefined],
     ['DELETE', 'issues/1/labels/review%3Ahigh', undefined],
   ]);
+});
+
+test('sweep: a label that someone removed first is not an error', () => {
+  const labels = [{ name: 'review:high' }];
+  const { candidate, failed } = run({ 1: { pr: { labels }, deleteError: 'HTTP 404' } });
+  assert.equal(failed, false);
+  assert.equal(candidate.number, 1);
+  assert.equal(run({ 1: { pr: { labels }, deleteError: 'HTTP 502' } }).failed, true);
 });
 
 test('sweep: an unreadable diff is high', () => {

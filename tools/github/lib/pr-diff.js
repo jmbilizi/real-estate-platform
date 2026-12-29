@@ -5,8 +5,8 @@
 
 const { run } = require('./gh-client');
 
-function git(args) {
-  const result = run('git', args, { maxBuffer: 256 * 1024 * 1024 });
+function git(args, cwd) {
+  const result = run('git', args, { cwd, maxBuffer: 256 * 1024 * 1024 });
   if (!result.success) throw new Error(`git ${args[0]} failed: ${result.stderr}`);
   return result.stdout;
 }
@@ -37,19 +37,28 @@ function parseDiff(raw, numstat) {
   return files;
 }
 
-/** `--no-renames` lists a rename as a deletion and an addition, so both paths are rated. */
-function changedFiles(base, head) {
+/**
+ * `--no-renames` lists a rename as a deletion and an addition, so both paths are rated.
+ * With more than one merge base, git compares with one of them, and that can hide a revert.
+ */
+function changedFiles(base, head, cwd) {
+  const bases = git(['merge-base', '--all', base, head], cwd).split('\n');
+  if (bases.length !== 1) throw new Error('more than one merge base');
   const diff = (format) =>
-    git([
-      'diff',
-      format,
-      '-z',
-      '--no-renames',
-      '--no-ext-diff',
-      '--no-textconv',
-      '--ignore-submodules=none',
-      `${base}...${head}`,
-    ]);
+    git(
+      [
+        'diff',
+        format,
+        '-z',
+        '--no-renames',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--ignore-submodules=none',
+        bases[0],
+        head,
+      ],
+      cwd,
+    );
   return parseDiff(diff('--raw'), diff('--numstat'));
 }
 
