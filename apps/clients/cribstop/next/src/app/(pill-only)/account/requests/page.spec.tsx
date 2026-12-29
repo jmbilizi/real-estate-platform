@@ -114,7 +114,7 @@ describe('MyRequestsPage', () => {
   it('says that the contact is unavailable when the agent is absent', async () => {
     answer([aRequest({ status: 'agent_accepted' })]);
     renderWithClient(<MyRequestsPage />);
-    expect(await screen.findByText(/contact details are not available/)).toBeInTheDocument();
+    expect(await screen.findByText(/We cannot show the contact details/)).toBeInTheDocument();
   });
 
   it('shows no listing data for a home that is no longer shown', async () => {
