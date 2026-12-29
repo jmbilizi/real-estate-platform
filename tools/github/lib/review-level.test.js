@@ -391,6 +391,8 @@ test('workflow: runs base code, and only the merge step holds the deploy token',
   );
   assert.match(workflow, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/);
   assert.match(workflow, /persist-credentials: false/);
+  // GitHub refuses to start a workflow with this trigger in a public repository.
+  assert.doesNotMatch(workflow, /^ {2}pull_request_target:/m);
   assert.match(workflow, /^ {2}pr-review:$/m);
   assert.equal(workflow.split('secrets.').length, 2);
   assert.ok(workflow.indexOf('secrets.') > workflow.indexOf('- name: Merge'));

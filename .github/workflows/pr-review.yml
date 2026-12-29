@@ -10,21 +10,11 @@
 name: PR Review Level
 
 on:
-  pull_request_target:
-    branches: [dev]
-    types:
-      - opened
-      - reopened
-      - synchronize
-      - edited
-      - ready_for_review
-      - converted_to_draft
-      - labeled
-      - unlabeled
-      - closed
+  # Not pull_request_target: GitHub blocks it on public repositories by default. CI runs on each push
+  # to a PR, so a PR gets its label when CI starts and is judged again when CI ends.
   workflow_run:
     workflows: [CI]
-    types: [completed]
+    types: [requested, completed]
   workflow_dispatch:
 
 permissions:
