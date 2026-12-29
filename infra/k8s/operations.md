@@ -148,6 +148,41 @@ kubectl rollout status statefulset/redis -w
 kubectl rollout status statefulset/jaeger -w
 ```
 
+### K3s Certificates
+
+A k3s certificate lasts 365 days. An expired one takes its node down (#1030).
+`.github/workflows/k3s-certificates.yml` renews and checks them. It is the only renewal in place.
+
+| When (UTC)      | Mode    | Effect                                                                |
+| --------------- | ------- | --------------------------------------------------------------------- |
+| Sunday 08:17    | `renew` | Restarts k3s on each node that has a certificate with < 300 days left |
+| Wednesday 08:17 | `check` | Read-only. Fails below 60 days, or when it cannot read a node         |
+
+```bash
+gh workflow run k3s-certificates.yml --ref dev -f mode=check -f environment=dev
+gh workflow run k3s-certificates.yml --ref dev -f mode=renew -f environment=dev
+```
+
+Use `--ref test` for test and `--ref main` for prod. Each GitHub environment accepts only its own
+branch.
+
+- **Renewal**: servers first, one node at a time. The job runs `k3s certificate rotate` between a
+  stop and a start of k3s. It continues only when the node is Ready with new certificates. It
+  restarts nothing if a node is unreadable, or is NotReady with valid certificates.
+- **No drain**: containers keep running while k3s restarts. A drain evicts the single Postgres and
+  Redis pods, which stops the app. The restart recreates the WireGuard interface of the node, so
+  traffic between that node and other nodes stops for a short time. The Kubernetes API also stops
+  while a single server restarts.
+- **Notification**: a failed scheduled run. GitHub mails the last person who changed a `cron` line
+  in the workflow file. That person needs Actions email turned on. GitHub disables schedules in a
+  public repository after 60 days without activity, so enable the workflow again after a pause.
+- **`KUBECONFIG secret` is below 60 days**: the renewal does not write this secret. Run
+  `Provision Hetzner K8s Cluster` for the environment, which uploads a new one.
+- **A renewal failed**: read the run, then `Dev Cluster Ops` -> `node-journal`. The script starts
+  k3s again after a failed rotation. A node that stays down needs `reset-node`.
+- **Deleted cluster**: delete the `KUBECONFIG` secret of its environment. The workflow passes only
+  when the secret is empty and Hetzner has no server of the cluster.
+
 ### Configure DNS for Ingress
 
 After deploying to Hetzner, configure DNS records to make domains accessible:
