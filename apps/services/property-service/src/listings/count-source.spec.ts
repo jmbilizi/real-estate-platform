@@ -1,5 +1,5 @@
 import { searchRequestSchema } from '@cribstop/property-contracts';
-import { collapseCondition } from './collapse';
+import { collapseCondition, LIVE_STATUSES, sameHomeConditions, VIEW_SUBJECT } from './collapse';
 import { COUNT_COLUMNS, COUNT_SOURCE_SQL, countSource, TEXT_VIEW_SQL } from './count-source';
 import { LISTING_VISIBILITY_SQL } from './columns';
 import { getListingsMeta, type ReadPool, searchListings } from './repository';
@@ -143,15 +143,59 @@ describe('the count source (#1050)', () => {
       },
     );
 
-    it.each<Record<string, string>>([
-      {},
-      { city: 'Bethesda', listingType: 'sold' },
-      { query: 'oak', listingType: 'sold' },
-    ])('walks a sort index when the place index does not hold the scope: %j', async (input) => {
-      const { inner, where } = await pageOf(input);
-      expect(inner).toContain(`FROM listing_search_v v WHERE ${where}`);
-      expect(inner).not.toContain('OFFSET 0');
+    it.each<Record<string, string>>([{}, { listingType: 'sale', beds: '2' }])(
+      'walks a sort index when the request names no place: %j',
+      async (input) => {
+        const { inner, where } = await pageOf(input);
+        expect(inner).toContain(`FROM listing_search_v v WHERE ${where}`);
+        expect(inner).not.toContain('OFFSET 0');
+      },
+    );
+  });
+
+  describe('a sold search (#1068)', () => {
+    const run = async (input: Record<string, string>) => {
+      const calls: { text: string; values?: unknown[] }[] = [];
+      const request = searchRequestSchema.parse({ listingType: 'sold', ...input });
+      await searchListings(fakePool(calls), request);
+      const page = calls.find((call) => /LIMIT \$\d+ OFFSET/.test(call.text))?.text ?? '';
+      return {
+        ...buildSearchQuery(request),
+        count: calls.find((call) => /count\(\*\)::int AS total/i.test(call.text))?.text ?? '',
+        inner: page.slice(page.indexOf('(SELECT v.id'), page.indexOf(') page\n')),
+      };
+    };
+
+    it('may skip the collapse, which hides only a record whose own status is live', () => {
+      expect(LIVE_STATUSES).not.toContain('Sold');
+      const live = LIVE_STATUSES.map((status) => `'${status}'`).join(', ');
+      expect(sameHomeConditions(VIEW_SUBJECT)).toContain(`v.status IN (${live})`);
+      const [, hiding = ''] = collapseCondition().split('OR NOT EXISTS (');
+      expect(hiding).toContain(`v.status IN (${live})`);
     });
+
+    it.each<Record<string, string>>([
+      { city: 'Bethesda', state: 'MD' },
+      { state: 'MD', sort: 'price-asc', propertyType: 'Condo' },
+      { zip: '20814', beds: '2' },
+    ])('counts and sorts the scope of one place on the light source: %j', async (input) => {
+      const { count, inner, scope, orderBy } = await run(input);
+      expect(count.endsWith(`FROM ${COUNT_SOURCE_SQL} WHERE ${scope}`)).toBe(true);
+      expect(inner).toContain(
+        `FROM (SELECT v.* FROM ${COUNT_SOURCE_SQL} WHERE ${scope} ORDER BY ${orderBy} OFFSET 0) v`,
+      );
+      expect(inner).not.toContain('listing_search_v');
+      expect(count + inner).not.toContain('NOT EXISTS');
+    });
+
+    it.each<Record<string, string>>([{}, { query: 'oak' }, { query: 'oak', city: 'Bethesda' }])(
+      'reads the page from listing_search_v with no place or with text: %j',
+      async (input) => {
+        const { count, inner, scope } = await run(input);
+        expect(inner).toContain(`FROM listing_search_v v WHERE ${scope}`);
+        expect(count + inner).not.toContain('NOT EXISTS');
+      },
+    );
   });
 
   describe('a text search (#1065)', () => {
@@ -184,7 +228,6 @@ describe('the count source (#1050)', () => {
     });
 
     it.each<Record<string, string>>([
-      { query: 'oak', listingType: 'sold' },
       { query: 'oak', boundary: '{"type":"Polygon","coordinates":[[[0,0],[0,1],[1,1],[0,0]]]}' },
     ])('reads listing_search_v when the text view does not serve it: %j', async (input) => {
       const { count, page, where } = await run(input);
