@@ -117,6 +117,23 @@ describe('ServicesPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('lists the ten categories, each linking to its brief', () => {
+    render(<ServicesPage />);
+    const links = within(screen.getByRole('region', { name: 'Kinds of work' })).getAllByRole(
+      'link',
+    );
+    expect(links).toHaveLength(10);
+    expect(links[0]).toHaveAttribute('href', '/services/brief?category=movers');
+    expect(links[9]).toHaveAttribute('href', '/services/brief?category=general-contractor');
+  });
+
+  it('says no professionals are listed and keeps the sign-ups', () => {
+    render(<ServicesPage />);
+    expect(screen.getByText('No professionals are listed yet.')).toBeInTheDocument();
+    expect(consumer()).toBeInTheDocument();
+    expect(provider()).toBeInTheDocument();
+  });
+
   it('renders no fabricated counts, names, ratings, fees or network claims', () => {
     const { container } = render(<ServicesPage />);
     const text = container.textContent ?? '';

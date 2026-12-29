@@ -5,17 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/lib/context';
-
-const SERVICE_CATEGORIES = [
-  { id: 'agent', label: 'Real Estate Agent', icon: '🏠' },
-  { id: 'mortgage', label: 'Mortgage Lender', icon: '🏦' },
-  { id: 'inspector', label: 'Home Inspector', icon: '🔍' },
-  { id: 'contractor', label: 'Contractor', icon: '🔨' },
-  { id: 'mover', label: 'Moving Company', icon: '🚚' },
-  { id: 'cleaner', label: 'Cleaning Service', icon: '✨' },
-  { id: 'lawyer', label: 'Real Estate Attorney', icon: '⚖️' },
-  { id: 'appraiser', label: 'Appraiser', icon: '📋' },
-];
+import { SERVICE_CATEGORIES } from '@/lib/services/categories';
 
 export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
   const { searchLocation, setSearchLocation } = useApp();
@@ -39,7 +29,9 @@ export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
     const params = new URLSearchParams();
     if (serviceType) params.set('type', serviceType);
     if (searchLocation) params.set('location', searchLocation);
-    router.push(`/services?${params.toString()}`);
+    router.push(
+      serviceType ? `/services/brief?category=${serviceType}` : `/services?${params.toString()}`,
+    );
     setActiveField(null);
     onDone?.();
   };
@@ -109,7 +101,6 @@ export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
                     : 'text-ink hover:bg-surface-soft'
                 }`}
               >
-                <span className="text-lg">{cat.icon}</span>
                 {cat.label}
               </button>
             ))}
