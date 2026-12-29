@@ -949,8 +949,8 @@ queries by the pages it reads after a Postgres restart (`EXPLAIN (ANALYZE, BUFFE
 time.
 
 - `cardSources` (`repository.ts`) builds the count and the page. A live-status search of one place
-  reads `idx_listings_live_place` only. A column that a new scope filter, sort or collapse rule
-  reads must be in that index, or every city search reads the heap again.
+  reads `idx_listings_live_cards` only (migration 076). A column that a new scope filter, sort or
+  collapse rule reads must be in that index, or every city search reads the heap again.
 - The page picks its ids first. Only those rows join `listing_search_v`, media, prices and open
   houses.
 - Index-only scans need a current visibility map. Migration 074 sets the autovacuum scale factors of
@@ -967,11 +967,16 @@ time.
   which never hides a sold record. The index holds only the columns that the common filters and the
   sorts read. `src/db/sold-place-index-migration.spec.ts` fails when a sort reads another column.
 - `listingType=all` means sale and rent. It never returns a sold record.
-- Not covered, so still slow on a cold cache: sold with text, `amenities`, `bounds`, `boundary`,
-  `area` and `officeKey`. They read the heap. A sold search with no place, or with a city and no
-  state, reads the whole sold index. A search that matches most live records (no filter, or the text
-  "in") is slow in the count, because the collapse probes every card. The map, neighborhoods and
-  group endpoints still read text through `listing_search_v`, and #1068 does not change them.
+- `GET /listings/neighborhoods` reads the cards once, from `cardSources` (#1102). The groups, the
+  centroids and the photos come from that one read. A live-status request needs only
+  `idx_listings_live_cards` and the collapse probes. Do not add a lookup that scans the cards once
+  per group.
+- Not covered, so still slow on a cold cache: a neighborhoods read of sold records, sold with text,
+  `amenities`, `bounds`, `boundary`, `area` and `officeKey`. They read the heap. A sold search with
+  no place, or with a city and no state, reads the whole sold index. A search that matches most live
+  records (no filter, or the text "in") is slow in the count, because the collapse probes every
+  card. The map and the group endpoints still read text through `listing_search_v`, and #1068 does
+  not change them.
 
 ## One card per home (#716)
 
