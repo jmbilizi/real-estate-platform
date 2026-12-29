@@ -191,6 +191,43 @@ branch.
 - **Deleted cluster**: delete the `KUBECONFIG` secret of its environment. The workflow passes only
   when the secret is empty and Hetzner has no server of the cluster.
 
+### Cluster Alerts
+
+`.github/workflows/cluster-alerts.yml` checks a cluster every 10 minutes (#1037). It runs only
+`kubectl get`. The run fails when:
+
+- a node is NotReady or Unknown for more than 5 minutes
+- a pod in `default` is not Ready for more than 10 minutes. A normal rolling deploy stays below
+  this.
+- the listings read does not return 200 in 3 tries, 15 seconds apart. The workflow reads the web app
+  and the gateway through the API server proxy. It also reads the public host when the environment
+  secret `PROBE_BASIC_AUTH` (`user:password` of the ingress basic auth) exists.
+- the API server does not answer
+
+A failure opens one issue, labelled `type:bug` and `scope:infra`, per environment. The workflow
+comments only when the set of problems changes. It closes the issue when a run passes.
+
+- **Mail**: a run exits 1 only when it opens the issue, when the set of problems changes, or when
+  the issue update fails. A run with the same problems as the open issue prints a `::warning` and
+  passes, so a long outage sends no mail per run. The runs of one environment queue, so two runs
+  never open two issues.
+
+```bash
+gh workflow run cluster-alerts.yml --ref dev -f environment=dev
+```
+
+- **Late runs**: GitHub starts a schedule only from `dev`. It can start minutes late, and it skips
+  runs under load. A node alert can come up to 15 minutes after the limit.
+- **Test and prod**: the scheduled run starts the workflow on the branches `test` and `main`. A run
+  without a `KUBECONFIG` secret prints a notice and passes. Dev without the secret fails. The
+  workflow must exist on `test` and `main` before those runs start.
+- **Public host check off**: without `PROBE_BASIC_AUTH`, the run summary says so. The `INGRESS_AUTH`
+  secret holds a hash and cannot log in.
+- **Schedule**: GitHub disables a schedule after 60 days without repository activity. Enable it
+  again.
+- **Deploy gaps**: `dev-availability-probe.yml` stays. It runs on manual dispatch only, and for a
+  set time. It measures gaps during a deploy and cannot see an outage that no one started it for.
+
 ### Configure DNS for Ingress
 
 After deploying to Hetzner, configure DNS records to make domains accessible:
