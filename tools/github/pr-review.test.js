@@ -7,7 +7,12 @@ const { parseProject } = require('./lib/review-projects');
 
 const SHA = (number) => String(number).padStart(40, '0');
 
-/** A GitHub stand-in. `prs` maps a number to overrides; `writes` records every change. */
+const approval = (patch) => ({
+  user: { login: 'jmbilizi' },
+  body: rules.marker('record', { head: 'older', patch, round: 1, verdict: 'approve' }),
+});
+
+/** A GitHub stand-in. Each PR has an agent approval unless `comments` says otherwise. `prs` maps a number to overrides; `writes` records every change. */
 function github(prs, writes) {
   const detail = (number) => ({
     number: Number(number),
@@ -31,7 +36,7 @@ function github(prs, writes) {
       return prs[number].events || [];
     }
     if (/\/reviews/.test(path)) return [];
-    if (/\/comments/.test(path)) return prs[number].comments || [];
+    if (/\/comments/.test(path)) return prs[number].comments || [approval(`patch-${number}`)];
     if (number) return { ...detail(number), ...prs[number].fresh };
     if (path.startsWith('actions/')) {
       const sha = /head_sha=(\w+)/.exec(path)[1];
@@ -124,15 +129,12 @@ test('sweep: an API error on one PR does not stop the others, and the run fails'
   assert.equal(candidate.number, 2);
 });
 
-test('sweep: a small code change merges only with a review of the same change', () => {
-  const files = ['apps/shop/src/ui/Card.tsx'];
-  const review = (patch) => ({
-    user: { login: 'jmbilizi' },
-    body: rules.marker('record', { head: 'older', patch, round: 1, verdict: 'approve' }),
-  });
-  assert.equal(run({ 1: { files } }).candidate, null);
-  assert.equal(run({ 1: { files, comments: [review('patch-9')] } }).candidate, null);
-  assert.equal(run({ 1: { files, comments: [review('patch-1')] } }).candidate.number, 1);
+test('sweep: docs and code merge only with an agent review of the same change', () => {
+  for (const files of [['README.md'], ['apps/shop/src/ui/Card.tsx']]) {
+    assert.equal(run({ 1: { files, comments: [] } }).candidate, null);
+    assert.equal(run({ 1: { files, comments: [approval('patch-9')] } }).candidate, null);
+    assert.equal(run({ 1: { files } }).candidate.number, 1);
+  }
 });
 
 test('sweep: observe mode reports what would merge and merges nothing', () => {

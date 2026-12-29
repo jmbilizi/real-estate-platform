@@ -326,14 +326,11 @@ const covers = (record, { head, patch }) =>
  * The one next step for a PR, and why: { step: review | fix | person | done, round, reason }.
  * `changedLines` counts the lines that the author pushed after the last review, or null.
  */
-function nextStep({ level, docsOnly, head, patch, history, changedLines }) {
+function nextStep({ level, head, patch, history, changedLines }) {
   const records = history.filter((entry) => entry.kind === 'record');
   const last = records[records.length - 1];
   const after = level === 'low' ? 'The workflow merges it.' : 'A person decides.';
-  if (!last) {
-    if (docsOnly) return { step: 'done', reason: `Docs for people need no agent review. ${after}` };
-    return { step: 'review', round: 1, reason: 'No review yet.' };
-  }
+  if (!last) return { step: 'review', round: 1, reason: 'No review yet.' };
   const current = covers(last, { head, patch });
   if (current && last.verdict === 'approve') return { step: 'done', reason: `Approved. ${after}` };
   if (records.length >= MAX_ROUNDS) {
@@ -391,7 +388,7 @@ function mergeBlockers(facts) {
   need(status.total_count === 0 || status.state === 'success', `commit status ${status.state}`);
 
   const history = readHistory(comments);
-  const next = nextStep({ level, docsOnly, head: head.sha, patch, history, changedLines: null });
+  const next = nextStep({ level, head: head.sha, patch, history, changedLines: null });
   need(next.step === 'done', `agent review: ${next.reason}`);
   need(
     !reviews.some((review) => review.state === 'CHANGES_REQUESTED'),

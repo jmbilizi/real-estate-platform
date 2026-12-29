@@ -314,10 +314,10 @@ test('merge: each missing condition blocks', () => {
   }
 });
 
-test('merge: an update from the base branch keeps the approval, and docs need none', () => {
+test('merge: an update from the base branch keeps the approval, and docs need one too', () => {
   const updated = [comment({ ...approve, head: 'b'.repeat(40) })];
   assert.deepEqual(rules.mergeBlockers(facts({ comments: updated })), []);
-  assert.deepEqual(rules.mergeBlockers(facts({ comments: [], docsOnly: true })), []);
+  assert.notEqual(rules.mergeBlockers(facts({ comments: [], docsOnly: true })).length, 0);
   const unreadable = facts({ comments: [comment({ ...approve, head: 'b', patch: null })] });
   assert.notEqual(rules.mergeBlockers({ ...unreadable, patch: null }).length, 0);
 });

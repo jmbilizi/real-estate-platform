@@ -11,11 +11,16 @@ description:
 `gh:pr:review` holds the rules and the state. This file is the loop for the author. The rules for
 the reviewer are in `REVIEW.md` and `.agents/agents/pr-reviewer.md`. **Agents never merge.**
 
-| Label           | Typical change                                                          | Who decides                            |
-| --------------- | ----------------------------------------------------------------------- | -------------------------------------- |
-| `review:low`    | Docs, new tests, a small change in a path that the project lists as low | The agent review and CI. No person     |
-| `review:medium` | Ordinary code, contracts, dependencies, guides                          | One person, after the agent review     |
-| `review:high`   | Auth, personal data, money, legal copy, migrations, CI, deploy          | One person, who reads the diff closely |
+**Every PR gets the agent review, at every level.** The label only tells the human reviewer how much
+attention the PR needs. The human reviewer is one person. That is the owner of the account that
+opened the PR when nobody else is named. GitHub does not let that person approve their own PR, so
+their merge is the approval.
+
+| Label           | Typical change                                                          | Attention from the human reviewer               |
+| --------------- | ----------------------------------------------------------------------- | ----------------------------------------------- |
+| `review:low`    | Docs, new tests, a small change in a path that the project lists as low | None. The agent review and CI are enough        |
+| `review:medium` | Ordinary code, contracts, dependencies, guides                          | Read the description and the agent review       |
+| `review:high`   | Auth, personal data, money, legal copy, migrations, CI, deploy          | Also read the diff of the files that set `high` |
 
 ## The loop
 

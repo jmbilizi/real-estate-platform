@@ -265,7 +265,6 @@ function readPr(number) {
   const changedLines = last ? linesSince(last.head, head) : null;
   const next = rules.nextStep({
     level,
-    docsOnly: rating.docsOnly,
     head,
     patch,
     history,
@@ -281,12 +280,13 @@ function nextCommand(args) {
   log(`Level: ${pr.level} (${pr.rating.reasons[0].reason})`);
   log(`Next: ${step}${round ? ` ${round} of ${rules.MAX_ROUNDS}` : ''}. ${reason}`);
   if (step !== 'review') return;
-  const range =
+  // The log leaves out what the author merged from the base branch after the first review.
+  const diff =
     round > 1 && linesSince(pr.last.head, pr.head) !== null
-      ? `${pr.last.head}..${pr.head}`
-      : `${DEV}...${pr.head}`;
+      ? `git log -p --first-parent --no-merges ${pr.last.head}..${pr.head}`
+      : `git diff ${DEV}...${pr.head}`;
   const reading = rules.readingList(pr.files, pr.projects);
-  log(`Range: ${range}`);
+  log(`Diff: ${diff}`);
   if (round > 1) log('Scope: the fix only. Check each answered finding and what the fix breaks.');
   log(`Read first: ${reading.guides.join(', ')}`);
   if (reading.docs.length) log(`Project docs: ${reading.docs.join(', ')}`);

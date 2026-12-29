@@ -1905,13 +1905,14 @@ label can leave earlier edits in the same invocation already applied — e.g.
 Status change stays. That's the accepted trade-off of letting `gh` reject unknown labels, not a bug;
 a failed call isn't necessarily an atomic no-op.
 
-<a id="pr-review-levels"></a>**PR review**: each PR to `dev` gets one agent review, and a second one
-at most. `pnpm run gh:pr:review -- next --pr <n>` prints the next step. The author agent dispatches
-one `pr-reviewer` right after it opens the PR, fixes the findings, and stops. The loop is in the
+<a id="pr-review-levels"></a>**PR review**: every PR to `dev` gets an agent review, two at most.
+`pnpm run gh:pr:review -- next --pr <n>` prints the next step. The author agent dispatches one
+`pr-reviewer` right after it opens the PR, fixes the findings, and stops. The loop is in the
 `review-pr` skill. The review rules are in `REVIEW.md`. `.github/workflows/pr-review.yml` puts one
-label on each PR: `review:low`, `review:medium` or `review:high`. A person decides `medium` and
-`high`. The workflow merges `low` only when the variable `REVIEW_AUTO_MERGE` is `low`. Agents never
-merge. What is specific to a project is in its optional `review.json`, beside its `AGENTS.md`.
+label on each PR: `review:low`, `review:medium` or `review:high`. The label sets only how much
+attention the PR needs from the human reviewer: none, the summary, or the diff. The workflow merges
+`low` only when the variable `REVIEW_AUTO_MERGE` is `low`. Agents never merge. What is specific to a
+project is in its optional `review.json`, beside its `AGENTS.md`.
 
 **Session brief**: a repo-scoped SessionStart hook (`.claude/settings.json` →
 `tools/github/session-brief.js`, manual run: `pnpm run gh:session-brief`) primes every Claude Code
