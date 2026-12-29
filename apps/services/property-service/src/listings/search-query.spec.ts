@@ -101,6 +101,16 @@ describe('buildSearchQuery', () => {
     expect(where).toMatch(/strpos\(v\.zip, \$\d+\) > 0\)/);
   });
 
+  it('splits the scope into the text match and the other filters, and loses neither (#1065)', () => {
+    const { scope, filters, text } = build({ query: 'King', street: 'Oak', beds: '2' });
+    expect(text).toMatch(/^strpos\(lower\(v\.address\)[^\n]+\n {2}AND \(strpos\([\s\S]+\)$/);
+    expect(filters).toContain('v.listing_type = ANY(');
+    expect(filters).toContain('v.beds >= ');
+    expect(filters).not.toMatch(/strpos|v\.title|v\.address/);
+    expect(scope).toBe(`${filters}\n  AND ${text}`);
+    expect(build({ beds: '2' }).text).toBeNull();
+  });
+
   it('never leaves a bare OR at the top level of the predicate', () => {
     // The invariant, stated once for every current and future condition: splitting on the top-level
     // AND separator must yield conditions that are each either OR-free or fully bracketed. Any new

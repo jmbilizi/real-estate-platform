@@ -31,7 +31,7 @@ import {
   mergedRecordsLateral,
   VIEW_SUBJECT,
 } from './collapse';
-import { COUNT_SOURCE_SQL, countSource } from './count-source';
+import { COUNT_SOURCE_SQL, countSource, TEXT_VIEW_SQL } from './count-source';
 import { resolvedSearchRequest } from './on-demand';
 import { priceChangeLateral } from './price-change';
 import {
@@ -160,22 +160,34 @@ const FENCED_COLLAPSE = collapseCondition({
  * so the planner prices its scan without the collapse. Unfenced, the high collapse cost makes it read
  * the city's rows from the heap. The page sorts a place inside the fence, then runs the collapse row
  * by row until the page is full. A wide search has no fence: it walks a sort index and stops.
+ *
+ * #1065. A text search of live records reads `listing_text_v`. The first fence applies the other
+ * filters, so the planner prices the scan without the address lookups and stays on
+ * `idx_listings_live_text`. The text match runs on the rows that leave it.
  */
 function cardSources(
   request: SearchRequest,
-  plan: { where: string; scope: string; orderBy: string },
+  plan: { where: string; scope: string; text: string | null; filters: string; orderBy: string },
 ): { count: string; page: string } {
   const source = countSource(request);
   const live = request.listingType !== 'sold' && request.status.length > 0;
-  const fenced = (order: string): string =>
-    `(SELECT v.* FROM ${source} WHERE ${plan.scope}${order} OFFSET 0) v WHERE ${FENCED_COLLAPSE}`;
+  const fenced = (from: string, scope: string, order: string): string =>
+    `(SELECT v.* FROM ${from} WHERE ${scope}${order} OFFSET 0) v`;
+  const cards = (from: string, scope: string, order = ''): string =>
+    `${fenced(from, scope, order)} WHERE ${FENCED_COLLAPSE}`;
+  const sorted = ` ORDER BY ${plan.orderBy}`;
+
+  if (live && plan.text !== null && !request.boundary && !request.area) {
+    const rows = fenced(TEXT_VIEW_SQL, plan.filters, '');
+    return { count: cards(rows, plan.text), page: cards(rows, plan.text, sorted) };
+  }
   const light = live && source === COUNT_SOURCE_SQL;
   const onePlace = Boolean(request.state || request.city || request.zip);
   return {
-    count: light ? fenced('') : `${source} WHERE ${plan.where}`,
+    count: light ? cards(source, plan.scope) : `${source} WHERE ${plan.where}`,
     page:
       light && onePlace
-        ? fenced(` ORDER BY ${plan.orderBy}`)
+        ? cards(source, plan.scope, sorted)
         : `listing_search_v v WHERE ${plan.where}`,
   };
 }

@@ -170,6 +170,10 @@ export function buildSearchQuery(request: SearchRequest): {
   where: string;
   /** `where` without the collapse condition. */
   scope: string;
+  /** #1065. The part of `scope` that reads the masked title or address, or null. */
+  text: string | null;
+  /** The rest of `scope`. */
+  filters: string;
   params: unknown[];
   orderBy: string;
 } {
@@ -180,6 +184,7 @@ export function buildSearchQuery(request: SearchRequest): {
   };
 
   const conditions: string[] = [];
+  const textConditions: string[] = [];
 
   // THE sold gate decides which listing types are visible (sold-gate.ts); this file only ever
   // binds its output, so tightening sold visibility is one edit there, never a second copy here.
@@ -222,7 +227,7 @@ export function buildSearchQuery(request: SearchRequest): {
   // and getting a masked row back would be a confirmation oracle for a seller's suppressed
   // address, defeating the point of masking it in the response.
   if (request.street) {
-    conditions.push(`strpos(lower(v.address), lower(${bind(request.street)})) > 0`);
+    textConditions.push(`strpos(lower(v.address), lower(${bind(request.street)})) > 0`);
   }
 
   // Case-insensitive EXACT equality, not substring — a place name, not a search term. Safe where
@@ -254,7 +259,7 @@ export function buildSearchQuery(request: SearchRequest): {
   // that is internally a disjunction must be wrapped the same way.
   if (request.query) {
     const q = bind(request.query);
-    conditions.push(
+    textConditions.push(
       `(${[
         `strpos(lower(v.title), lower(${q})) > 0`,
         `strpos(lower(v.address), lower(${q})) > 0`,
@@ -398,15 +403,17 @@ export function buildSearchQuery(request: SearchRequest): {
     conditions.push('v.price_reduced');
   }
 
-  const scope = conditions.join('\n  AND ');
+  const filters = conditions.join('\n  AND ');
+  const text = textConditions.length > 0 ? textConditions.join('\n  AND ') : null;
+  const scope = [...conditions, ...textConditions].join('\n  AND ');
 
   // #716. One card per home. The count, the page and the map pins all read this `where`, so the
   // total always equals the card count.
-  conditions.push(collapseCondition());
-
   return {
-    where: conditions.join('\n  AND '),
+    where: `${scope}\n  AND ${collapseCondition()}`,
     scope,
+    text,
+    filters,
     params,
     orderBy: SORT_ORDERS[request.sort],
   };

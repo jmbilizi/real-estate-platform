@@ -953,10 +953,20 @@ time.
   reads must be in that index, or every city search reads the heap again.
 - The page picks its ids first. Only those rows join `listing_search_v`, media, prices and open
   houses.
-- Index-only scans need a current visibility map. Migration 073 sets the autovacuum scale factors of
-  `listings` to 2%.
-- Not covered, so still slow on a cold cache: `listingType=sold`, `propertyType`, `amenities`,
-  `bounds` and free text. They read the heap or `properties`.
+- Index-only scans need a current visibility map. Migration 074 sets the autovacuum scale factors of
+  `listings`, `properties` and `units` to 0.25%.
+- A text search (`query`, `street`) of live records reads `listing_text_v` (#1065, migration 074)
+  from three covering indexes: `idx_listings_live_text`, `idx_properties_text` and
+  `idx_units_number`. It reads each live record once, so its cost does not depend on the term. A
+  column that a new filter, sort or collapse rule reads must be in `idx_listings_live_text` too.
+- `listing_text_v` repeats the row rule and the masks of `listing_search_v`. A migration that
+  replaces one must keep both equal. `listing-search-view.spec.ts` compares them.
+- `cardSources` applies the other filters inside a first `OFFSET 0` fence and the text match outside
+  it. In one step, the high price of the address lookups makes the planner read the heap.
+- Not covered, so still slow on a cold cache: `listingType=sold` (with or without text),
+  `amenities`, `bounds`, `boundary` and `area`. They read the heap. A search that matches most live
+  records (no filter, or the text "in") is slow in the count, because the collapse probes every
+  card. The map, neighborhoods and group endpoints still read text through `listing_search_v`.
 
 ## One card per home (#716)
 

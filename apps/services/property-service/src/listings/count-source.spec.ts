@@ -1,6 +1,6 @@
 import { searchRequestSchema } from '@cribstop/property-contracts';
 import { collapseCondition } from './collapse';
-import { COUNT_COLUMNS, COUNT_SOURCE_SQL, countSource } from './count-source';
+import { COUNT_COLUMNS, COUNT_SOURCE_SQL, countSource, TEXT_VIEW_SQL } from './count-source';
 import { LISTING_VISIBILITY_SQL } from './columns';
 import { getListingsMeta, type ReadPool, searchListings } from './repository';
 import { buildSearchQuery } from './search-query';
@@ -70,13 +70,12 @@ describe('the count source (#1050)', () => {
     expect(viewColumnsRead(where).filter((name) => !columnNames.has(name))).toEqual([]);
   });
 
-  it.each([
-    { query: 'oak' },
-    { street: 'Main' },
-    { boundary: '{"type":"Polygon","coordinates":[[[0,0],[0,1],[1,1],[0,0]]]}' },
-  ])('counts through the view when the request carries %j', (query) => {
-    expect(countSource(searchRequestSchema.parse(query))).toBe('listing_search_v v');
-  });
+  it.each([{ boundary: '{"type":"Polygon","coordinates":[[[0,0],[0,1],[1,1],[0,0]]]}' }])(
+    'counts through the view when the request carries %j',
+    (query) => {
+      expect(countSource(searchRequestSchema.parse(query))).toBe('listing_search_v v');
+    },
+  );
 
   it('reads only listings, with the view row rule, and no join', () => {
     expect(COUNT_SOURCE_SQL).toContain('FROM listings l');
@@ -147,7 +146,7 @@ describe('the count source (#1050)', () => {
     it.each<Record<string, string>>([
       {},
       { city: 'Bethesda', listingType: 'sold' },
-      { city: 'Bethesda', query: 'oak' },
+      { query: 'oak', listingType: 'sold' },
     ])('walks a sort index when the place index does not hold the scope: %j', async (input) => {
       const { inner, where } = await pageOf(input);
       expect(inner).toContain(`FROM listing_search_v v WHERE ${where}`);
@@ -155,14 +154,45 @@ describe('the count source (#1050)', () => {
     });
   });
 
-  it('counts a free-text search through the view', async () => {
-    const calls: { text: string; values?: unknown[] }[] = [];
+  describe('a text search (#1065)', () => {
+    const run = async (input: Record<string, string>) => {
+      const calls: { text: string; values?: unknown[] }[] = [];
+      const request = searchRequestSchema.parse(input);
+      await searchListings(fakePool(calls), request);
+      return {
+        ...buildSearchQuery(request),
+        count: calls.find((call) => /count\(\*\)::int AS total/i.test(call.text))?.text,
+        page: calls.find((call) => /LIMIT \$\d+ OFFSET/.test(call.text))?.text ?? '',
+      };
+    };
 
-    await searchListings(fakePool(calls), searchRequestSchema.parse({ query: 'oak' }));
+    it.each<Record<string, string>>([
+      { query: 'oak' },
+      { query: 'in', sort: 'price-asc' },
+      { query: 'oak', city: 'Bethesda', state: 'MD' },
+      { street: 'Main', query: 'oak', propertyType: 'Condo' },
+    ])('fences the other filters, matches the text, then collapses: %j', async (input) => {
+      const { count, page, filters, text, orderBy } = await run(input);
+      expect(filters).not.toMatch(/strpos/);
 
-    expect(calls.find((call) => /count\(\*\)::int AS total/i.test(call.text))?.text).toContain(
-      'FROM listing_search_v v WHERE',
-    );
+      const matched = `FROM (SELECT v.* FROM (SELECT v.* FROM ${TEXT_VIEW_SQL} WHERE ${filters} OFFSET 0) v WHERE ${text}`;
+      expect(count).toContain(`${matched} OFFSET 0) v WHERE (NOT EXISTS`);
+      expect(page).toContain(`${matched} ORDER BY ${orderBy} OFFSET 0) v WHERE (NOT EXISTS`);
+      expect(count).not.toContain('listing_search_v');
+      expect(page.match(/listing_search_v/g)).toHaveLength(1);
+      expect(page).toContain('JOIN listing_search_v v ON v.id = page.id');
+    });
+
+    it.each<Record<string, string>>([
+      { query: 'oak', listingType: 'sold' },
+      { query: 'oak', boundary: '{"type":"Polygon","coordinates":[[[0,0],[0,1],[1,1],[0,0]]]}' },
+    ])('reads listing_search_v when the text view does not serve it: %j', async (input) => {
+      const { count, page, where } = await run(input);
+      for (const statement of [count, page]) {
+        expect(statement).toContain(`FROM listing_search_v v WHERE ${where}`);
+        expect(statement).not.toContain('listing_text_v');
+      }
+    });
   });
 });
 
