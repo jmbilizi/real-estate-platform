@@ -11,7 +11,11 @@
 import { randomUUID } from 'node:crypto';
 
 import { buildAddressKey } from '../../src/db/address';
-import type { ListingStatus, PropertyType } from '../../src/db/constants';
+import {
+  CONSUMER_STATUS_TO_FEED_STATUS,
+  type ListingStatus,
+  type PropertyType,
+} from '../../src/db/constants';
 import type { ListingRow } from '../../src/db/types';
 import {
   getOrCreateProperty,
@@ -54,6 +58,8 @@ export interface RecordInput {
   priceHistoryAllowed?: boolean;
   /** #717. The seller allows the price. Defaults to true. */
   priceAllowed?: boolean;
+  /** #1068. A Sold record with no close date never shows. */
+  closeDate?: string;
 }
 
 export interface HomeInput {
@@ -95,7 +101,7 @@ function row(
     title: `E2E Fixture ${street} #${index} (Sample)`,
     offer_kind: input.offerKind ?? 'sale',
     consumer_status: status,
-    status: status ?? 'Withdrawn',
+    status: status ? CONSUMER_STATUS_TO_FEED_STATUS[status] : 'Withdrawn',
     source: 'internal',
     source_system: 'e2e-fixture',
     source_listing_key: randomUUID(),
@@ -103,7 +109,7 @@ function row(
     source_modification_timestamp: input.modifiedAt ?? null,
     list_price: input.listPrice ?? 500000,
     close_price: null,
-    close_date: null,
+    close_date: input.closeDate ?? null,
     beds: null,
     baths_full: null,
     baths_half: null,

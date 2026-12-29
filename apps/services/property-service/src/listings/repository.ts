@@ -164,25 +164,39 @@ const FENCED_COLLAPSE = collapseCondition({
  * #1065. A text search of live records reads `listing_text_v`. The first fence applies the other
  * filters, so the planner prices the scan without the address lookups and stays on
  * `idx_listings_live_text`. The text match runs on the rows that leave it.
+ *
+ * #1068. A sold search has no collapse. `listing_type` is `sold` only when the status is `Sold`, and
+ * `collapseCondition` keeps every record whose own status is not live. A sold search of one place
+ * reads `idx_listings_sold_place` only.
  */
 function cardSources(
   request: SearchRequest,
   plan: { where: string; scope: string; text: string | null; filters: string; orderBy: string },
 ): { count: string; page: string } {
   const source = countSource(request);
-  const live = request.listingType !== 'sold' && request.status.length > 0;
+  const onePlace = Boolean(request.state || request.city || request.zip);
+  const live = request.status.length > 0;
   const fenced = (from: string, scope: string, order: string): string =>
     `(SELECT v.* FROM ${from} WHERE ${scope}${order} OFFSET 0) v`;
   const cards = (from: string, scope: string, order = ''): string =>
     `${fenced(from, scope, order)} WHERE ${FENCED_COLLAPSE}`;
   const sorted = ` ORDER BY ${plan.orderBy}`;
 
+  if (request.listingType === 'sold') {
+    return {
+      count: `${source} WHERE ${plan.scope}`,
+      page:
+        source === COUNT_SOURCE_SQL && onePlace
+          ? fenced(source, plan.scope, sorted)
+          : `listing_search_v v WHERE ${plan.scope}`,
+    };
+  }
+
   if (live && plan.text !== null && !request.boundary && !request.area) {
     const rows = fenced(TEXT_VIEW_SQL, plan.filters, '');
     return { count: cards(rows, plan.text), page: cards(rows, plan.text, sorted) };
   }
   const light = live && source === COUNT_SOURCE_SQL;
-  const onePlace = Boolean(request.state || request.city || request.zip);
   return {
     count: light ? cards(source, plan.scope) : `${source} WHERE ${plan.where}`,
     page:

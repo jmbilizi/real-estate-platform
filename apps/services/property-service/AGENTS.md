@@ -963,10 +963,15 @@ time.
   replaces one must keep both equal. `listing-search-view.spec.ts` compares them.
 - `cardSources` applies the other filters inside a first `OFFSET 0` fence and the text match outside
   it. In one step, the high price of the address lookups makes the planner read the heap.
-- Not covered, so still slow on a cold cache: `listingType=sold` (with or without text),
-  `amenities`, `bounds`, `boundary` and `area`. They read the heap. A search that matches most live
-  records (no filter, or the text "in") is slow in the count, because the collapse probes every
-  card. The map, neighborhoods and group endpoints still read text through `listing_search_v`.
+- A sold search reads `idx_listings_sold_place` (#1068, migration 075) and skips the #716 collapse,
+  which never hides a sold record. The index holds only the columns that the common filters and the
+  sorts read. `src/db/sold-place-index-migration.spec.ts` fails when a sort reads another column.
+- `listingType=all` means sale and rent. It never returns a sold record.
+- Not covered, so still slow on a cold cache: sold with text, `amenities`, `bounds`, `boundary`,
+  `area` and `officeKey`. They read the heap. A sold search with no place, or with a city and no
+  state, reads the whole sold index. A search that matches most live records (no filter, or the text
+  "in") is slow in the count, because the collapse probes every card. The map, neighborhoods and
+  group endpoints still read text through `listing_search_v`, and #1068 does not change them.
 
 ## One card per home (#716)
 
