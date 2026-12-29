@@ -26,9 +26,9 @@ const KIND_LABEL: Record<InquiryKind, string> = {
 
 /** What each status means. Each sentence states only what the stored status proves. */
 const STATUS_TEXT: Record<Exclude<BuyerRequestStatus, 'agent_accepted'>, string> = {
-  received: 'We have your request and will review it.',
+  received: 'We have your request.',
   finding_agent: 'We are looking for an agent for your request.',
-  under_contract: 'Your agent marked this request as under contract.',
+  under_contract: 'This request is marked under contract.',
   closed: 'This request is closed.',
 };
 
@@ -36,7 +36,7 @@ function statusText({ status, agent }: BuyerRequest): string {
   if (status !== 'agent_accepted') return STATUS_TEXT[status];
   return agent
     ? 'This agent accepted your request.'
-    : 'An agent accepted your request. The contact details are not available right now.';
+    : 'An agent accepted your request. We cannot show the contact details.';
 }
 
 /** The home as the search card shows it: same masking, same withheld price, same attribution. */
