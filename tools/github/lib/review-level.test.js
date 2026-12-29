@@ -5,6 +5,9 @@ const path = require('path');
 
 const rules = require('./review-level');
 const { parseDiff } = require('./pr-diff');
+const { loadProjects, parseProject } = require('./review-projects');
+
+const ROOT = path.join(__dirname, '../../..');
 
 const file = (filePath, status = 'M', extra = {}) => ({
   path: filePath,
@@ -14,88 +17,78 @@ const file = (filePath, status = 'M', extra = {}) => ({
   lines: 5,
   ...extra,
 });
-const levelOf = (...files) => rules.classify(files).level;
-const WEB = 'apps/clients/cribstop/next/src';
-const PROPERTY = 'apps/services/property-service';
+/** A made-up project, so these tests hold for any project. The real files are tested below. */
+const projects = [
+  parseProject('apps/shop', {
+    docs: ['docs/spec.md'],
+    low: ['src/pages/**', 'src/ui/**'],
+    high: ['**/*lead*', 'src/plain.ts'],
+    checklists: [{ paths: ['src/pages/**'], read: 'copy.md' }],
+  }),
+  parseProject('apps/vault', { high: ['**'] }),
+  parseProject('libs/shapes'),
+];
+const levelOf = (...files) => rules.classify(files, projects).level;
 
 const TABLE = {
   low: [
     file('README.md'),
     file('docs/ci-cd.md'),
-    file(`${PROPERTY}/README.md`),
-    file(`${WEB}/components/Button.new.spec.tsx`, 'A'),
-    file(`${PROPERTY}/tests/new.e2e.spec.ts`, 'A'),
-    file('apps/services/account-service/Tests/Helpers/NewTests.cs', 'A'),
-    file('apps/services/multi-model-inference/tests/test_new.py', 'A'),
+    file('apps/shop/README.md'),
+    file('apps/shop/src/server/x.spec.ts', 'A'),
+    file('apps/vault/Tests/Helpers/NewTests.cs', 'A'),
+    file('apps/shop/tests/test_new.py', 'A'),
+    file('apps/shop/src/ui/Card.tsx'),
+    file('apps/shop/src/pages/(group)/[id]/page.tsx'),
+    file('apps/shop/src/ui/Card.spec.tsx'),
   ],
   medium: [
-    file(`${WEB}/components/ListingCard.tsx`),
-    file(`${WEB}/app/(with-search)/search/page.tsx`),
-    file(`${WEB}/components/PageScrollbar.tsx`),
-    file(`${PROPERTY}/src/listings/repository.ts`),
-    file(`${WEB}/components/Button.spec.tsx`),
-    file(`${WEB}/components/Button.spec.tsx`, 'D'),
+    file('apps/shop/src/server/list.ts'),
+    file('apps/shop/src/pages/api/geo/route.ts'),
+    file('apps/shop/AGENTS.md'),
+    file('apps/vault/AGENTS.md'),
+    file('apps/shop/package.json'),
+    file('libs/shapes/src/card.ts'),
     file('docs/ci-cd.md', 'D'),
-  ],
-  high: [
-    file('brand-new-file.txt', 'A'),
-    file('apps/new-app/src/page.tsx', 'A'),
-    file('apps/clients/cribstop/next/src/pages/route.spec.tsx', 'A'),
+    file('docs/agent-project-management.md'),
     file('package.json'),
     file('pnpm-lock.yaml'),
     file('PRD.md'),
     file('AGENTS.md'),
-    file(`${PROPERTY}/AGENTS.md`),
-    file('docs/agent-project-management.md'),
-    file('docs/superpowers/plans/x.md'),
     file('.agents/README.md'),
     file('.agents/agents/principal-engineer.md'),
-    file('.claude/agents/principal-engineer.md'),
     file('tools/nx/repair-nx.js'),
-    file('libs/property-contracts/src/listing-card.ts'),
-    file(`${PROPERTY}/migrations/1_x.js`, 'A'),
-    file(`${PROPERTY}/migrations/1_x.test.js`, 'A'),
-    file(`${PROPERTY}/src/listings/columns.ts`),
-    file(`${PROPERTY}/src/openapi/openapi.ts`),
-    file(`${PROPERTY}/src/listings/suppression.ts`),
-    file(`${PROPERTY}/jest.config.ts`),
-    file(`${WEB}/app/api/geocode/route.ts`),
-    file(`${WEB}/content/legal/terms.json`),
-    file(`${WEB}/components/Footer.tsx`),
-    file(`${WEB}/components/listing/ListingAttribution.tsx`),
   ],
-  critical: [
-    file('.github/workflows/ci.yml'),
+  high: [
+    file('brand-new-file.txt', 'A'),
+    file('apps/new-app/src/page.tsx', 'A'),
+    file('apps/new-app/src/page.spec.tsx', 'A'),
+    file('apps/shop/migrations/1_x.js', 'A'),
+    file('apps/shop/migrations/1_x.test.js', 'A'),
+    file('apps/shop/src/plain.ts'),
+    file('apps/shop/src/pages/leads/[id]/page.tsx'),
+    file('apps/shop/src/ui/LeadCard.tsx'),
+    file('apps/shop/src/ui/LoginForm.tsx'),
+    file('apps/shop/src/billing/plan.ts'),
+    file('apps/shop/src/middleware.ts'),
+    file('apps/shop/Dockerfile'),
+    file('apps/shop/next.config.js'),
+    file('apps/shop/review.json'),
+    file('apps/vault/Program.cs'),
+    file('apps/vault/Tests/OldTests.cs'),
     file('.github/workflows/ci.yml', 'D'),
     file('.husky/pre-push'),
-    file('.agents/hooks/lane-boundary.js'),
     file('.agents/hooks/new.test.js', 'A'),
     file('.agents/skills/review-pr/SKILL.md'),
+    file('.agents/agents/pr-reviewer.md'),
     file('.claude/settings.json'),
     file('.mcp.json'),
+    file('REVIEW.md'),
     file('scripts/pre-push.js'),
-    file('tools/github/lib/review-level.js'),
     file('tools/github/lib/new.test.js', 'A'),
-    file('tools/infra/README.md'),
     file('infra/k8s/readme.md'),
-    file('infra/deploy-control.yaml'),
     file('skaffold.yaml'),
     file('.env.example'),
-    file(`${PROPERTY}/Dockerfile`),
-    file('apps/clients/cribstop/next/next.config.js'),
-    file(`${WEB}/middleware.ts`),
-    file('apps/services/account-service/Models/Roles.cs'),
-    file('apps/services/account-service/Tests/Helpers/OldTests.cs'),
-    file('apps/api-gateway/Configuration/Routes/property-service-routes.json'),
-    file(`${WEB}/app/admin/leads/page.tsx`),
-    file(`${WEB}/app/api/_lib/session.ts`),
-    file(`${WEB}/components/AuthForm.tsx`),
-    file(`${WEB}/lib/store/store.ts`),
-    file(`${PROPERTY}/src/inquiries/write.ts`),
-    file(`${PROPERTY}/src/staff/roles.ts`),
-    file(`${PROPERTY}/src/saved/homes.ts`),
-    file(`${PROPERTY}/src/account-erasure/routes.ts`),
-    file('libs/property-contracts/src/listing-inquiry.ts'),
   ],
 };
 
@@ -107,21 +100,72 @@ for (const [level, files] of Object.entries(TABLE)) {
   });
 }
 
-test('classify: each file that handles identity under a plain name exists and is critical', () => {
-  for (const identity of rules.IDENTITY_FILES) {
-    assert.ok(fs.existsSync(path.join(__dirname, '../../..', identity)), `${identity} moved`);
-    assert.equal(levelOf(file(identity)), 'critical', identity);
+test('each review.json is valid, and its files and exact paths exist', () => {
+  const loaded = loadProjects(ROOT);
+  assert.ok(loaded.length > 0);
+  for (const { dir, docs, checklists } of loaded) {
+    for (const target of [...docs, ...checklists.map((entry) => entry.read)]) {
+      assert.ok(fs.existsSync(path.join(ROOT, target)), `${dir}: ${target}`);
+    }
+    const config = path.join(ROOT, dir, 'review.json');
+    if (!fs.existsSync(config)) continue;
+    const { low = [], high = [] } = JSON.parse(fs.readFileSync(config, 'utf-8'));
+    for (const exact of [...low, ...high].filter((glob) => !glob.includes('*'))) {
+      assert.ok(fs.existsSync(path.join(ROOT, dir, exact)), `${dir}: ${exact} moved`);
+    }
+  }
+  assert.throws(() => parseProject('apps/x', { hihg: ['a'] }), /unknown key/);
+  assert.throws(() => parseProject('apps/x', { high: 'a' }), /text list/);
+  assert.throws(() => parseProject('apps/x', { checklists: [{ paths: ['a'] }] }), /needs/);
+});
+
+test('the shared review files name no project', () => {
+  const names = loadProjects(ROOT).map(({ dir }) => dir.split('/').pop());
+  const shared = [
+    'REVIEW.md',
+    '.agents/agents/pr-reviewer.md',
+    '.agents/skills/review-pr/SKILL.md',
+    'tools/github/pr-review.js',
+    'tools/github/lib/review-level.js',
+    'tools/github/lib/review-projects.js',
+    'tools/github/lib/review-findings.js',
+    ...fs
+      .readdirSync(path.join(ROOT, '.agents/skills/review-pr/checklists'))
+      .map((name) => `.agents/skills/review-pr/checklists/${name}`),
+  ];
+  for (const name of shared) {
+    const text = fs.readFileSync(path.join(ROOT, name), 'utf-8');
+    for (const project of names) assert.ok(!text.includes(project), `${name} names ${project}`);
+  }
+});
+
+test('readingList: points at the guide and the documents of each touched project', () => {
+  const list = rules.readingList(
+    [file('apps/shop/src/pages/login/page.tsx'), file('libs/shapes/src/a.ts')],
+    projects,
+  );
+  assert.deepEqual(list.guides, ['REVIEW.md', 'apps/shop/AGENTS.md', 'libs/shapes/AGENTS.md']);
+  assert.deepEqual(list.docs, ['docs/spec.md']);
+  const own = (name) => `.agents/skills/review-pr/checklists/${name}`;
+  assert.deepEqual(list.checklists, [
+    own('security.md'),
+    own('ui.md'),
+    'copy.md',
+    own('api-contract.md'),
+  ]);
+  for (const read of list.checklists.filter((name) => name !== 'copy.md')) {
+    assert.ok(fs.existsSync(path.join(ROOT, read)), read);
   }
 });
 
 test('classify: the highest file wins, and nothing readable is high', () => {
-  assert.equal(levelOf(file('README.md'), file('.github/workflows/ci.yml')), 'critical');
+  assert.equal(levelOf(file('README.md'), file('.github/workflows/ci.yml')), 'high');
   assert.equal(levelOf(), 'high');
-  assert.equal(rules.classify(undefined).level, 'high');
+  assert.equal(rules.classify(undefined, projects).level, 'high');
 });
 
 test('classify: a rename rates the old path and the new path', () => {
-  assert.equal(levelOf(file('infra/x.yaml', 'D'), file('docs/x.md', 'A')), 'critical');
+  assert.equal(levelOf(file('infra/x.yaml', 'D'), file('docs/x.md', 'A')), 'high');
   assert.equal(levelOf(file('docs/x.md', 'D'), file('unknown/x', 'A')), 'high');
 });
 
@@ -134,19 +178,23 @@ test('classify: symlink, submodule, mode change and binary are high', () => {
   assert.equal(levelOf(file('README.md', 'M', { lines: NaN })), 'high');
 });
 
-test('classify: a large diff goes up one level, and two projects are high', () => {
-  const card = `${WEB}/components/ListingCard.tsx`;
+test('classify: low holds only for a small change in one project', () => {
+  const card = 'apps/shop/src/ui/Card.tsx';
+  assert.equal(levelOf(file(card, 'M', { lines: 200 })), 'low');
+  assert.equal(levelOf(file(card, 'M', { lines: 201 })), 'medium');
+  assert.equal(levelOf(file('README.md', 'M', { lines: 600 })), 'low');
   assert.equal(levelOf(file('README.md', 'M', { lines: 601 })), 'medium');
-  assert.equal(levelOf(file(card, 'M', { lines: 601 })), 'high');
-  const many = Array.from({ length: 26 }, (_, i) => file(`docs/${i}.md`));
+  const many = Array.from({ length: 9 }, (_, i) => file(`apps/shop/src/ui/${i}.tsx`));
   assert.equal(levelOf(...many), 'medium');
-  assert.equal(levelOf(file(card), file(`${PROPERTY}/src/listings/repository.ts`)), 'high');
-  assert.equal(levelOf(file(card), file(`${PROPERTY}/README.md`)), 'medium');
+  assert.equal(levelOf(file(card), file('apps/shop/README.md')), 'low');
+  assert.equal(levelOf(file(card), file('apps/shop/src/server/list.ts')), 'medium');
+  const tests = [file('apps/shop/a.spec.ts', 'A'), file('libs/shapes/a.spec.ts', 'A')];
+  assert.equal(levelOf(...tests), 'medium');
 });
 
-test('the rules rate their own files and the workflow critical', () => {
+test('the rules rate their own files and the workflow high', () => {
   for (const own of ['tools/github/pr-review.js', '.github/workflows/pr-review.yml']) {
-    assert.equal(levelOf(file(own)), 'critical');
+    assert.equal(levelOf(file(own)), 'high');
   }
 });
 
@@ -156,9 +204,9 @@ const BOT = 'github-actions[bot]';
 test('raise: a level that a person set stays, and the bot level does not', () => {
   const raised = [event('labeled', 'review:low', BOT), event('labeled', 'review:high', 'jmbilizi')];
   assert.equal(rules.effectiveLevel('low', raised), 'high');
-  assert.equal(rules.effectiveLevel('critical', raised), 'critical');
+  assert.equal(rules.effectiveLevel('medium', raised), 'high');
   assert.equal(rules.effectiveLevel('low', [event('labeled', 'review:high', BOT)]), 'low');
-  // The bot replaced the label while the diff was critical. The raise still holds.
+  // The bot replaced the label. The raise still holds.
   assert.equal(
     rules.effectiveLevel('low', [...raised, event('unlabeled', 'review:high', BOT)]),
     'high',
@@ -171,19 +219,17 @@ test('raise: a level that a person set stays, and the bot level does not', () =>
   assert.equal(rules.effectiveLevel('high', [event('labeled', 'review:low', 'jmbilizi')]), 'high');
 });
 
-test('mode: unset is low, unknown is off', () => {
-  assert.equal(rules.autoMergeMode(undefined), 'low');
-  assert.equal(rules.autoMergeMode(''), 'low');
-  assert.equal(rules.autoMergeMode('medium'), 'medium');
-  for (const value of ['off', 'high', 'LOW', 'true', ' low']) {
-    assert.equal(rules.autoMergeMode(value), 'off');
+test('mode: only the exact value low merges', () => {
+  assert.equal(rules.autoMergeMode('low'), 'low');
+  for (const value of [undefined, null, '', 'off', 'medium', 'high', 'LOW', 'true', ' low']) {
+    assert.equal(rules.autoMergeMode(value), 'observe');
   }
 });
 
 const SHA = 'a'.repeat(40);
 const comment = (record, login = 'jmbilizi') => ({
   user: { login },
-  body: `${rules.recordMarker(record)}\n\ntext`,
+  body: `${rules.marker('record', record)}\n\ntext`,
 });
 const check = (name, conclusion = 'success', extra = {}) => ({
   name,
@@ -192,15 +238,16 @@ const check = (name, conclusion = 'success', extra = {}) => ({
   app: { slug: 'github-actions' },
   ...extra,
 });
+const approve = { head: SHA, patch: 'p1', round: 1, verdict: 'approve' };
 const facts = (overrides = {}, prOverrides = {}) => ({
-  mode: 'low',
   level: 'low',
   docsOnly: false,
   behindBy: 0,
   ciRuns: [{ head_sha: SHA, conclusion: 'success' }],
   checks: [check('node'), check('python', 'skipped')],
   status: { total_count: 0, state: 'pending' },
-  comments: [],
+  patch: 'p1',
+  comments: [comment(approve)],
   reviews: [],
   ...overrides,
   pr: {
@@ -224,11 +271,16 @@ test('merge: a green low PR merges', () => {
 
 test('merge: each missing condition blocks', () => {
   const blocked = {
-    off: facts({ mode: 'off' }),
-    'bad mode': facts({ mode: undefined }),
     high: facts({ level: 'high' }),
-    critical: facts({ level: 'critical', mode: 'medium' }),
-    'medium in low mode': facts({ level: 'medium' }),
+    medium: facts({ level: 'medium' }),
+    'no review': facts({ comments: [] }),
+    'review by a stranger': facts({ comments: [comment(approve, 'stranger')] }),
+    'review of another change': facts({
+      comments: [comment({ ...approve, head: 'b', patch: 'p0' })],
+    }),
+    'quoted review': facts({
+      comments: [{ user: { login: 'jmbilizi' }, body: `> ${comment(approve).body}` }],
+    }),
     closed: facts({}, { state: 'closed' }),
     draft: facts({}, { draft: true }),
     'draft unknown': facts({}, { draft: undefined }),
@@ -254,7 +306,7 @@ test('merge: each missing condition blocks', () => {
     'pending check': facts({ checks: [check('node', null, { status: 'queued' })] }),
     'failed status': facts({ status: { total_count: 1, state: 'failure' } }),
     'pending status': facts({ status: { total_count: 1, state: 'pending' } }),
-    'agent asks for changes': facts({ comments: [comment({ head: SHA, verdict: 'changes' })] }),
+    'agent asks for changes': facts({ comments: [comment({ ...approve, verdict: 'changes' })] }),
     'person asks for changes': facts({ reviews: [{ state: 'CHANGES_REQUESTED' }] }),
   };
   for (const [name, value] of Object.entries(blocked)) {
@@ -262,24 +314,61 @@ test('merge: each missing condition blocks', () => {
   }
 });
 
-test('merge: medium needs an approval for the head commit from an allowed author', () => {
-  const medium = (comments) =>
-    rules.mergeBlockers(facts({ level: 'medium', mode: 'medium', comments })).length;
-  const approve = { head: SHA, verdict: 'approve', reviewer: 'a --> b' };
-  assert.equal(medium([]), 1);
-  assert.equal(medium([comment(approve)]), 0);
-  assert.equal(medium([comment({ ...approve, head: 'b'.repeat(40) })]), 1);
-  assert.equal(medium([comment(approve, 'stranger')]), 1);
-  assert.equal(medium([comment(approve), comment({ ...approve, verdict: 'changes' })]), 1);
-  assert.equal(medium([comment({ ...approve, verdict: 'changes' }), comment(approve)]), 0);
-  const quoted = { user: { login: 'jmbilizi' }, body: `> ${comment(approve).body}` };
-  assert.equal(medium([quoted]), 1);
+test('merge: an update from the base branch keeps the approval, and docs need none', () => {
+  const updated = [comment({ ...approve, head: 'b'.repeat(40) })];
+  assert.deepEqual(rules.mergeBlockers(facts({ comments: updated })), []);
+  assert.deepEqual(rules.mergeBlockers(facts({ comments: [], docsOnly: true })), []);
+  const unreadable = facts({ comments: [comment({ ...approve, head: 'b', patch: null })] });
+  assert.notEqual(rules.mergeBlockers({ ...unreadable, patch: null }).length, 0);
 });
 
-test('record marker: a reviewer name cannot close the HTML comment', () => {
+test('nextStep: one review and one fix, and never a third review', () => {
+  const review = (round, verdict, head = `h${round}`) => ({
+    kind: 'record',
+    round,
+    verdict,
+    head,
+    patch: `p-${head}`,
+  });
+  const answer = (disputed = 0) => ({ kind: 'answer', disputed });
+  const step = (level, head, history, changedLines = 5) => {
+    const next = rules.nextStep({ level, head, patch: `p-${head}`, history, changedLines });
+    return next.round ? `${next.step} ${next.round}` : next.step;
+  };
+  const first = [review(1, 'changes')];
+  assert.equal(step('medium', 'h1', []), 'review 1');
+  assert.equal(step('medium', 'h1', [review(1, 'approve')]), 'done');
+  assert.equal(step('medium', 'h1', first), 'fix');
+  assert.equal(step('medium', 'h2', first), 'fix');
+  // The aim: a person reads a small fix, so no second review.
+  assert.equal(step('high', 'h2', [...first, answer()]), 'person');
+  assert.equal(step('high', 'h2', [review(1, 'approve')]), 'person');
+  assert.equal(step('high', 'h2', [...first, answer()], 101), 'review 2');
+  assert.equal(step('high', 'h2', [...first, answer()], null), 'review 2');
+  // No person reads a low PR.
+  assert.equal(step('low', 'h2', [...first, answer()]), 'review 2');
+  assert.equal(step('low', 'h2', [review(1, 'approve')]), 'review 2');
+  // A dispute, or an answer with no change, ends the loop.
+  assert.equal(step('low', 'h2', [...first, answer(1)]), 'person');
+  assert.equal(step('low', 'h1', [...first, answer()]), 'person');
+  // The limit holds for each level, verdict and size.
+  for (const level of rules.LEVELS) {
+    for (const verdict of ['approve', 'changes']) {
+      for (const lines of [1, 5000, null]) {
+        const both = [...first, answer(), review(2, verdict)];
+        assert.equal(step(level, 'h3', both, lines), 'person');
+        assert.equal(step(level, 'h3', [...both, answer()], lines), 'person');
+      }
+    }
+  }
+  assert.equal(step('low', 'h2', [...first, answer(), review(2, 'approve')]), 'done');
+  assert.equal(step('low', 'h2', [...first, answer(), review(2, 'changes')]), 'person');
+});
+
+test('marker: a reviewer name cannot close the HTML comment', () => {
   const record = { head: SHA, verdict: 'approve', reviewer: 'x --> y' };
-  assert.equal(rules.recordMarker(record).split('-->').length, 2);
-  assert.deepEqual(rules.reviewFor([comment(record)], SHA), record);
+  assert.equal(rules.marker('record', record).split('-->').length, 2);
+  assert.deepEqual(rules.readHistory([comment(record)]), [{ ...record, kind: 'record' }]);
 });
 
 test('parseDiff: reads modes, odd names and binary files, and refuses a mismatch', () => {

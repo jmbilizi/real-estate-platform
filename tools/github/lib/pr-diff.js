@@ -3,6 +3,8 @@
  * stops at 3000 files and does not report file modes. Nothing in the range is checked out or run.
  */
 
+const { createHash } = require('crypto');
+
 const { run } = require('./gh-client');
 
 function git(args, cwd) {
@@ -41,25 +43,60 @@ function parseDiff(raw, numstat) {
  * `--no-renames` lists a rename as a deletion and an addition, so both paths are rated.
  * With more than one merge base, git compares with one of them, and that can hide a revert.
  */
-function changedFiles(base, head, cwd) {
+function mergeBase(base, head, cwd) {
   const bases = git(['merge-base', '--all', base, head], cwd).split('\n');
   if (bases.length !== 1) throw new Error('more than one merge base');
-  const diff = (format) =>
-    git(
-      [
-        'diff',
-        format,
-        '-z',
-        '--no-renames',
-        '--no-ext-diff',
-        '--no-textconv',
-        '--ignore-submodules=none',
-        bases[0],
-        head,
-      ],
-      cwd,
-    );
+  return bases[0];
+}
+
+const DIFF_OPTIONS = ['--no-renames', '--no-ext-diff', '--no-textconv', '--ignore-submodules=none'];
+
+function changedFiles(base, head, cwd) {
+  const from = mergeBase(base, head, cwd);
+  const diff = (format) => git(['diff', format, '-z', ...DIFF_OPTIONS, from, head], cwd);
   return parseDiff(diff('--raw'), diff('--numstat'));
 }
 
-module.exports = { git, parseDiff, changedFiles };
+/**
+ * A hash of what the PR changes. Blob ids and line numbers are left out, so an update from the
+ * base branch keeps the hash. Any other edit, also one of white space, gives a new hash.
+ */
+function patchHash(base, head, cwd) {
+  const from = mergeBase(base, head, cwd);
+  const text = git(
+    [
+      'diff',
+      '--binary',
+      '--no-color',
+      '--diff-algorithm=myers',
+      '-U3',
+      ...DIFF_OPTIONS,
+      from,
+      head,
+    ],
+    cwd,
+  )
+    .split('\n')
+    .filter((line) => !/^index [0-9a-f]+\.\.[0-9a-f]+/.test(line))
+    .map((line) => (line.startsWith('@@ ') ? '@@' : line))
+    .join('\n');
+  return createHash('sha256').update(text).digest('hex');
+}
+
+/**
+ * The lines that the author changed after `since`, without updates from the base branch. Null when
+ * `since` is not in the history of `head`, for example after a rebase.
+ */
+function linesSince(since, head, cwd) {
+  if (!run('git', ['merge-base', '--is-ancestor', since, head], { cwd }).success) return null;
+  const text = git(
+    ['log', '--first-parent', '--no-merges', '--format=', '--numstat', `${since}..${head}`],
+    cwd,
+  );
+  return text.split('\n').reduce((sum, line) => {
+    const [added, deleted] = line.split('\t').map(Number);
+    return sum + (added || 0) + (deleted || 0);
+  }, 0);
+}
+
+module.exports = { git, parseDiff, changedFiles, patchHash, linesSince };

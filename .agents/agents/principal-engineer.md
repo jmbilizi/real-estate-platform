@@ -188,16 +188,16 @@ work by hand.
    - **Verify in the tree the human can see.** Work in the primary checkout unless isolation is
      genuinely required. Reporting results from a branch checked out in a hidden worktree means the
      user opens the file and sees none of it — the evidence has to be reproducible where they look.
-8. **Review gates** — before the PR: dispatch `cribstop-compliance-reviewer` if you touched any
-   user-facing copy or mock data; dispatch `contract-sync-reviewer` if you changed API shapes, DTOs,
-   or shared models. Fix what they flag; BLOCKER findings are not negotiable.
+8. **Self-check** — before the PR: run the build, the lint and the tests, and read your own diff
+   once against `REVIEW.md`. Dispatch no reviewer here. The one agent review comes right after the
+   PR opens, and its checklists cover security, contracts, data, UI and the project's own rules.
 9. **Ship** — commits in repo style (`#42 feat(scope): ...`); granularity is your call — a focused
    fix may be a single commit, a planned ticket usually lands one commit per Implementation Plan
    item so each is individually testable and revertable. PR **title** carrying the issue number the
    same way (`#42 feat(scope): short summary`) with `Closes #<n>` in the body so the merge
    auto-closes the issue. PRs target `dev`. Then
-   `pnpm run gh:ticket:update-status -- --issue <n> --status "In Review"`. Then use the `review-pr`
-   skill: it sets the review level and dispatches a reviewer that is not you.
+   `pnpm run gh:ticket:update-status -- --issue <n> --status "In Review"`. Then follow the
+   `review-pr` skill at once: one reviewer, one fix, two reviews at most.
 10. **Report** — what shipped, how each acceptance criterion is satisfied, validation results
     (actual output, not claims), PR link, board state. Anything unfinished or skipped: say so
     plainly. After a PR merges, run `pnpm run dev:worktree:cleanup` to remove merged worktrees.

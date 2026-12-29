@@ -160,7 +160,7 @@
     "gh:ticket:view": "node tools/github/view-ticket.js",
     "// → Comment on an issue or PR (both lanes; never touches the body):": "",
     "gh:comment": "node tools/github/comment.js",
-    "// → PR review level: classify | raise | record (review-pr skill):": "",
+    "// → PR review: classify | next | record | answer | raise (review-pr skill):": "",
     "gh:pr:review": "node tools/github/pr-review.js",
     "// → Repo labels: a ticket can only carry a label that already exists (product owner):": "",
     "gh:label": "node tools/github/label.js",

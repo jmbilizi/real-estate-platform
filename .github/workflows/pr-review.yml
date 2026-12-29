@@ -1,4 +1,5 @@
-# Labels each PR to dev with its review level and merges the ones that need no person (#1088).
+# Labels each PR to dev with its review level (#1088). When the variable REVIEW_AUTO_MERGE is `low`,
+# it also merges the PRs that need no person. Any other value only reports what would merge.
 # Rules: tools/github/lib/review-level.js. Process: .agents/skills/review-pr/SKILL.md.
 #
 # This workflow holds write tokens, so it runs only code from the default branch. It reads a PR as

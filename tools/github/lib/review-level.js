@@ -1,31 +1,35 @@
 /**
  * The PR review rules (#1088). Pure: data in, decision out. pr-review.js does the I/O.
  *
- * Every matching rule is read and the highest level wins. A path that no rule matches is `high`.
- * Anything this file cannot judge is `high`, never lower.
+ * No project is named here. What is specific to a project is in its review.json, see
+ * review-projects.js. The highest matching rule wins. Anything this file cannot judge is `high`.
  */
 
-const LEVELS = ['low', 'medium', 'high', 'critical'];
+const { owner } = require('../project.config');
+const { projectOf } = require('./review-projects');
+
+const LEVELS = ['low', 'medium', 'high'];
 const LABEL_PREFIX = 'review:';
 const STOP_LABEL = 'do-not-merge';
 const BASE_BRANCH = 'dev';
-const ALLOWED_AUTHORS = ['jmbilizi'];
+const ALLOWED_AUTHORS = [owner];
 /** The account behind GITHUB_TOKEN. Its labels are the computed level, not a raise. */
 const BOT = 'github-actions[bot]';
 /** The job name in pr-review.yml. The job must not wait for its own check run. */
 const OWN_CHECK = 'pr-review';
 
-/** A diff above either limit goes up one level. */
-const LARGE_DIFF = { lines: 600, files: 25 };
+/** The most agent reviews that one PR gets. */
+const MAX_ROUNDS = 2;
+/** A person reads a fix up to this size. A larger fix gets the second agent review. */
+const SMALL_FIX_LINES = 100;
+/** A `low` PR is not larger than this. Docs and new tests have more room than code. */
+const LOW_LIMIT = { code: { lines: 200, files: 8 }, other: { lines: 600, files: 25 } };
 
-const PROJECT = /^(apps\/clients\/[^/]+|apps\/services\/[^/]+|apps\/[^/]+|libs\/[^/]+)\//;
-const WEB = 'apps/clients/cribstop/next/src/';
-const PROPERTY = 'apps/services/property-service/src/';
-const INFERENCE = 'apps/services/multi-model-inference/multi_model_inference/';
-
-const starts = (...prefixes) => {
-  return (path) => prefixes.some((prefix) => path.startsWith(prefix));
-};
+const CHECKLISTS = '.agents/skills/review-pr/checklists/';
+const starts =
+  (...prefixes) =>
+  (path) =>
+    prefixes.some((prefix) => path.startsWith(prefix));
 
 const TEST_FILE = [
   /\.(spec|test)\.(ts|tsx|js|jsx)$/,
@@ -34,34 +38,14 @@ const TEST_FILE = [
 ];
 const isTest = (path) => TEST_FILE.some((pattern) => pattern.test(path));
 
-/** Docs for people. A Markdown file that agents obey (AGENTS.md, PRD.md, plans) has no low rule. */
+/** Docs for people. A Markdown file that agents obey (AGENTS.md, plans) has no low rule. */
 const isDoc = (path) =>
   /^(README\.md|docs\/(?!agent)[^/]+\.md)$/.test(path) ||
   /^(apps|libs)\/([^.][^/]*\/)*README\.md$/.test(path);
 
-/** Files that handle the session, the visitor id or per-account responses under a plain name. */
-const IDENTITY_FILES = [
-  `${WEB}components/HomePageContent.tsx`,
-  `${WEB}components/NavBar.tsx`,
-  `${WEB}components/PersonaliseSwitch.tsx`,
-  `${WEB}components/SettingsSheet.tsx`,
-  `${WEB}lib/api/home-feed.ts`,
-  `${WEB}lib/context.tsx`,
-  `${WEB}lib/home-feed.ts`,
-  `${WEB}lib/query/query-client.ts`,
-  `${WEB}lib/useHomeFeed.ts`,
-  `${WEB}lib/useHomeTarget.ts`,
-  `${PROPERTY}home-feed/routes.ts`,
-  `${PROPERTY}home-feed/service.ts`,
-  `${PROPERTY}listings/routes.ts`,
-];
-
-/** Names that mean auth, accounts, permissions, leads, or personal data, in any project. */
+/** Names that mean auth, permissions, money or personal data in any project. */
 const SENSITIVE =
-  /auth|log-?in|sign-?(in|up|out)|password|session|account|secur|secret|token|credential|permission|introspect|identi(ty|fy)|role|staff|admin|agent|lead|inquir|contact|consent|waitlist|saved|looking-?for|recently-?viewed|notification|e-?mail|phone|anon-?id|erasure|privacy|onboarding|device|google|cookie|analytics|funnel|events|feed-?profile|redact|middleware|(^|[/.-])env([/.-]|$)|store\//i;
-
-const LEGAL =
-  /legal|privacy|terms|fair-housing|accessibility|licensed-markets|attribution|provenance|disclos|sponsor|mortgage|brand|footer|\/about\/|\/business\/|suppression|sold-gate|listings\/columns|llms\.txt/i;
+  /auth|log-?in|sign-?(in|up|out)|password|session|account|secur|secret|token|credential|permission|identity|role|staff|admin|consent|e-?mail|phone|cookie|erasure|privacy|legal|payment|billing|checkout|invoice|middleware|(^|[/.-])env([/.-]|$)/i;
 
 /**
  * `guarded` rules also hold for docs and added tests. Those paths are agent instructions or
@@ -69,7 +53,7 @@ const LEGAL =
  */
 const RULES = [
   {
-    level: 'critical',
+    level: 'high',
     name: 'CI, deploy, hooks and the review rules',
     guarded: true,
     test: (p) =>
@@ -78,8 +62,10 @@ const RULES = [
         '.husky/',
         '.agents/hooks/',
         '.agents/skills/review-pr/',
+        '.agents/agents/pr-reviewer.md',
         '.claude/settings',
         '.claude/skills/review-pr/',
+        '.claude/agents/pr-reviewer.md',
         'infra/',
         'scripts/',
         'tools/agents/',
@@ -90,50 +76,18 @@ const RULES = [
         'tools/infra/',
         'tools/lib/',
         'tools/validation/',
-      )(p) || ['.mcp.json', 'skaffold.yaml'].includes(p),
+      )(p) ||
+      ['.mcp.json', 'skaffold.yaml', 'REVIEW.md'].includes(p) ||
+      /(^|\/)review\.json$/.test(p),
   },
   {
-    level: 'critical',
+    level: 'high',
     name: 'secrets and production config',
     guarded: true,
     test: (p) =>
       /(^|\/)(\.env[^/]*|Dockerfile[^/]*|\.dockerignore|appsettings[^/]*\.json|next\.config\.[^/]+)$/i.test(
         p,
       ),
-  },
-  {
-    level: 'critical',
-    name: 'account service: auth and personal data',
-    test: starts('apps/services/account-service/'),
-  },
-  {
-    level: 'critical',
-    name: 'gateway: routes, auth header and rate limits',
-    test: starts('apps/api-gateway/'),
-  },
-  {
-    level: 'critical',
-    name: 'auth, permissions, leads or personal data',
-    // A path such as `<project>/AGENTS.md` is a guide, not lead code.
-    test: (p) =>
-      IDENTITY_FILES.includes(p) ||
-      (PROJECT.test(p) && !/\.md$/i.test(p) && SENSITIVE.test(p.replace(PROJECT, ''))),
-  },
-  {
-    level: 'high',
-    name: 'instructions that agents obey',
-    guarded: true,
-    test: (p) =>
-      starts('.agents/', '.claude/')(p) ||
-      /(^|\/)(\.agents|\.claude)\//.test(p) ||
-      /(^|\/)(AGENTS|CLAUDE)[^/]*\.md$/i.test(p),
-  },
-  { level: 'high', name: 'workspace tools', guarded: true, test: starts('tools/') },
-  { level: 'high', name: 'contract library', test: starts('libs/') },
-  {
-    level: 'high',
-    name: 'API contract',
-    test: (p) => p.startsWith(`${PROPERTY}openapi/`) || p.startsWith(`${INFERENCE}schemas/`),
   },
   // The migrator runs every file in the directory, also one with a test name.
   {
@@ -143,47 +97,63 @@ const RULES = [
     test: (p) => /\/migrations\//i.test(p),
   },
   {
-    level: 'high',
-    name: 'database writes and data jobs',
-    test: starts(`${PROPERTY}db/`, `${PROPERTY}jobs/`),
+    level: 'medium',
+    name: 'instructions that agents obey',
+    guarded: true,
+    test: (p) =>
+      /(^|\/)(\.agents|\.claude)\//.test(p) || /(^|\/)(AGENTS|CLAUDE)[^/]*\.md$/i.test(p),
   },
-  { level: 'high', name: 'public web API route', test: starts(`${WEB}app/api/`) },
-  {
-    level: 'high',
-    name: 'legal copy, brand or MLS display rules',
-    test: (p) => PROJECT.test(p) && LEGAL.test(p.replace(PROJECT, '/')),
-  },
+  { level: 'medium', name: 'workspace tools', guarded: true, test: starts('tools/') },
   {
     level: 'medium',
-    name: 'web page code',
-    test: starts(`${WEB}app/`, `${WEB}components/`, `${WEB}lib/`, `${WEB}test/`),
+    name: 'dependencies',
+    test: (p) =>
+      /(^|\/)(package\.json|pnpm-lock\.yaml|pyproject\.toml|uv\.lock|Directory\.Packages\.props)$/.test(
+        p,
+      ),
+  },
+  { level: 'medium', name: 'server route', test: (p) => /\/api\//.test(p) },
+  { level: 'medium', name: 'product spec or plan', test: (p) => /^([^/]+|docs\/.+)\.md$/.test(p) },
+];
+
+/** Which shared checklist a path needs. A project adds its own in review.json. */
+const AREAS = [
+  {
+    read: 'security.md',
+    test: (p) => (SENSITIVE.test(p) && !/\.md$/i.test(p)) || /gateway/i.test(p),
   },
   {
-    level: 'medium',
-    name: 'property service code',
-    test: starts(
-      `${PROPERTY}listings/`,
-      `${PROPERTY}home-feed/`,
-      'apps/services/property-service/tests/',
-    ),
+    read: 'data.md',
+    test: (p) => /\/(migrations|db|jobs)\/|\.sql$|repositor|quer(y|ies)/i.test(p),
   },
   {
-    level: 'medium',
-    name: 'inference service code',
-    test: starts(
-      `${INFERENCE}models/`,
-      `${INFERENCE}routers/`,
-      'apps/services/multi-model-inference/tests/',
-    ),
+    read: 'api-contract.md',
+    test: (p) =>
+      /^libs\/|openapi|\/(api|routers?|routes|dtos|schemas|controllers)\/|\/routes?\./i.test(p),
   },
-  { level: 'low', name: 'docs for people', test: isDoc },
+  { read: 'ui.md', test: (p) => /\.(tsx|jsx|css|scss)$/.test(p) && !isTest(p) },
+  {
+    read: 'infra.md',
+    test: (p) =>
+      starts('.github/', '.husky/', 'infra/', 'scripts/', 'tools/')(p) ||
+      /(^|\/)(Dockerfile[^/]*|skaffold\.yaml|package\.json)$/.test(p),
+  },
+  {
+    read: 'agent-rules.md',
+    test: (p) =>
+      starts('.agents/', '.claude/')(p) ||
+      /(^|\/)(AGENTS|CLAUDE|REVIEW)\.md$|review\.json$/.test(p),
+  },
 ];
 
 const rank = (level) => LEVELS.indexOf(level);
 const highest = (levels) => LEVELS[Math.max(...levels.map(rank))];
 
-/** One changed file: { path, status: A|M|D|T, oldMode, newMode, lines }. A rename is a D and an A. */
-function rateFile(file) {
+/**
+ * One changed file: { path, status: A|M|D|T, oldMode, newMode, lines }. A rename is a D and an A.
+ * `small` means: the project lets a small change here be low.
+ */
+function rateFile(file, projects) {
   const { path, status, oldMode, newMode, lines } = file;
   const reasons = [];
   const add = (level, reason) => reasons.push({ level, reason });
@@ -196,25 +166,37 @@ function rateFile(file) {
   }
   if (!Number.isInteger(lines)) add('high', 'binary file');
 
+  const owned = projectOf(projects, path);
   const matches = RULES.filter((rule) => rule.test(path));
-  if (!matches.length) add('high', 'no rule for this path');
-
   const guarded = matches.some((rule) => rule.guarded);
-  if (!guarded && matches.length && isDoc(path)) {
-    add(status === 'D' ? 'medium' : 'low', 'docs for people');
-  } else if (!guarded && matches.length && isTest(path) && status === 'A') {
-    add('low', 'added test');
-  } else {
+  let small = false;
+
+  if (!owned && !matches.length && !isDoc(path)) add('high', 'no rule for this path');
+  else if (!guarded && isDoc(path)) add(status === 'D' ? 'medium' : 'low', 'docs for people');
+  else if (!guarded && owned && isTest(path) && status === 'A') add('low', 'added test');
+  else {
     for (const rule of matches) add(rule.level, rule.name);
-    if (isTest(path) && status !== 'A') add('medium', 'changed or deleted test');
+    // A guide of a sensitive project is a guide, not sensitive code.
+    if (owned && !/\.md$/i.test(path)) {
+      const { project, inside } = owned;
+      if (project.isHigh(inside)) add('high', `sensitive in ${project.dir}`);
+      if (SENSITIVE.test(inside)) add('high', 'auth, permissions, money or personal data');
+      if (!matches.length) add('medium', `code in ${project.dir}`);
+      small = !matches.length && project.isLow(inside);
+    } else if (!matches.length) add('medium', 'project document');
   }
 
   const level = highest(reasons.map((entry) => entry.level));
-  return { path, level, reason: reasons.find((entry) => entry.level === level).reason };
+  return {
+    path,
+    level,
+    small: small && level === 'medium',
+    reason: reasons.find((entry) => entry.level === level).reason,
+  };
 }
 
 /** The minimum level for a diff: { level, reasons: [{ level, reason, paths }], docsOnly }. */
-function classify(files) {
+function classify(files, projects) {
   if (!Array.isArray(files) || files.length === 0) {
     return {
       level: 'high',
@@ -222,38 +204,73 @@ function classify(files) {
       reasons: [{ level: 'high', reason: 'no readable diff', paths: [] }],
     };
   }
-  const rated = files.map(rateFile);
+  const rated = files.map((file) => rateFile(file, projects));
   let level = highest(rated.map((file) => file.level));
+
+  const lines = files.reduce((sum, file) => sum + file.lines, 0);
+  const hasCode = rated.some((file) => file.level !== 'low');
+  const limit = hasCode ? LOW_LIMIT.code : LOW_LIMIT.other;
+  const fits = lines <= limit.lines && files.length <= limit.files;
+  const docsOnly = files.every((file) => isDoc(file.path));
+  const touched = new Set(
+    files
+      .filter((file) => !isDoc(file.path))
+      .map((file) => projectOf(projects, file.path)?.project.dir),
+  );
+
   const reasons = [];
+  if (
+    level === 'medium' &&
+    fits &&
+    touched.size === 1 &&
+    rated.every((f) => f.small || f.level === 'low')
+  ) {
+    level = 'low';
+    reasons.push({
+      level,
+      reason: 'small change in a low-risk path',
+      paths: files.map((f) => f.path),
+    });
+    return { level, reasons, docsOnly };
+  }
   for (const { path, level: fileLevel, reason } of rated) {
     const known = reasons.find((entry) => entry.reason === reason && entry.level === fileLevel);
     if (known) known.paths.push(path);
     else reasons.push({ level: fileLevel, reason, paths: [path] });
   }
-
-  const lines = files.reduce((sum, file) => sum + file.lines, 0);
-  if (
-    rank(level) < rank('high') &&
-    !(lines <= LARGE_DIFF.lines && files.length <= LARGE_DIFF.files)
-  ) {
-    level = LEVELS[rank(level) + 1];
+  if (level === 'low' && !fits) {
+    level = 'medium';
     reasons.push({ level, reason: `large diff: ${files.length} files, ${lines} lines`, paths: [] });
   }
-
-  const code = files.map((file) => file.path).filter((path) => !isDoc(path));
-  const projects = new Set(code.map((path) => (path.match(PROJECT) || [null, path])[1]));
-  if (projects.size > 1 && rank(level) < rank('high')) {
-    level = 'high';
-    reasons.push({ level, reason: 'more than one project', paths: [...projects] });
+  if (level === 'low' && touched.size > 1) {
+    level = 'medium';
+    reasons.push({ level, reason: 'more than one project', paths: [...touched] });
   }
-
   reasons.sort((a, b) => rank(b.level) - rank(a.level));
-  return { level, reasons, docsOnly: code.length === 0 };
+  return { level, reasons, docsOnly };
+}
+
+/** What the reviewer must read for these files: { guides, docs, checklists }, from the repo root. */
+function readingList(files, projects) {
+  const guides = new Set(['REVIEW.md']);
+  const docs = new Set();
+  const checklists = new Set();
+  for (const { path } of files) {
+    for (const area of AREAS) if (area.test(path)) checklists.add(CHECKLISTS + area.read);
+    const owned = projectOf(projects, path);
+    if (!owned) continue;
+    const { project, inside } = owned;
+    guides.add(project.guide);
+    project.docs.forEach((doc) => docs.add(doc));
+    for (const entry of project.checklists) if (entry.test(inside)) checklists.add(entry.read);
+  }
+  return { guides: [...guides], docs: [...docs], checklists: [...checklists] };
 }
 
 const labelOf = (level) => `${LABEL_PREFIX}${level}`;
+const isReviewLabel = (label) => String(label).startsWith(LABEL_PREFIX);
 const levelOf = (label) => {
-  const level = String(label).startsWith(LABEL_PREFIX) && label.slice(LABEL_PREFIX.length);
+  const level = isReviewLabel(label) && label.slice(LABEL_PREFIX.length);
   return LEVELS.includes(level) ? level : null;
 };
 
@@ -274,44 +291,71 @@ function raisedLevels(events) {
 
 const effectiveLevel = (computed, events) => highest([computed, ...raisedLevels(events)]);
 
-/** `REVIEW_AUTO_MERGE`. Unset means low. A value that is not known means off. */
-function autoMergeMode(value) {
-  if (value === undefined || value === null || value === '') return 'low';
-  return ['off', 'low', 'medium'].includes(value) ? value : 'off';
-}
+/** `REVIEW_AUTO_MERGE`. Only the exact value `low` merges. Every other value only observes. */
+const autoMergeMode = (value) => (value === 'low' ? 'low' : 'observe');
 
-const RECORD = /^<!-- pr-review:record (\{[^\n]*\}) -->/;
-const VERDICTS = ['approve', 'changes'];
+const MARKER = /^<!-- pr-review:(record|answer) (\{[^\n]*\}) -->/;
 
-const recordMarker = (record) => {
+const marker = (kind, data) => {
   // `--` closes an HTML comment, and a reviewer name can hold it.
-  const json = JSON.stringify(record).replace(/-/g, '\\u002d');
-  return `<!-- pr-review:record ${json} -->`;
+  const json = JSON.stringify(data).replace(/-/g, '\\u002d');
+  return `<!-- pr-review:${kind} ${json} -->`;
 };
 
-/** The newest review record for this exact commit, from an allowed author, or null. */
-function reviewFor(comments, headSha) {
-  let found = null;
+/** The reviews and answers on a PR, oldest first, from allowed authors: [{ kind, ...data }]. */
+function readHistory(comments) {
+  const history = [];
   for (const comment of comments) {
     if (!comment.user || !ALLOWED_AUTHORS.includes(comment.user.login)) continue;
-    const match = RECORD.exec(comment.body || '');
+    const match = MARKER.exec(comment.body || '');
     if (!match) continue;
     try {
-      const record = JSON.parse(match[1]);
-      if (record.head === headSha && VERDICTS.includes(record.verdict)) found = record;
+      history.push({ ...JSON.parse(match[2]), kind: match[1] });
     } catch {
-      // Not a record.
+      // Not a marker.
     }
   }
-  return found;
+  return history;
 }
 
+/** An update from the base branch changes the head but not the patch, so the review still holds. */
+const covers = (record, { head, patch }) =>
+  record.head === head || Boolean(patch && record.patch === patch);
+
 /**
- * Every reason not to merge. An empty list means merge.
- * `runs` are the CI workflow runs for the head commit, newest first.
+ * The one next step for a PR, and why: { step: review | fix | person | done, round, reason }.
+ * `changedLines` counts the lines that the author pushed after the last review, or null.
  */
+function nextStep({ level, docsOnly, head, patch, history, changedLines }) {
+  const records = history.filter((entry) => entry.kind === 'record');
+  const last = records[records.length - 1];
+  const after = level === 'low' ? 'The workflow merges it.' : 'A person decides.';
+  if (!last) {
+    if (docsOnly) return { step: 'done', reason: `Docs for people need no agent review. ${after}` };
+    return { step: 'review', round: 1, reason: 'No review yet.' };
+  }
+  const current = covers(last, { head, patch });
+  if (current && last.verdict === 'approve') return { step: 'done', reason: `Approved. ${after}` };
+  if (records.length >= MAX_ROUNDS) {
+    return { step: 'person', reason: `${MAX_ROUNDS} reviews are used. A person decides.` };
+  }
+  if (last.verdict === 'changes') {
+    const answer = history.slice(history.indexOf(last)).find((entry) => entry.kind === 'answer');
+    if (!answer) return { step: 'fix', reason: 'Findings wait for the author.' };
+    if (answer.disputed) return { step: 'person', reason: 'The author disputes a finding.' };
+    if (current) return { step: 'person', reason: 'The findings were answered without a change.' };
+  }
+  const secondReview = { step: 'review', round: records.length + 1 };
+  if (level === 'low') return { ...secondReview, reason: 'No person reads this fix.' };
+  if (!Number.isInteger(changedLines) || changedLines > SMALL_FIX_LINES) {
+    return { ...secondReview, reason: `The new commits change over ${SMALL_FIX_LINES} lines.` };
+  }
+  return { step: 'person', reason: 'The fix is small. A person reads it.' };
+}
+
+/** Every reason not to merge a PR. An empty list means merge. */
 function mergeBlockers(facts) {
-  const { pr, level, docsOnly, mode, ciRuns, checks, status, behindBy, comments, reviews } = facts;
+  const { pr, level, docsOnly, patch, ciRuns, checks, status, behindBy, comments, reviews } = facts;
   const blockers = [];
   const need = (condition, reason) => {
     if (condition !== true) blockers.push(reason);
@@ -320,11 +364,7 @@ function mergeBlockers(facts) {
   const base = pr.base || {};
   const labels = (pr.labels || []).map((label) => label.name);
 
-  need(mode === 'low' || mode === 'medium', 'automatic merging is off');
-  need(
-    level === 'low' || (level === 'medium' && mode === 'medium'),
-    `level ${level} needs a person`,
-  );
+  need(level === 'low', `level ${level} needs a person`);
   need(pr.state === 'open', 'not open');
   need(pr.draft === false, 'draft');
   need(base.ref === BASE_BRANCH, `base is not ${BASE_BRANCH}`);
@@ -350,9 +390,9 @@ function mergeBlockers(facts) {
   }
   need(status.total_count === 0 || status.state === 'success', `commit status ${status.state}`);
 
-  const record = reviewFor(comments, head.sha);
-  need(!record || record.verdict === 'approve', 'the agent review asks for changes');
-  if (level === 'medium') need(Boolean(record), 'no agent review for this commit');
+  const history = readHistory(comments);
+  const next = nextStep({ level, docsOnly, head: head.sha, patch, history, changedLines: null });
+  need(next.step === 'done', `agent review: ${next.reason}`);
   need(
     !reviews.some((review) => review.state === 'CHANGES_REQUESTED'),
     'a review asks for changes',
@@ -363,18 +403,20 @@ function mergeBlockers(facts) {
 module.exports = {
   LEVELS,
   BASE_BRANCH,
+  MAX_ROUNDS,
   STOP_LABEL,
-  IDENTITY_FILES,
-  VERDICTS,
   rank,
   rateFile,
   classify,
+  readingList,
   labelOf,
   levelOf,
+  isReviewLabel,
   raisedLevels,
   effectiveLevel,
   autoMergeMode,
-  recordMarker,
-  reviewFor,
+  marker,
+  readHistory,
+  nextStep,
   mergeBlockers,
 };

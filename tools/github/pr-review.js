@@ -1,20 +1,24 @@
 #!/usr/bin/env node
 
 /**
- * PR review levels (#1088). The rules are in lib/review-level.js. The process is in the
- * `review-pr` skill.
+ * PR reviews (#1088). The rules are in lib/review-level.js, what is specific to a project is in its
+ * review.json, and the process is in the `review-pr` skill.
  *
  *   pnpm run gh:pr:review -- classify [--head <ref>]     Rate a branch before the PR opens
  *   pnpm run gh:pr:review -- classify --last 60          Rate the last merged PRs. Writes nothing
- *   pnpm run gh:pr:review -- raise --pr 42 --level high --reason "..."
- *   pnpm run gh:pr:review -- record --pr 42 --head <sha> --verdict approve|changes \
- *       --reviewer "<agent, model>" --author "<agent, model>" --body-file ./review.md
+ *   pnpm run gh:pr:review -- next --pr 42                Print the one next step for the PR
+ *   pnpm run gh:pr:review -- record --pr 42 --head <sha> --file <review.json or -> \
+ *       --reviewer "<agent, model>" --author "<agent, model>"      The reviewer only
+ *   pnpm run gh:pr:review -- answer --pr 42 --file <answer.json or ->     The author only
+ *   pnpm run gh:pr:review -- raise --pr 42 --level medium --reason "..."
  *   node tools/github/pr-review.js sweep                 The workflow only
  *
+ * `record` refuses a review that `next` does not ask for, so a PR gets two reviews at most.
  * `sweep` labels each open PR and names at most one PR to merge. It does not merge.
  */
 
 const fs = require('fs');
+const path = require('path');
 
 const {
   cliArgv,
@@ -27,13 +31,17 @@ const {
   warn,
 } = require('./lib/gh-client');
 const { parseArgs } = require('./lib/args');
-const { readBodyFile } = require('./comment');
-const { git, changedFiles } = require('./lib/pr-diff');
+const { git, changedFiles, patchHash, linesSince } = require('./lib/pr-diff');
+const { loadProjects } = require('./lib/review-projects');
+const findings = require('./lib/review-findings');
 const rules = require('./lib/review-level');
 
+const DEV = `origin/${rules.BASE_BRANCH}`;
+const projectsHere = () => loadProjects(path.resolve(__dirname, '../..'));
+
 /** `gh api`, but an error throws, so one bad PR cannot stop the sweep or pass as empty data. */
-function ghApi(path, { method, body, paginate } = {}) {
-  const args = ['api', path];
+function ghApi(url, { method, body, paginate } = {}) {
+  const args = ['api', url];
   if (paginate) args.push('--paginate', '--slurp');
   if (method) args.push('--method', method);
   if (body) args.push('--input', '-');
@@ -41,7 +49,7 @@ function ghApi(path, { method, body, paginate } = {}) {
     input: body && JSON.stringify(body),
     maxBuffer: 256 * 1024 * 1024,
   });
-  if (!result.success) throw new Error(`gh api ${path}: ${result.stderr || result.stdout}`);
+  if (!result.success) throw new Error(`gh api ${url}: ${result.stderr || result.stdout}`);
   if (method === 'DELETE') return null;
   const data = JSON.parse(result.stdout);
   return paginate ? data.flat() : data;
@@ -50,7 +58,7 @@ function ghApi(path, { method, body, paginate } = {}) {
 /** Leaves exactly one review label on the PR. */
 function syncLabel(api, pr, level) {
   const wanted = rules.labelOf(level);
-  const present = pr.labels.map((label) => label.name).filter((name) => rules.levelOf(name));
+  const present = pr.labels.map((label) => label.name).filter(rules.isReviewLabel);
   if (!present.includes(wanted)) {
     api(`issues/${pr.number}/labels`, { method: 'POST', body: { labels: [wanted] } });
   }
@@ -92,7 +100,7 @@ function gatherFacts(api, number, { sleep }) {
  * Labels every open PR to dev and returns the first one that qualifies to merge, or null.
  * One merge for each run: the next PR is then judged against the new dev.
  */
-function sweep({ api, filesOf, mode, sleep, report }) {
+function sweep({ api, diffOf, projects, mode, sleep, report }) {
   const open = api(`pulls?state=open&base=${rules.BASE_BRANCH}&per_page=100`, { paginate: true });
   let candidate = null;
   let failed = false;
@@ -101,30 +109,31 @@ function sweep({ api, filesOf, mode, sleep, report }) {
     try {
       const sha = listed.head.sha;
       let rating;
+      let patch = null;
       try {
-        rating = rules.classify(filesOf(number, sha));
+        const diff = diffOf(number, sha);
+        rating = rules.classify(diff.files, projects);
+        patch = diff.patch;
       } catch (error) {
         log(`#${number}: ${error.message}`);
-        rating = rules.classify([]);
+        rating = rules.classify([], projects);
       }
       const events = api(`issues/${number}/events?per_page=100`, { paginate: true });
       const level = rules.effectiveLevel(rating.level, events);
       syncLabel(api, listed, level);
 
       let blockers = [`level ${level} needs a person`];
-      const mayMerge = level === 'low' || (level === 'medium' && mode === 'medium');
-      if (mode === 'off') blockers = ['automatic merging is off'];
-      else if (mayMerge && candidate) blockers = ['another PR merges first'];
-      else if (mayMerge) {
+      if (level === 'low' && candidate) blockers = ['another PR merges first'];
+      else if (level === 'low') {
         const facts = gatherFacts(api, number, { sleep });
         blockers = rules.mergeBlockers({
           ...facts,
           level: rules.effectiveLevel(rating.level, facts.events),
           docsOnly: rating.docsOnly,
-          mode,
+          patch,
         });
         if (facts.pr.head.sha !== sha) blockers.push('a new push arrived');
-        if (!blockers.length) candidate = { number, sha };
+        if (!blockers.length && mode === 'low') candidate = { number, sha };
       }
       report({ number, level, rating, blockers });
     } catch (error) {
@@ -141,15 +150,18 @@ function runSweep() {
   const lines = [`Automatic merging: ${mode}`];
   const { candidate, failed } = sweep({
     api: (path, options) => ghApi(`repos/${repo}/${path}`, options),
-    filesOf: (number, sha) => {
+    diffOf: (number, sha) => {
       git(['fetch', '--quiet', '--no-tags', 'origin', `refs/pull/${number}/head`]);
-      return changedFiles(`origin/${rules.BASE_BRANCH}`, sha);
+      return { files: changedFiles(DEV, sha), patch: patchHash(DEV, sha) };
     },
+    // The workflow checks out the default branch, so a PR cannot change its own rules.
+    projects: projectsHere(),
     mode,
     sleep: (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms),
     report: ({ number, level, rating, blockers }) => {
       const why = rating ? rating.reasons[0].reason : 'not rated';
-      const next = blockers.length ? `waits: ${blockers.join('; ')}` : 'merges now';
+      const ready = mode === 'low' ? 'merges now' : 'would merge. Automatic merging is off';
+      const next = blockers.length ? `waits: ${blockers.join('; ')}` : ready;
       lines.push(`#${number} ${level} (${why}). ${next}`);
     },
   });
@@ -174,10 +186,10 @@ function printRating(title, { level, reasons }) {
 }
 
 function classifyCommand(args) {
-  const devRef = `origin/${rules.BASE_BRANCH}`;
+  const projects = projectsHere();
   if (!args.last) {
     const head = args.head || 'HEAD';
-    printRating(`${devRef}...${head}`, rules.classify(changedFiles(devRef, head)));
+    printRating(`${DEV}...${head}`, rules.classify(changedFiles(DEV, head), projects));
     return;
   }
   const counts = Object.fromEntries(rules.LEVELS.map((level) => [level, 0]));
@@ -188,16 +200,16 @@ function classifyCommand(args) {
     '--grep=^Merge pull request #',
     `--max-count=${Number(args.last)}`,
     '--format=%H %s %b%x00',
-    devRef,
+    DEV,
   ]);
   for (const line of merges.split('\0')) {
     const match = /^\s*([0-9a-f]{40}) Merge pull request #(\d+) from \S+\s*(.*)/.exec(line);
     if (!match) continue;
     let rating;
     try {
-      rating = rules.classify(changedFiles(`${match[1]}^1`, `${match[1]}^2`));
+      rating = rules.classify(changedFiles(`${match[1]}^1`, `${match[1]}^2`), projects);
     } catch {
-      rating = rules.classify([]);
+      rating = rules.classify([], projects);
     }
     counts[rating.level]++;
     printRating(`#${match[2]} ${match[3]}`, rating);
@@ -232,39 +244,98 @@ function raiseCommand(args) {
   ok(`PR #${args.pr}: ${label}`);
 }
 
-function recordCommand(args) {
-  for (const key of ['pr', 'head', 'verdict', 'reviewer', 'author', 'body-file']) {
-    if (!args[key]) die(`--${key} is required`);
-  }
-  if (!rules.VERDICTS.includes(args.verdict)) die(`--verdict: ${rules.VERDICTS.join(' | ')}`);
-  if (args.reviewer === args.author) die('The reviewer must not be the author');
-  let review;
-  try {
-    review = readBodyFile(args['body-file']);
-  } catch (error) {
-    die(error.message);
-  }
+/** Everything that decides the next step for a PR, read from GitHub and git. Writes nothing. */
+function readPr(number) {
   const { owner, repo } = requireConfig();
   const target = `repos/${owner}/${repo}`;
-  const head = ghApi(`${target}/pulls/${Number(args.pr)}`).head.sha;
-  if (args.head !== head) {
-    die(`The PR head is ${head}. The review read ${args.head}. Review the new commits first.`);
-  }
-  const { verdict, reviewer, author } = args;
-  const body = [
-    rules.recordMarker({ head, verdict, reviewer, author }),
-    `**Agent review of ${head}: ${verdict}**`,
-    `Reviewer: ${reviewer}. Author: ${author}.`,
-    review,
-  ].join('\n\n');
-  const comment = ghApi(`${target}/issues/${Number(args.pr)}/comments`, {
-    method: 'POST',
-    body: { body },
+  const pr = ghApi(`${target}/pulls/${number}`);
+  if (pr.base.ref !== rules.BASE_BRANCH) die(`PR #${number} does not go to ${rules.BASE_BRANCH}`);
+  const head = pr.head.sha;
+  const refs = [rules.BASE_BRANCH, `refs/pull/${number}/head`];
+  git(['fetch', '--quiet', '--no-tags', 'origin', ...refs]);
+  const files = changedFiles(DEV, head);
+  const patch = patchHash(DEV, head);
+  const projects = projectsHere();
+  const rating = rules.classify(files, projects);
+  const events = ghApi(`${target}/issues/${number}/events?per_page=100`, { paginate: true });
+  const level = rules.effectiveLevel(rating.level, events);
+  const comments = ghApi(`${target}/issues/${number}/comments?per_page=100`, { paginate: true });
+  const history = rules.readHistory(comments);
+  const last = history.filter((entry) => entry.kind === 'record').pop();
+  const changedLines = last ? linesSince(last.head, head) : null;
+  const next = rules.nextStep({
+    level,
+    docsOnly: rating.docsOnly,
+    head,
+    patch,
+    history,
+    changedLines,
   });
-  ok(`Recorded: ${comment.html_url}`);
+  return { target, number, head, patch, files, projects, rating, level, last, next };
+}
+
+function nextCommand(args) {
+  const pr = readPr(prNumber(args));
+  const { step, round, reason } = pr.next;
+  log(`PR #${pr.number} at ${pr.head}`);
+  log(`Level: ${pr.level} (${pr.rating.reasons[0].reason})`);
+  log(`Next: ${step}${round ? ` ${round} of ${rules.MAX_ROUNDS}` : ''}. ${reason}`);
+  if (step !== 'review') return;
+  const range =
+    round > 1 && linesSince(pr.last.head, pr.head) !== null
+      ? `${pr.last.head}..${pr.head}`
+      : `${DEV}...${pr.head}`;
+  const reading = rules.readingList(pr.files, pr.projects);
+  log(`Range: ${range}`);
+  if (round > 1) log('Scope: the fix only. Check each answered finding and what the fix breaks.');
+  log(`Read first: ${reading.guides.join(', ')}`);
+  if (reading.docs.length) log(`Project docs: ${reading.docs.join(', ')}`);
+  log(`Checklists: ${reading.checklists.join(', ') || 'none'}`);
+}
+
+const prNumber = (args) => {
+  if (!/^\d+$/.test(args.pr || '')) die('--pr <number> is required');
+  return Number(args.pr);
+};
+
+const readInput = (args) => {
+  if (!args.file) die('--file <path or -> is required');
+  return fs.readFileSync(args.file === '-' ? 0 : args.file, 'utf-8');
+};
+
+function postComment({ target, number }, body) {
+  const url = `${target}/issues/${number}/comments`;
+  ok(`Posted: ${ghApi(url, { method: 'POST', body: { body } }).html_url}`);
+}
+
+function recordCommand(args) {
+  for (const key of ['head', 'reviewer', 'author']) if (!args[key]) die(`--${key} is required`);
+  if (args.reviewer === args.author) die('The reviewer must not be the author');
+  const pr = readPr(prNumber(args));
+  if (args.head !== pr.head) {
+    die(`The PR head is ${pr.head}. The review read ${args.head}. Review the new commits first.`);
+  }
+  if (pr.next.step !== 'review') die(`No review is due. ${pr.next.reason}`);
+  const { head, patch } = pr;
+  const { round } = pr.next;
+  const review = findings.parseReview(readInput(args), round);
+  // The raise goes first. A failure after it leaves the PR stricter, not looser.
+  if (review.raise && rules.rank(review.raise.level) > rules.rank(pr.level)) {
+    raiseCommand({ pr: args.pr, ...review.raise });
+  }
+  const { reviewer, author } = args;
+  postComment(pr, findings.renderReview(review, { head, patch, round, reviewer, author }));
   // The comment starts no workflow, and CI may have finished before the review.
-  const started = run('gh', ['workflow', 'run', 'pr-review.yml', '--repo', `${owner}/${repo}`]);
+  const started = run('gh', ['workflow', 'run', 'pr-review.yml', '--repo', pr.target.slice(6)]);
   if (!started.success) warn(`PR Review Level did not start: ${started.stderr}`);
+}
+
+function answerCommand(args) {
+  const pr = readPr(prNumber(args));
+  if (!pr.last || pr.last.verdict !== 'changes') die('No review on this PR waits for an answer.');
+  const answers = findings.parseAnswer(readInput(args), pr.last);
+  postComment(pr, findings.renderAnswer(answers, { head: pr.head, round: pr.last.round }));
+  nextCommand(args);
 }
 
 function main() {
@@ -278,9 +349,11 @@ function main() {
   if (command === 'classify') return classifyCommand(args);
   if (command === 'sweep') return runSweep();
   ensureGhReady();
+  if (command === 'next') return nextCommand(args);
+  if (command === 'answer') return answerCommand(args);
   if (command === 'raise') return raiseCommand(args);
   if (command === 'record') return recordCommand(args);
-  return die('Use: classify | raise | record');
+  return die('Use: classify | next | record | answer | raise');
 }
 
 if (require.main === module) {

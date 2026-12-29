@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { changedFiles } = require('./pr-diff');
+const { changedFiles, patchHash, linesSince } = require('./pr-diff');
 
 function repo(t) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-diff-'));
@@ -53,4 +53,26 @@ test('changedFiles: refuses a range with two merge bases', (t) => {
   git('checkout', '--quiet', 'side');
   git('merge', '--quiet', '--no-verify', '-m', 'x', main);
   assert.throws(() => changedFiles('main', 'side', cwd), /merge base/);
+});
+
+test('patchHash: an update from the base keeps it, and any edit of the PR changes it', (t) => {
+  const { cwd, git, commit } = repo(t);
+  const lines = Array.from({ length: 30 }, (_, i) => `line ${i}`);
+  const text = (edit = {}) => lines.map((line, i) => edit[i] ?? line).join('\n');
+  commit({ 'a.txt': text() });
+  git('checkout', '--quiet', '-b', 'pr');
+  const reviewed = commit({ 'a.txt': text({ 25: 'changed' }) });
+  const hash = patchHash('main', 'pr', cwd);
+
+  git('checkout', '--quiet', 'main');
+  commit({ 'a.txt': `new first line\n${text()}`, 'b.txt': 'other work' });
+  git('checkout', '--quiet', 'pr');
+  git('merge', '--quiet', '--no-verify', '-m', 'x', 'main');
+  assert.equal(patchHash('main', 'pr', cwd), hash);
+  assert.equal(linesSince(reviewed, 'pr', cwd), 0);
+
+  commit({ 'a.txt': `new first line\n${text({ 25: 'changed ' })}` });
+  assert.notEqual(patchHash('main', 'pr', cwd), hash);
+  assert.equal(linesSince(reviewed, 'pr', cwd), 2);
+  assert.equal(linesSince('main', reviewed, cwd), null);
 });

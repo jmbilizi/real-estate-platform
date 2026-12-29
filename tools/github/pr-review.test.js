@@ -2,6 +2,8 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 
 const { sweep } = require('./pr-review');
+const rules = require('./lib/review-level');
+const { parseProject } = require('./lib/review-projects');
 
 const SHA = (number) => String(number).padStart(40, '0');
 
@@ -28,7 +30,8 @@ function github(prs, writes) {
       if (prs[number].broken) throw new Error('HTTP 502');
       return prs[number].events || [];
     }
-    if (/\/(comments|reviews)/.test(path)) return [];
+    if (/\/reviews/.test(path)) return [];
+    if (/\/comments/.test(path)) return prs[number].comments || [];
     if (number) return { ...detail(number), ...prs[number].fresh };
     if (path.startsWith('actions/')) {
       const sha = /head_sha=(\w+)/.exec(path)[1];
@@ -56,10 +59,11 @@ function run(prs, { mode = 'low' } = {}) {
   const reports = {};
   const result = sweep({
     api: github(prs, writes),
-    filesOf: (number) => {
+    diffOf: (number) => {
       if (prs[number].files instanceof Error) throw prs[number].files;
-      return (prs[number].files || ['README.md']).map(doc);
+      return { files: (prs[number].files || ['README.md']).map(doc), patch: `patch-${number}` };
     },
+    projects: [parseProject('apps/shop', { low: ['src/ui/**'] })],
     mode,
     sleep: () => {},
     report: (entry) => (reports[entry.number] = entry),
@@ -72,19 +76,19 @@ test('sweep: labels every PR and merges only the first that qualifies', () => {
   assert.deepEqual(candidate, { number: 2, sha: SHA(2) });
   assert.equal(failed, false);
   assert.deepEqual(writes, [
-    ['POST', 'issues/1/labels', 'review:critical'],
+    ['POST', 'issues/1/labels', 'review:high'],
     ['POST', 'issues/2/labels', 'review:low'],
     ['POST', 'issues/3/labels', 'review:low'],
   ]);
 });
 
 test('sweep: leaves exactly one review label', () => {
-  const labels = [{ name: 'review:low' }, { name: 'review:high' }, { name: 'blocked' }];
+  const labels = [{ name: 'review:low' }, { name: 'review:old' }, { name: 'blocked' }];
   const { writes } = run({ 1: { files: ['infra/x.yaml'], pr: { labels } } });
   assert.deepEqual(writes, [
-    ['POST', 'issues/1/labels', 'review:critical'],
+    ['POST', 'issues/1/labels', 'review:high'],
     ['DELETE', 'issues/1/labels/review%3Alow', undefined],
-    ['DELETE', 'issues/1/labels/review%3Ahigh', undefined],
+    ['DELETE', 'issues/1/labels/review%3Aold', undefined],
   ]);
 });
 
@@ -102,7 +106,7 @@ test('sweep: an unreadable diff is high', () => {
   assert.deepEqual(writes, [['POST', 'issues/1/labels', 'review:high']]);
 });
 
-test('sweep: a raise, a push after the listing, and off mode all stop the merge', () => {
+test('sweep: a raise, a push after the listing, and observe mode all stop the merge', () => {
   const raise = {
     event: 'labeled',
     label: { name: 'review:high' },
@@ -110,7 +114,7 @@ test('sweep: a raise, a push after the listing, and off mode all stop the merge'
   };
   assert.equal(run({ 1: { events: [raise] } }).candidate, null);
   assert.equal(run({ 1: { fresh: { head: { sha: SHA(9), repo: { id: 1 } } } } }).candidate, null);
-  assert.equal(run({ 1: {} }, { mode: 'off' }).candidate, null);
+  assert.equal(run({ 1: {} }, { mode: 'observe' }).candidate, null);
 });
 
 test('sweep: an API error on one PR does not stop the others, and the run fails', () => {
@@ -118,4 +122,22 @@ test('sweep: an API error on one PR does not stop the others, and the run fails'
   assert.equal(failed, true);
   assert.equal(reports[1].level, 'error');
   assert.equal(candidate.number, 2);
+});
+
+test('sweep: a small code change merges only with a review of the same change', () => {
+  const files = ['apps/shop/src/ui/Card.tsx'];
+  const review = (patch) => ({
+    user: { login: 'jmbilizi' },
+    body: rules.marker('record', { head: 'older', patch, round: 1, verdict: 'approve' }),
+  });
+  assert.equal(run({ 1: { files } }).candidate, null);
+  assert.equal(run({ 1: { files, comments: [review('patch-9')] } }).candidate, null);
+  assert.equal(run({ 1: { files, comments: [review('patch-1')] } }).candidate.number, 1);
+});
+
+test('sweep: observe mode reports what would merge and merges nothing', () => {
+  const { candidate, reports } = run({ 1: {}, 2: {} }, { mode: 'observe' });
+  assert.equal(candidate, null);
+  assert.deepEqual(reports[1].blockers, []);
+  assert.deepEqual(reports[2].blockers, []);
 });
