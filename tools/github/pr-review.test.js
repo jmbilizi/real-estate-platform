@@ -62,9 +62,11 @@ const doc = (path) => ({
 function run(prs, { mode = 'low' } = {}) {
   const writes = [];
   const reports = {};
+  const bases = {};
   const result = sweep({
     api: github(prs, writes),
-    diffOf: (number) => {
+    diffOf: (number, sha, baseRef) => {
+      bases[number] = baseRef;
       if (prs[number].files instanceof Error) throw prs[number].files;
       return { files: (prs[number].files || ['README.md']).map(doc), patch: `patch-${number}` };
     },
@@ -73,7 +75,7 @@ function run(prs, { mode = 'low' } = {}) {
     sleep: () => {},
     report: (entry) => (reports[entry.number] = entry),
   });
-  return { ...result, writes, reports };
+  return { ...result, writes, reports, bases };
 }
 
 test('sweep: labels every PR and merges only the first that qualifies', () => {
@@ -142,4 +144,21 @@ test('sweep: observe mode reports what would merge and merges nothing', () => {
   assert.equal(candidate, null);
   assert.deepEqual(reports[1].blockers, []);
   assert.deepEqual(reports[2].blockers, []);
+});
+
+test('sweep: a stacked PR is rated against its own base and never merges', () => {
+  const base = { ref: '7-parent', repo: { id: 1 } };
+  const { candidate, writes, reports, bases } = run({ 1: { pr: { base } }, 2: {} });
+  assert.equal(bases[1], '7-parent');
+  assert.deepEqual(writes[0], ['POST', 'issues/1/labels', 'review:low']);
+  assert.deepEqual(reports[1].blockers, ['base is not dev']);
+  assert.equal(candidate.number, 2);
+});
+
+test('sweep: a release PR to test or main gets no label', () => {
+  for (const ref of ['test', 'main']) {
+    const { candidate, writes } = run({ 1: { pr: { base: { ref, repo: { id: 1 } } } } });
+    assert.equal(candidate, null);
+    assert.deepEqual(writes, []);
+  }
 });

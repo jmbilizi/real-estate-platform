@@ -171,9 +171,11 @@ appropriate `human-action` or decision packet instead of silently changing the s
   engineer would have to guess at — including the compliance guardrails that apply), **Technical
   Notes** (relevant files/services/constraints found during analysis — not a prescribed
   implementation; that's the engineer's call).
-- Size every ticket to ship as **one reviewable PR** — a hard ceiling, not a preference. A goal
-  bigger than that becomes sequenced sibling tickets (express ordering with the `blocked` label plus
-  "Blocked by #n" in the body), grouped under a milestone (epic) when they serve one outcome — never
+- Size every ticket to ship as **one reviewable PR** — a hard ceiling, not a preference: one feature
+  or one API slice, one product area, below 500 lines of code. Say in Technical Notes how to undo
+  it. See `AGENTS.md` → "Small PRs that are easy to undo". A goal bigger than that becomes sequenced
+  sibling tickets (express ordering with "Builds on #n" in the body, and keep `blocked` for a human
+  action or an open decision), grouped under a milestone (epic) when they serve one outcome — never
   one oversized mega-ticket and never a parent/child issue hierarchy. When the engineer bounces a
   ticket with a proposed split, ratify or amend it promptly — it's blocking Ready work. When editing
   any ticket body, leave the engineer's marker-delimited `## Implementation Plan` section alone:

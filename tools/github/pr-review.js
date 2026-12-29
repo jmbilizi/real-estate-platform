@@ -4,7 +4,7 @@
  * PR reviews (#1088). The rules are in lib/review-level.js, what is specific to a project is in its
  * review.json, and the process is in the `review-pr` skill.
  *
- *   pnpm run gh:pr:review -- classify [--head <ref>]     Rate a branch before the PR opens
+ *   pnpm run gh:pr:review -- classify [--base <ref>] [--head <ref>]    Rate a branch before the PR opens
  *   pnpm run gh:pr:review -- classify --last 60          Rate the last merged PRs. Writes nothing
  *   pnpm run gh:pr:review -- next --pr 42                Print the one next step for the PR
  *   pnpm run gh:pr:review -- record --pr 42 --head <sha> --file <review.json or -> \
@@ -38,6 +38,14 @@ const rules = require('./lib/review-level');
 
 const DEV = `origin/${rules.BASE_BRANCH}`;
 const projectsHere = () => loadProjects(path.resolve(__dirname, '../..'));
+
+/** Fetches the PR head and the branch that the PR goes to. Returns the local name of that branch. */
+function fetchPr(number, baseRef) {
+  const base = `refs/remotes/origin/${baseRef}`;
+  const refs = [`+refs/heads/${baseRef}:${base}`, `refs/pull/${number}/head`];
+  git(['fetch', '--quiet', '--no-tags', 'origin', ...refs]);
+  return base;
+}
 
 /** `gh api`, but an error throws, so one bad PR cannot stop the sweep or pass as empty data. */
 function ghApi(url, { method, body, paginate } = {}) {
@@ -97,11 +105,14 @@ function gatherFacts(api, number, { sleep }) {
 }
 
 /**
- * Labels every open PR to dev and returns the first one that qualifies to merge, or null.
+ * Labels every open PR and returns the first one that qualifies to merge, or null. A stacked PR is
+ * rated against the branch that it goes to, and never qualifies.
  * One merge for each run: the next PR is then judged against the new dev.
  */
 function sweep({ api, diffOf, projects, mode, sleep, report }) {
-  const open = api(`pulls?state=open&base=${rules.BASE_BRANCH}&per_page=100`, { paginate: true });
+  const open = api('pulls?state=open&per_page=100', { paginate: true }).filter(
+    (pr) => !rules.RELEASE_BRANCHES.includes(pr.base.ref),
+  );
   let candidate = null;
   let failed = false;
   for (const listed of open) {
@@ -111,7 +122,7 @@ function sweep({ api, diffOf, projects, mode, sleep, report }) {
       let rating;
       let patch = null;
       try {
-        const diff = diffOf(number, sha);
+        const diff = diffOf(number, sha, listed.base.ref);
         rating = rules.classify(diff.files, projects);
         patch = diff.patch;
       } catch (error) {
@@ -150,9 +161,9 @@ function runSweep() {
   const lines = [`Automatic merging: ${mode}`];
   const { candidate, failed } = sweep({
     api: (path, options) => ghApi(`repos/${repo}/${path}`, options),
-    diffOf: (number, sha) => {
-      git(['fetch', '--quiet', '--no-tags', 'origin', `refs/pull/${number}/head`]);
-      return { files: changedFiles(DEV, sha), patch: patchHash(DEV, sha) };
+    diffOf: (number, sha, baseRef) => {
+      const base = fetchPr(number, baseRef);
+      return { files: changedFiles(base, sha), patch: patchHash(base, sha) };
     },
     // The workflow checks out the default branch, so a PR cannot change its own rules.
     projects: projectsHere(),
@@ -185,11 +196,22 @@ function printRating(title, { level, reasons }) {
   }
 }
 
+function logSize(files) {
+  const lines = rules.codeLines(files);
+  const text = `Size: ${lines} lines of code, without tests, docs and generated files`;
+  if (lines <= rules.CODE_LIMIT) log(text);
+  else
+    warn(`${text}. The limit is ${rules.CODE_LIMIT}. Split the PR, or say in it why you cannot.`);
+}
+
 function classifyCommand(args) {
   const projects = projectsHere();
   if (!args.last) {
     const head = args.head || 'HEAD';
-    printRating(`${DEV}...${head}`, rules.classify(changedFiles(DEV, head), projects));
+    const base = args.base || DEV;
+    const files = changedFiles(base, head);
+    printRating(`${base}...${head}`, rules.classify(files, projects));
+    logSize(files);
     return;
   }
   const counts = Object.fromEntries(rules.LEVELS.map((level) => [level, 0]));
@@ -249,12 +271,11 @@ function readPr(number) {
   const { owner, repo } = requireConfig();
   const target = `repos/${owner}/${repo}`;
   const pr = ghApi(`${target}/pulls/${number}`);
-  if (pr.base.ref !== rules.BASE_BRANCH) die(`PR #${number} does not go to ${rules.BASE_BRANCH}`);
+  if (rules.RELEASE_BRANCHES.includes(pr.base.ref)) die(`PR #${number} is a release, not a change`);
   const head = pr.head.sha;
-  const refs = [rules.BASE_BRANCH, `refs/pull/${number}/head`];
-  git(['fetch', '--quiet', '--no-tags', 'origin', ...refs]);
-  const files = changedFiles(DEV, head);
-  const patch = patchHash(DEV, head);
+  const base = fetchPr(number, pr.base.ref);
+  const files = changedFiles(base, head);
+  const patch = patchHash(base, head);
   const projects = projectsHere();
   const rating = rules.classify(files, projects);
   const events = ghApi(`${target}/issues/${number}/events?per_page=100`, { paginate: true });
@@ -270,7 +291,7 @@ function readPr(number) {
     history,
     changedLines,
   });
-  return { target, number, head, patch, files, projects, rating, level, last, next };
+  return { target, number, base, head, patch, files, projects, rating, level, last, next };
 }
 
 function nextCommand(args) {
@@ -278,13 +299,14 @@ function nextCommand(args) {
   const { step, round, reason } = pr.next;
   log(`PR #${pr.number} at ${pr.head}`);
   log(`Level: ${pr.level} (${pr.rating.reasons[0].reason})`);
+  logSize(pr.files);
   log(`Next: ${step}${round ? ` ${round} of ${rules.MAX_ROUNDS}` : ''}. ${reason}`);
   if (step !== 'review') return;
   // The log leaves out what the author merged from the base branch after the first review.
   const diff =
     round > 1 && linesSince(pr.last.head, pr.head) !== null
       ? `git log -p --first-parent --no-merges ${pr.last.head}..${pr.head}`
-      : `git diff ${DEV}...${pr.head}`;
+      : `git diff ${pr.base}...${pr.head}`;
   const reading = rules.readingList(pr.files, pr.projects);
   log(`Diff: ${diff}`);
   if (round > 1) log('Scope: the fix only. Check each answered finding and what the fix breaks.');

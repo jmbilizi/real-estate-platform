@@ -403,3 +403,17 @@ test('workflow: runs base code, and only the merge step holds the deploy token',
     assert.doesNotMatch(block.split(/\n {6}[-#]/)[0], /\$\{\{/);
   }
 });
+
+test('codeLines: counts code only', () => {
+  const lines = { lines: 100 };
+  const code = [file('apps/shop/src/a.ts', 'A', lines), file('infra/x.yaml', 'M', lines)];
+  const rest = [
+    file('apps/shop/src/a.spec.ts', 'A', lines),
+    file('apps/shop/AGENTS.md', 'M', lines),
+    file('pnpm-lock.yaml', 'M', lines),
+    file('tools/x/fixtures/render.yaml', 'M', lines),
+    file('apps/shop/src/old.ts', 'D', lines),
+    file('apps/shop/logo.png', 'A', { lines: NaN }),
+  ];
+  assert.equal(rules.codeLines([...code, ...rest]), 200);
+});
