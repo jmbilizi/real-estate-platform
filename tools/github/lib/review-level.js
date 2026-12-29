@@ -50,6 +50,9 @@ const IDENTITY_FILES = [
   `${WEB}lib/home-feed.ts`,
   `${WEB}lib/query/query-client.ts`,
   `${WEB}lib/useHomeFeed.ts`,
+  `${WEB}lib/useHomeTarget.ts`,
+  `${PROPERTY}home-feed/routes.ts`,
+  `${PROPERTY}home-feed/service.ts`,
   `${PROPERTY}listings/routes.ts`,
 ];
 
