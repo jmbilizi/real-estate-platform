@@ -137,8 +137,8 @@ describe('access', () => {
   it('cannot hold a request with no account, so none can predate its account', async () => {
     await expect(
       pool().query(
-        `INSERT INTO listing_inquiries (listing_id, kind, message) VALUES ($1, 'message', 'x')`,
-        [fixtures.sampleListingId],
+        'INSERT INTO listing_inquiries (listing_id, kind, message) VALUES ($1, $2, $3)',
+        [fixtures.sampleListingId, 'message', 'x'],
       ),
     ).rejects.toMatchObject({ code: '23502', column: 'account_id' });
   });
@@ -173,8 +173,8 @@ describe('list', () => {
   it('returns no listing data for a home that no longer displays', async () => {
     const buyer = randomUUID();
     await pool().query(
-      `INSERT INTO listing_inquiries (listing_id, kind, account_id) VALUES ($1, 'tour_request', $2)`,
-      [fixtures.suppressedListingId, buyer],
+      'INSERT INTO listing_inquiries (listing_id, kind, account_id) VALUES ($1, $2, $3)',
+      [fixtures.suppressedListingId, 'tour_request', buyer],
     );
     const { results, text } = await list(buyer);
     expect(results[0]).toMatchObject({ kind: 'tour_request', message: null, listing: null });

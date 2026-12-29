@@ -1,4 +1,8 @@
-import { type BuyerRequestStatus, LEAD_STATUSES, type LeadStatus } from '@cribstop/property-contracts';
+import {
+  type BuyerRequestStatus,
+  LEAD_STATUSES,
+  type LeadStatus,
+} from '@cribstop/property-contracts';
 import { buyerStatusOf } from './buyer-request-status';
 
 const EXPECTED: [LeadStatus, BuyerRequestStatus][] = [

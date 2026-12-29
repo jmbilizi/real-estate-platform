@@ -174,7 +174,8 @@ with a fixed date. A failure means a spec reads the real clock.
     redirects to `/account/favorites` (`next.config.js`). The home feed has no "Recently viewed"
     row.
   - **`/account/requests` lists the buyer's own requests (#1077).** Each status sentence states only
-    what the stored status proves. The page never says that an agent has a request before the accept.
+    what the stored status proves. The page never says that an agent has a request before the
+    accept.
   - **The listing detail has no boxed sections (2026-11-24).** The body is white. Each section is
     flat with a hairline under it. The gallery is edge to edge on a phone and has round corners from
     `sm`. The sidebar blocks (agent, open houses, payment estimate) are cards from `lg` only, with a
