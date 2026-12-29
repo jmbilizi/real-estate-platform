@@ -1,6 +1,6 @@
 import {
-  BUYER_REQUEST_STATUSES,
   BUYER_REQUEST_STATUS_LABEL,
+  BUYER_REQUEST_STATUSES,
   buyerRequestSchema,
   buyerRequestsRequestSchema,
 } from './buyer-requests';
