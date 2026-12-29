@@ -11,4 +11,4 @@ export const resolveRoute = cache(
   },
 );
 
-export const freshness = cache(loadFreshness);
+export const freshness = cache(async () => loadFreshness().catch(() => null));

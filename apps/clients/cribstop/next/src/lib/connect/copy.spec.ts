@@ -18,7 +18,7 @@ describe('Connect place copy', () => {
 
   it('names the place in the empty line', () => {
     expect(noChangesText(place)).toBe(
-      'No home changes are on record for Alexandria, VA this week.',
+      'No new listings this week, price cuts or upcoming open houses are on record for Alexandria, VA.',
     );
   });
 

@@ -1,9 +1,11 @@
 import { Suspense } from 'react';
 import {
+  type ConnectIndex,
   INDEX_NEIGHBORHOODS_MAX,
   loadCityNeighborhoods,
   loadConnectIndex,
   loadFreshness,
+  type PlaceLinks,
 } from '@/lib/connect/load';
 import { timeZoneForState } from '@/lib/time-zone';
 import { formatDate } from '@/lib/format';
@@ -33,7 +35,10 @@ function ListSkeleton({ label }: { label: string }) {
 }
 
 export async function CityNeighborhoods({ place }: { place: Place }) {
-  const [links, freshness] = await Promise.all([loadCityNeighborhoods(place), loadFreshness()]);
+  const [links, freshness] = await Promise.all([
+    loadCityNeighborhoods(place).catch((): PlaceLinks => ({ status: 'failed' })),
+    loadFreshness().catch(() => null),
+  ]);
   const asOf = freshness
     ? ` as of ${formatDate(freshness.asOf, timeZoneForState(place.state))}`
     : '';
@@ -57,7 +62,23 @@ export function CityNeighborhoodsSlot({ place }: { place: Place }) {
 }
 
 export async function IndexLists() {
-  const [index, freshness] = await Promise.all([loadConnectIndex(), loadFreshness()]);
+  const [index, freshness] = await Promise.all([
+    loadConnectIndex().catch(
+      (): ConnectIndex => ({ neighborhoods: { status: 'failed' }, cities: { status: 'failed' } }),
+    ),
+    loadFreshness().catch(() => null),
+  ]);
+  // Both lists come from one read. One failure shows one retry card.
+  if (index.cities.status === 'failed' && index.neighborhoods.status === 'failed') {
+    return (
+      <PlaceLinkList
+        heading="Cities and neighborhoods"
+        note=""
+        links={{ status: 'failed' }}
+        navLabel="Places"
+      />
+    );
+  }
   const asOf = freshness ? formatDate(freshness.asOf) : null;
   const counts = asOf
     ? `Counts are active listings as of ${asOf}, homes for sale and rentals together.`

@@ -76,7 +76,7 @@ export default function PlaceView({
         <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-ink">
           {place.label}
         </h1>
-        <p className="mt-1 text-lg text-ink-muted">Home activity this week</p>
+        <p className="mt-1 text-lg text-ink-muted">New listings, price cuts and open houses</p>
         {figure && <p className="mt-2 max-w-2xl text-sm text-ink-body">{figure}</p>}
         <ul className="mt-4 flex flex-wrap gap-2">
           {searchLinks.map((link) => (

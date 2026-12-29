@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ConnectPage() {
-  const freshness = await loadFreshness();
+  const freshness = await loadFreshness().catch(() => null);
 
   return (
     <div className="min-h-screen bg-white pb-16">

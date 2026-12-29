@@ -80,8 +80,8 @@ describe('streamed place lists (#1076)', () => {
       neighborhoods: { status: 'failed' },
     });
     render(await IndexLists());
-    expect(screen.getAllByRole('alert')).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(2);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
   });
 
   it('hides every count when the feed date is unknown, and states the cap', async () => {
@@ -94,5 +94,15 @@ describe('streamed place lists (#1076)', () => {
     expect(screen.queryByText(/active listings$/)).toBeNull();
     expect(screen.getByText(/Shows up to 24 neighborhoods/)).toBeInTheDocument();
     expect(screen.getByText(/feed date is unavailable/)).toBeInTheDocument();
+  });
+
+  it('does not throw when a read rejects', async () => {
+    (loadFreshness as jest.Mock).mockRejectedValue(new Error('down'));
+    (loadConnectIndex as jest.Mock).mockRejectedValue(new Error('down'));
+    (loadCityNeighborhoods as jest.Mock).mockRejectedValue(new Error('down'));
+    render(await IndexLists());
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    render(await CityNeighborhoods({ place: cityPlace('Alexandria', 'VA') }));
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
   });
 });

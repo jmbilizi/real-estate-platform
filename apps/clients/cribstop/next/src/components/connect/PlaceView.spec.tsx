@@ -76,7 +76,9 @@ describe('PlaceView (#1076)', () => {
       />,
     );
     expect(
-      screen.getByText('No home changes are on record for Alexandria, VA this week.'),
+      screen.getByText(
+        'No new listings this week, price cuts or upcoming open houses are on record for Alexandria, VA.',
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText(/Try|Tap to retry/)).toBeNull();
@@ -92,7 +94,7 @@ describe('PlaceView (#1076)', () => {
         rows={[failed('r1'), ok('r2', 'new', 'rent', 0)]}
       />,
     );
-    expect(screen.queryByText(/No home changes are on record/)).toBeNull();
+    expect(screen.queryByText(/are on record for/)).toBeNull();
     expect(screen.getByText('Tap to retry')).toBeInTheDocument();
   });
 

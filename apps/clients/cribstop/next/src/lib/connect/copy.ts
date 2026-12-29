@@ -10,7 +10,7 @@ import type { Place } from './place';
  */
 
 export const noChangesText = (place: Place) =>
-  `No home changes are on record for ${place.label} this week.`;
+  `No new listings this week, price cuts or upcoming open houses are on record for ${place.label}.`;
 
 export const POSTS_TEXT =
   'Posting is not open yet. Join the waitlist and we tell you when it opens.';
@@ -44,7 +44,8 @@ export function attributionLine(freshness: PlaceFreshness | null): string {
     : 'Each listing names its listing broker.';
 }
 
-export const placeTitle = (place: Place) => `Home activity in ${place.label} · ${BRAND.brokerage}`;
+export const placeTitle = (place: Place) =>
+  `New listings, price cuts and open houses in ${place.label} · ${BRAND.brokerage}`;
 
 export function placeDescription(place: Place, freshness: PlaceFreshness | null): string {
   const source = freshness?.sources.includes('brightMLS') ? ' Source: Bright MLS.' : '';
