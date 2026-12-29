@@ -151,33 +151,42 @@ kubectl rollout status statefulset/jaeger -w
 ### K3s Certificates
 
 A k3s certificate lasts 365 days. An expired one takes its node down (#1030).
-`.github/workflows/k3s-certificates.yml` renews and checks them. It is the only renewal in place.
+`.github/workflows/k3s-certificates.yml` runs on day 1 of each month at 08:17 UTC. It renews each
+node that has a certificate with less than 120 days left, then checks everything. The run fails
+when:
 
-| When (UTC)      | Mode    | Effect                                                                |
-| --------------- | ------- | --------------------------------------------------------------------- |
-| Sunday 08:17    | `renew` | Restarts k3s on each node that has a certificate with < 300 days left |
-| Wednesday 08:17 | `check` | Read-only. Fails below 60 days, or when it cannot read a node         |
+- a node or the `KUBECONFIG` secret cannot be read
+- a renewal fails
+- a certificate, the one in `KUBECONFIG` included, has less than 60 days left at the end
 
 ```bash
+# Read-only
 gh workflow run k3s-certificates.yml --ref dev -f mode=check -f environment=dev
+
+# The same work as the monthly run
 gh workflow run k3s-certificates.yml --ref dev -f mode=renew -f environment=dev
+
+# Manual only: renew at any age. Use `all` or one node name.
+gh workflow run k3s-certificates.yml --ref dev -f mode=renew -f environment=dev -f force=all
 ```
 
 Use `--ref test` for test and `--ref main` for prod. Each GitHub environment accepts only its own
 branch.
 
 - **Renewal**: servers first, one node at a time. The job runs `k3s certificate rotate` between a
-  stop and a start of k3s. It continues only when the node is Ready with new certificates. It
-  restarts nothing if a node is unreadable, or is NotReady with valid certificates.
+  stop and a start of k3s. It continues only when the node is Ready and its certificates expire
+  later than before. It restarts nothing if a node is unreadable, or is NotReady with valid
+  certificates.
 - **No drain**: containers keep running while k3s restarts. A drain evicts the single Postgres and
   Redis pods, which stops the app. The restart recreates the WireGuard interface of the node, so
   traffic between that node and other nodes stops for a short time. The Kubernetes API also stops
   while a single server restarts.
-- **Notification**: a failed scheduled run. GitHub mails the last person who changed a `cron` line
+- **Notification**: a failed scheduled run. GitHub mails the last person who changed the `cron` line
   in the workflow file. That person needs Actions email turned on. GitHub disables schedules in a
   public repository after 60 days without activity, so enable the workflow again after a pause.
-- **`KUBECONFIG secret` is below 60 days**: the renewal does not write this secret. Run
-  `Provision Hetzner K8s Cluster` for the environment, which uploads a new one.
+- **`KUBECONFIG` is below 60 days**: nothing renews this secret automatically. The first failed run
+  comes with 29 to 60 days left. Renew the servers with `force`, then run
+  `provision-hetzner-k8s-cluster.yml` for the environment. It uploads a new secret.
 - **A renewal failed**: read the run, then `Dev Cluster Ops` -> `node-journal`. The script starts
   k3s again after a failed rotation. A node that stays down needs `reset-node`.
 - **Deleted cluster**: delete the `KUBECONFIG` secret of its environment. The workflow passes only

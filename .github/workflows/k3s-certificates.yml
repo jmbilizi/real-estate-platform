@@ -4,10 +4,11 @@ name: K3s Certificates
 # reports a certificate that is close to its expiry date. Logic and unit tests:
 # `tools/infra/k3s-certificates.js`. Operation: "K3s Certificates" in `infra/k8s/operations.md`.
 #
-# Sunday: `renew` restarts k3s, one node at a time, where a certificate has less than 300 days left.
-# Wednesday: `check` is read-only. It fails below 60 days, or when it cannot read a node.
+# The monthly run restarts k3s, one node at a time, where a certificate has less than 120 days left.
+# It then checks every node and the KUBECONFIG secret. It fails below 60 days, on a failed renewal,
+# or when it cannot read a certificate.
 #
-# A schedule runs only from the default branch (dev). GitHub mails the last person who changed a
+# A schedule runs only from the default branch (dev). GitHub mails the last person who changed the
 # cron line in this file when a scheduled run fails.
 #
 # The GitHub environments accept only their own branch: dev from dev, test from test, prod from
@@ -17,12 +18,11 @@ run-name: K3s certificates ${{ inputs.mode || 'schedule' }} ${{ inputs.environme
 
 on:
   schedule:
-    - cron: "17 8 * * 0" # renew
-    - cron: "17 8 * * 3" # check
+    - cron: "17 8 1 * *" # 03:17 or 04:17 US Eastern on day 1 of the month
   workflow_dispatch:
     inputs:
       mode:
-        description: "check is read-only. renew restarts k3s where less than 300 days are left."
+        description: "check is read-only. renew restarts k3s where less than 120 days are left."
         required: true
         type: choice
         default: check
@@ -38,6 +38,11 @@ on:
           - dev
           - test
           - prod
+      force:
+        description: "renew only: `all` or one node name. Renews at any certificate age."
+        required: false
+        type: string
+        default: ""
       request_id:
         description: "Leave empty. The scheduled run uses it to find its own run."
         required: false
@@ -51,9 +56,6 @@ permissions:
 concurrency:
   group: provision-hetzner-k8s-cluster-${{ github.ref }}
   cancel-in-progress: false
-
-env:
-  MODE: ${{ inputs.mode || (github.event.schedule == '17 8 * * 0' && 'renew' || 'check') }}
 
 jobs:
   cluster:
@@ -74,9 +76,11 @@ jobs:
 
       - name: Check or renew the certificates
         env:
+          MODE: ${{ inputs.mode || 'renew' }}
           CLUSTER_ENV: ${{ inputs.environment || 'dev' }}
           KUBECONFIG_DATA: ${{ secrets.KUBECONFIG }}
           HCLOUD_TOKEN: ${{ secrets.HETZNER_TOKEN }}
+          FORCE: ${{ inputs.force }}
           SSH_PRIVATE_KEY: ${{ secrets.HETZNER_SSH_PRIVATE_KEY }}
         run: node tools/infra/k3s-certificates.js "$MODE"
 

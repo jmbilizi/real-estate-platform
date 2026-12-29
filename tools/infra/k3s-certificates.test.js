@@ -2,13 +2,13 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const {
   check,
   clusterIsAbsent,
   dispatch,
+  parseForce,
   parseKubeconfigCertificates,
   parseNodeCertificates,
   parseNodes,
@@ -44,17 +44,29 @@ const SERVER = '/var/lib/rancher/k3s/server/tls';
 const listing = (...files) =>
   files.map(([file, ...pems]) => `FILE ${file}\n${pems.join('\n')}\n`).join('') + 'COMPLETE\n';
 
-/** A cluster in memory. A node without `days` cannot be read. */
+/**
+ * A cluster in memory. `days` is what the own certificates of a node have left. `copy` is what the
+ * certificate has left that the node copied from a server. A node without `days` cannot be read.
+ */
 function fakeCluster(nodes, overrides = {}) {
   let clock = LEAF_EXPIRES - 364 * DAY;
-  const state = new Map(nodes.map((n) => [n.name, { ready: true, isServer: false, ...n }]));
+  const state = new Map(
+    nodes.map(({ days, copy = days, ...n }) => [
+      n.name,
+      {
+        ready: true,
+        isServer: false,
+        ...n,
+        own: days === undefined ? undefined : clock + days * DAY,
+        copy: clock + copy * DAY,
+      },
+    ]),
+  );
   const calls = [];
-  const reports = [];
-  const io = {
+  return {
     calls,
-    reports,
     kubeconfig: KUBECONFIG,
-    report: (text) => reports.push(text),
+    report: () => {},
     now: () => clock,
     sleep: async (ms) => {
       clock += ms;
@@ -63,23 +75,26 @@ function fakeCluster(nodes, overrides = {}) {
       [...state.values()].map(({ name, ready, isServer }) => ({ name, ready, isServer })),
     leaseTime: async () => clock,
     readCertificates: async ({ name }) => {
-      const { days } = state.get(name);
-      if (days === undefined) throw new Error('ssh exited with 255');
+      const { own, copy, isServer } = state.get(name);
+      if (own === undefined) throw new Error('ssh exited with 255');
       return [
-        { file: `${AGENT}/serving-kubelet.crt`, expires: clock + 364 * DAY },
-        { file: `${AGENT}/client-kubelet.crt`, expires: clock + days * DAY },
+        { file: `${AGENT}/client-kubelet.crt`, expires: own },
+        { file: `${AGENT}/client-kube-proxy.crt`, expires: copy },
+        ...(isServer ? [{ file: `${SERVER}/client-kube-proxy.crt`, expires: own }] : []),
       ];
     },
     renewNode: async ({ name }) => {
       calls.push(name);
-      Object.assign(state.get(name), { days: 365, ready: true });
+      const node = state.get(name);
+      node.ready = true;
+      node.own = clock + 365 * DAY;
+      node.copy = node.isServer ? node.own : [...state.values()].find((n) => n.isServer).own;
       const restartedAt = clock;
       clock += 1000;
       return restartedAt;
     },
     ...overrides,
   };
-  return io;
 }
 
 test('reads leaf certificates and ignores CA certificates', () => {
@@ -171,18 +186,131 @@ test('check fails when the KUBECONFIG secret is close to expiry or cannot be rea
 test('renew does servers first, then the agent that expires first, and skips a new node', async () => {
   const io = fakeCluster([
     { name: 'w-new', days: 364 },
-    { name: 'w2', days: 290 },
+    { name: 'w2', days: 119 },
     { name: 'w1', days: 10 },
-    { name: 'm1', isServer: true, days: 299 },
+    { name: 'm1', isServer: true, days: 119.9 },
   ]);
   assert.deepEqual(await renew(io), []);
   assert.deepEqual(io.calls, ['m1', 'w1', 'w2']);
 });
 
 test('renew restarts nothing when no certificate is due', async () => {
-  const io = fakeCluster([{ name: 'm1', isServer: true, days: 300 }]);
+  const io = fakeCluster([{ name: 'm1', isServer: true, days: 120 }]);
   assert.deepEqual(await renew(io), []);
   assert.deepEqual(io.calls, []);
+});
+
+test('an agent renewal passes with the unchanged copies of a server that is not due', async () => {
+  const io = fakeCluster([
+    { name: 'm1', isServer: true, days: 125 },
+    { name: 'w1', days: 119, copy: 125 },
+  ]);
+  assert.deepEqual(await renew(io), []);
+  assert.deepEqual(io.calls, ['w1']);
+});
+
+test('an agent gets the newer copies of a server that was renewed earlier', async () => {
+  const io = fakeCluster([
+    { name: 'm1', isServer: true, days: 300 },
+    { name: 'w1', days: 200, copy: 100 },
+  ]);
+  assert.deepEqual(await renew(io), []);
+  assert.deepEqual(await renew(io), []);
+  assert.deepEqual(io.calls, ['w1']);
+});
+
+test('monthly runs over 5 years restart each node about every 8 months', async () => {
+  const io = fakeCluster(
+    [
+      { name: 'm1', isServer: true, days: 125 },
+      { name: 'w1', days: 121, copy: 119 },
+      { name: 'w2', days: 364, copy: 125 },
+    ],
+    { kubeconfig: '' },
+  );
+  for (let month = 0; month < 60; month += 1) {
+    const failures = await renew(io);
+    assert.ok(
+      failures.every((f) => f.startsWith('KUBECONFIG secret: ')),
+      failures.join(),
+    );
+    await io.sleep(31 * DAY);
+    for (const node of await io.listNodes()) {
+      const expires = (await io.readCertificates(node)).map((c) => c.expires);
+      assert.ok(Math.min(...expires) - io.now() > 88 * DAY, `${node.name} in month ${month}`);
+    }
+  }
+  for (const name of ['m1', 'w1', 'w2']) {
+    const restarts = io.calls.filter((call) => call === name).length;
+    // w1 starts out of step with its server, which costs one extra restart, once.
+    assert.ok(restarts >= 7 && restarts <= 9, `${name}: ${restarts}`);
+  }
+});
+
+test('renew reports a bad KUBECONFIG secret and still renews the nodes', async () => {
+  // The test certificate has 54 days left after 310 days.
+  for (const kubeconfig of ['users: []', KUBECONFIG]) {
+    const io = fakeCluster([{ name: 'm1', isServer: true, days: 400 }], { kubeconfig });
+    await io.sleep(310 * DAY);
+    const failures = await renew(io);
+    assert.equal(failures.length, 1);
+    assert.match(failures[0], /^KUBECONFIG secret: /);
+    assert.deepEqual(io.calls, ['m1']);
+  }
+});
+
+test('renew reports the KUBECONFIG secret and the unreachable cluster once each', async () => {
+  const failures = await renew(
+    fakeCluster([], {
+      kubeconfig: '',
+      listNodes: async () => {
+        throw new Error('connection refused');
+      },
+    }),
+  );
+  assert.deepEqual(failures.length, 2);
+  assert.match(failures[0], /connection refused/);
+  assert.match(failures[1], /^KUBECONFIG secret: /);
+});
+
+test('force renews all nodes or one named node at any age', async () => {
+  const nodes = [
+    { name: 'w1', days: 319 },
+    { name: 'm1', isServer: true, days: 320 },
+  ];
+  for (const [force, expected] of [
+    ['all', ['m1', 'w1']],
+    ['w1', ['w1']],
+    ['', []],
+  ]) {
+    const io = fakeCluster(nodes);
+    assert.deepEqual(await renew(io, force), []);
+    assert.deepEqual(io.calls, expected);
+  }
+  const unknown = fakeCluster(nodes);
+  assert.match((await renew(unknown, 'w9'))[0], /^w9: no such node/);
+  assert.deepEqual(unknown.calls, []);
+});
+
+test('a restart that renewed nothing fails, although the certificates have 320 days left', async () => {
+  const io = fakeCluster([{ name: 'm1', isServer: true, days: 320 }]);
+  io.renewNode = async () => io.now() - 1;
+  assert.match((await renew(io, 'all'))[0], /did not renew client-kubelet\.crt, client-kube-proxy/);
+});
+
+test('force needs a manual renew run and a valid value', () => {
+  const manual = (FORCE) => ({ FORCE, GITHUB_EVENT_NAME: 'workflow_dispatch' });
+  for (const good of ['', 'all', 'hetzner-dev-cluster-master1']) {
+    assert.equal(parseForce('renew', manual(good)), good);
+  }
+  assert.throws(
+    () => parseForce('renew', { GITHUB_EVENT_NAME: 'schedule', FORCE: 'all' }),
+    /manual/,
+  );
+  assert.throws(() => parseForce('check', manual('all')), /mode renew/);
+  for (const bad of ['m1 w1', '$(id)', '-x', 'ALL', 'a\nb']) {
+    assert.throws(() => parseForce('renew', manual(bad)), /one node name/);
+  }
 });
 
 test('renew restarts nothing when a node is unreadable or NotReady', async () => {
@@ -247,7 +375,7 @@ test('renew waits through the API server restart of a single server', async () =
   assert.deepEqual(io.calls, ['m1', 'w1']);
 });
 
-const REQUEST = { mode: 'check', environment: 'prod', ref: 'main', requestId: '42-1' };
+const REQUEST = { environment: 'prod', ref: 'main', requestId: '42-1' };
 
 function fakeGitHub(runs, exists = true) {
   let clock = 0;
@@ -266,7 +394,7 @@ function fakeGitHub(runs, exists = true) {
 }
 
 const ghRun = (id, status, conclusion) => ({
-  displayTitle: `K3s certificates check prod ${id}`,
+  displayTitle: `K3s certificates renew prod ${id}`,
   status,
   conclusion,
   url: `run-${id}`,
@@ -337,13 +465,4 @@ test('the command fails on an unknown action', () => {
   );
   assert.equal(result.status, 1);
   assert.match(result.stdout, /::error::usage/);
-});
-
-test('the renewal cron line of the workflow matches the mode expression', () => {
-  const workflow = fs.readFileSync(
-    path.join(__dirname, '../../.github/workflows/k3s-certificates.yml'),
-    'utf8',
-  );
-  const cron = workflow.match(/- cron: "([^"]+)" # renew/)[1];
-  assert.ok(workflow.includes(`github.event.schedule == '${cron}' && 'renew' || 'check'`));
 });

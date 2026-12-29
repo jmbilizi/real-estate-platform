@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Checks and renews the k3s leaf certificates of every node in one Hetzner cluster (#1036).
+ * Renews and checks the k3s leaf certificates of every node in one Hetzner cluster (#1036).
  *
  * k3s v1.32.0 signs a leaf certificate for 365 days. On start, a server renews its own certificates
  * only when 90 days or less remain. An agent gets new kubelet certificates on each start, but it
@@ -10,8 +10,9 @@
  *
  * Usage: node k3s-certificates.js check|renew
  *          Environment: CLUSTER_ENV, KUBECONFIG_DATA, HCLOUD_TOKEN, SSH_PRIVATE_KEY
+ *          FORCE (renew, manual run only): `all` or one node name. Renews at any age.
  *        node k3s-certificates.js dispatch
- *          Environment: MODE, CLUSTER_ENV, TARGET_REF, GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID
+ *          Environment: CLUSTER_ENV, TARGET_REF, GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID
  *
  * Exit 1 on a certificate below the limit, a node that cannot be read, or any failed step.
  */
@@ -25,8 +26,8 @@ const path = require('node:path');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ALERT_BELOW_DAYS = 60;
-// A weekly run with this limit restarts each node every 65 to 72 days.
-const RENEW_BELOW_DAYS = 300;
+// The renewal window of k3s v1.32.5 and later. A monthly run renews with 89 to 120 days left.
+const RENEW_BELOW_DAYS = 120;
 const NODE_TIMEOUT_MS = 10 * 60 * 1000;
 const POLL_MS = 10 * 1000;
 const DISPATCH_TIMEOUT_MS = 80 * 60 * 1000;
@@ -35,6 +36,8 @@ const ENVIRONMENTS = ['dev', 'test', 'prod'];
 
 const CERT_PATTERN = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g;
 const AGENT_CERT = '/agent/client-kubelet.crt';
+// A node copies these from a server, so a restart does not give them a new expiry date.
+const COPIED_CERTS = ['/agent/client-kube-proxy.crt', '/agent/client-k3s-controller.crt'];
 
 // Sends certificate blocks only. The last line proves that the output is complete.
 const READ_SCRIPT = `
@@ -134,9 +137,9 @@ function parseNodes(nodeList, servers) {
 }
 
 /** Servers first, because an agent copies two certificates from a server. */
-function renewalOrder(nodes) {
+function renewalOrder(nodes, force) {
   return nodes
-    .filter((n) => n.first.days < RENEW_BELOW_DAYS)
+    .filter((n) => (force ? force === 'all' || force === n.name : n.first.days < RENEW_BELOW_DAYS))
     .sort((a, b) => Number(b.isServer) - Number(a.isServer) || a.first.days - b.first.days);
 }
 
@@ -164,10 +167,8 @@ async function readNodes(io) {
   const result = [];
   for (const node of nodes) {
     try {
-      result.push({
-        ...node,
-        first: firstToExpire(await io.readCertificates(node), io.now()),
-      });
+      const certificates = await io.readCertificates(node);
+      result.push({ ...node, certificates, first: firstToExpire(certificates, io.now()) });
     } catch (err) {
       result.push({ ...node, error: err.message });
     }
@@ -192,7 +193,7 @@ function table(rows) {
   ].join('\n');
 }
 
-/** Read-only. Also covers the kubeconfig that every deploy uses. */
+/** Read-only. Also covers the kubeconfig that every deploy uses and that nothing renews. */
 async function check(io) {
   const kubeconfig = { name: 'KUBECONFIG secret', role: 'deploy access' };
   try {
@@ -201,19 +202,34 @@ async function check(io) {
     kubeconfig.error = err.message;
   }
   io.report(table([kubeconfig]));
-  const nodes = await readNodes(io);
-  io.report(table(nodes));
-  return checkFailures([kubeconfig, ...nodes]);
+  const failures = checkFailures([kubeconfig]);
+  try {
+    const nodes = await readNodes(io);
+    io.report(table(nodes));
+    failures.push(...checkFailures(nodes));
+  } catch (err) {
+    failures.push(err.message);
+  }
+  return failures;
 }
 
-/** Renews one node at a time and stops at the first failure. */
-async function renew(io) {
+/** Renews the nodes that are due, then checks everything, also after a failed renewal. */
+async function renew(io, force) {
+  const failures = await renewNodes(io, force).catch((err) => [err.message]);
+  return [...new Set([...failures, ...(await check(io))])];
+}
+
+/** Renews one node at a time and stops at the first failure. `force` ignores the age. */
+async function renewNodes(io, force) {
   const nodes = await readNodes(io);
   io.report(table(nodes));
   const blockers = renewalBlockers(nodes);
+  if (force && force !== 'all' && !nodes.some((n) => n.name === force)) {
+    blockers.push(`${force}: no such node in the cluster`);
+  }
   if (blockers.length > 0) return [...blockers, 'No node was restarted.'];
 
-  const due = renewalOrder(nodes);
+  const due = renewalOrder(nodes, force);
   if (due.length === 0) {
     io.report(
       `Every certificate has ${RENEW_BELOW_DAYS} days or more left. No node was restarted.`,
@@ -233,8 +249,19 @@ async function renew(io) {
 }
 
 /**
- * Waits for a Ready node, a lease newer than the restart, and new certificates. Ready alone can be
- * stale: the control plane keeps the old value for 40 seconds after the kubelet stops.
+ * Names the certificates that do not expire later than before the restart. Copied certificates are
+ * left out: a healthy agent gets the same copy again when its server was not renewed in between.
+ */
+function notRenewed(before, after) {
+  return before
+    .filter(({ file }) => !COPIED_CERTS.some((copied) => file.endsWith(copied)))
+    .filter(({ file, expires }) => !(after.find((c) => c.file === file)?.expires > expires))
+    .map(({ file }) => path.posix.basename(file));
+}
+
+/**
+ * Waits for a Ready node, a lease newer than the restart, and renewed certificates. Ready alone can
+ * be stale: the control plane keeps the old value for 40 seconds after the kubelet stops.
  */
 async function waitForRenewal(io, node, restartedAt) {
   const deadline = io.now() + NODE_TIMEOUT_MS;
@@ -246,9 +273,10 @@ async function waitForRenewal(io, node, restartedAt) {
       if (!current?.ready || !(lease > restartedAt)) {
         reason = 'the node is not Ready after the restart';
       } else {
-        const first = firstToExpire(await io.readCertificates(node), io.now());
-        if (first.days >= RENEW_BELOW_DAYS) return first;
-        reason = `${path.posix.basename(first.file)} still has ${Math.floor(first.days)} days left`;
+        const certificates = await io.readCertificates(node);
+        const old = notRenewed(node.certificates, certificates);
+        if (old.length === 0) return firstToExpire(certificates, io.now());
+        reason = `the restart did not renew ${old.join(', ')}`;
       }
     } catch (err) {
       // The API server of a single-server cluster is down during its own restart.
@@ -264,12 +292,12 @@ async function waitForRenewal(io, node, restartedAt) {
  * on the default branch. So the scheduled run starts this workflow on that branch and waits for it.
  * GitHub sends no mail for a run that a bot starts, so a failure must fail the scheduled run.
  */
-async function dispatch(io, { mode, environment, ref, requestId }) {
+async function dispatch(io, { environment, ref, requestId }) {
   if (!(await io.workflowExists(ref))) {
     io.report(`${environment}: branch ${ref} has no ${WORKFLOW}, so it has no cluster to check.`);
     return [];
   }
-  await io.startWorkflow({ mode, environment, ref, requestId });
+  await io.startWorkflow({ environment, ref, requestId });
   const deadline = io.now() + DISPATCH_TIMEOUT_MS;
   let run;
   let problem = 'the run did not start';
@@ -420,12 +448,12 @@ function dispatchIo({ repository, report }) {
           throw err;
         }
       }),
-    startWorkflow: async ({ mode, environment, ref, requestId }) => {
+    startWorkflow: async ({ environment, ref, requestId }) => {
       gh(
         ...['workflow', 'run', WORKFLOW, '--repo', repository, '--ref', ref],
         ...[
           '-f',
-          `mode=${mode}`,
+          'mode=renew',
           '-f',
           `environment=${environment}`,
           '-f',
@@ -444,14 +472,24 @@ function dispatchIo({ repository, report }) {
   };
 }
 
+/** Returns the validated FORCE value. Only a person can force a renewal. */
+function parseForce(command, env) {
+  const force = env.FORCE ?? '';
+  if (force === '') return '';
+  if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch') throw new Error('force needs a manual run');
+  if (command !== 'renew') throw new Error('force needs the mode renew');
+  if (!/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/.test(force)) {
+    throw new Error('force must be empty, `all` or one node name');
+  }
+  return force;
+}
+
 async function main(command, env, report) {
   const environment = env.CLUSTER_ENV;
   if (!ENVIRONMENTS.includes(environment)) throw new Error('CLUSTER_ENV must be dev, test or prod');
 
   if (command === 'dispatch') {
-    if (!['check', 'renew'].includes(env.MODE)) throw new Error('MODE must be check or renew');
     return dispatch(dispatchIo({ repository: env.GITHUB_REPOSITORY, report }), {
-      mode: env.MODE,
       environment,
       ref: env.TARGET_REF,
       requestId: `${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT ?? 1}`,
@@ -460,6 +498,7 @@ async function main(command, env, report) {
 
   const action = { check, renew }[command];
   if (!action) throw new Error('usage: k3s-certificates.js check|renew|dispatch');
+  const force = parseForce(command, env);
   const kubeconfig = env.KUBECONFIG_DATA ?? '';
   const token = env.HCLOUD_TOKEN;
   const servers = await retry(() => hetznerServers(token, environment));
@@ -480,6 +519,7 @@ async function main(command, env, report) {
         directory,
         report,
       }),
+      force,
     );
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
@@ -509,6 +549,7 @@ module.exports = {
   check,
   clusterIsAbsent,
   dispatch,
+  parseForce,
   parseKubeconfigCertificates,
   parseNodeCertificates,
   parseNodes,
