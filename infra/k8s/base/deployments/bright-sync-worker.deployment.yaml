@@ -29,6 +29,26 @@ spec:
       labels:
         app: bright-sync-worker
     spec:
+      # #1038: spread replicas across nodes and move them off a dead node in 30 s, not the 300 s
+      # default. ScheduleAnyway keeps a one-node cluster schedulable.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: bright-sync-worker
+          matchLabelKeys:
+            - pod-template-hash
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
       containers:
         - name: worker
           # Image format: ghcr.io/<owner>/<repo>/property-service:<tag>

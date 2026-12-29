@@ -23,6 +23,7 @@ const { checkSecretDrift } = require('./secret-drift');
 const { checkServiceRegistries } = require('./service-registries');
 const { findProxyProtocolProblems } = require('./proxy-protocol');
 const { findMissingConfigMapProblems } = require('./configmap-mounts');
+const { findSpreadProblems } = require('./pod-spread');
 
 const colors = {
   reset: '\x1b[0m',
@@ -117,6 +118,20 @@ function validateEnvironment(provider, env) {
     if (configMapProblems.length > 0) {
       logError(`${provider}/${env}: a workload references a ConfigMap missing from its namespace`);
       for (const problem of configMapProblems) {
+        for (const item of problem.items) {
+          log(`    - ${item}`, 'red');
+        }
+        for (const line of problem.detail) {
+          log(`    ${line}`, 'yellow');
+        }
+      }
+      return false;
+    }
+
+    const spreadProblems = findSpreadProblems(documents);
+    if (spreadProblems.length > 0) {
+      logError(`${provider}/${env}: a Deployment lacks the node spread rule`);
+      for (const problem of spreadProblems) {
         for (const item of problem.items) {
           log(`    - ${item}`, 'red');
         }
