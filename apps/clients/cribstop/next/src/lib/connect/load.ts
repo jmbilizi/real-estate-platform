@@ -106,7 +106,13 @@ export async function resolvePlace(
   if (segments.kind === 'city') {
     const body = await read(
       '/',
-      new URLSearchParams({ city, state: segments.state, page: '1', pageSize: '1' }),
+      new URLSearchParams({
+        city,
+        state: segments.state,
+        status: 'Active',
+        page: '1',
+        pageSize: '1',
+      }),
     );
     return {
       status: 'found',
@@ -121,6 +127,7 @@ export async function resolvePlace(
       slug: segments.slug,
       city,
       state: segments.state,
+      status: 'Active',
       minCount: '1',
       limit: '5',
     }),
@@ -156,7 +163,7 @@ export type PlaceRow =
     };
 
 function placeQuery(place: Place): URLSearchParams {
-  const query = new URLSearchParams({ city: place.city, state: place.state });
+  const query = new URLSearchParams({ city: place.city, state: place.state, status: 'Active' });
   if (place.kind === 'neighborhood') query.set('neighborhood', place.name);
   return query;
 }
@@ -213,6 +220,7 @@ async function readNeighborhoods(
   query: URLSearchParams,
 ): Promise<NeighborhoodRow[] | null> {
   query.set('minCount', '1');
+  query.set('status', 'Active');
   query.set('order', 'count');
   const parsed = neighborhoodsResponseSchema.safeParse(await read('/neighborhoods', query));
   return parsed.success ? parsed.data.results : null;
@@ -267,7 +275,10 @@ export async function loadConnectIndex(read: Read = gatewayRead): Promise<Connec
   const counted = await Promise.all(
     candidates.map(async ({ city, state }) => {
       const envelope = asEnvelope(
-        await read('/', new URLSearchParams({ city, state, page: '1', pageSize: '1' })),
+        await read(
+          '/',
+          new URLSearchParams({ city, state, status: 'Active', page: '1', pageSize: '1' }),
+        ),
       );
       const place = cityPlace(city, state);
       return {

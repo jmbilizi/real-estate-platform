@@ -1,14 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BRAND } from '@/lib/brand';
 import { getWaitlistInterests, joinWaitlist, leaveWaitlist } from '@/lib/api/waitlist';
-import { loadConnectIndex, loadFreshness } from '@/lib/connect/load';
+import { loadFreshness } from '@/lib/connect/load';
 import ConnectPage from './page';
 
 jest.mock('@/lib/api/waitlist');
-jest.mock('@/lib/connect/load', () => ({ loadConnectIndex: jest.fn(), loadFreshness: jest.fn() }));
+jest.mock('@/lib/connect/load', () => ({ loadFreshness: jest.fn() }));
+jest.mock('@/components/connect/StreamedLists', () => ({
+  IndexListsSlot: () => <p>places slot</p>,
+}));
 
 const mockToast = jest.fn();
 jest.mock('@/lib/useToast', () => ({ useToast: () => ({ toast: mockToast }) }));
@@ -29,14 +32,6 @@ const mockedGet = getWaitlistInterests as jest.Mock;
 const mockedJoin = joinWaitlist as jest.Mock;
 const mockedLeave = leaveWaitlist as jest.Mock;
 
-const link = (name: string, count: number, path: string, detail: string | null = null) => ({
-  key: path,
-  name,
-  detail,
-  count,
-  path,
-});
-
 async function renderPage() {
   return render(await ConnectPage());
 }
@@ -51,15 +46,6 @@ describe('ConnectPage', () => {
       asOf: '2026-12-29T15:00:00.000Z',
       sources: ['brightMLS'],
     });
-    (loadConnectIndex as jest.Mock).mockResolvedValue({
-      cities: { status: 'ok', links: [link('Alexandria, VA', 80, '/connect/alexandria-va')] },
-      neighborhoods: {
-        status: 'ok',
-        links: [
-          link('Del Ray', 12, '/connect/alexandria-va/del-ray-neighborhood', 'Alexandria, VA'),
-        ],
-      },
-    });
   });
 
   let pushState: jest.SpyInstance;
@@ -71,26 +57,9 @@ describe('ConnectPage', () => {
     jest.clearAllMocks();
   });
 
-  it('lists cities and neighborhoods by active listing count, dated, and says so', async () => {
+  it('mounts the streamed place lists', async () => {
     await renderPage();
-    const cities = screen.getByRole('navigation', { name: 'Cities' });
-    expect(within(cities).getByRole('link', { name: /Alexandria, VA/ })).toHaveAttribute(
-      'href',
-      '/connect/alexandria-va',
-    );
-    expect(within(cities).getByText('80 active listings')).toBeInTheDocument();
-    expect(screen.getAllByText(/Highest count first, then by name/)).toHaveLength(2);
-    expect(screen.getAllByText(/as of Dec 29, 2026/).length).toBeGreaterThan(0);
-  });
-
-  it('shows a retry, not an empty list, when the places read failed', async () => {
-    (loadConnectIndex as jest.Mock).mockResolvedValue({
-      cities: { status: 'failed' },
-      neighborhoods: { status: 'failed' },
-    });
-    await renderPage();
-    expect(screen.getAllByRole('alert')).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(2);
+    expect(screen.getByText('places slot')).toBeInTheDocument();
   });
 
   it('sends an anonymous visitor to the login modal and joins after sign-in', async () => {

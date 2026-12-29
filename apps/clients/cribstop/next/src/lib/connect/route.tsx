@@ -3,8 +3,9 @@ import { notFound } from 'next/navigation';
 import { BRAND } from '@/lib/brand';
 import { publishableOrigin } from '@/lib/publishable-origin';
 import PlaceView, { PlaceError } from '@/components/connect/PlaceView';
+import { CityNeighborhoodsSlot } from '@/components/connect/StreamedLists';
 import { placeDescription, placeTitle } from './copy';
-import { loadCityNeighborhoods, loadPlaceRows } from './load';
+import { loadPlaceRows } from './load';
 import { freshness, resolveRoute } from './page-data';
 
 export async function placeMetadata(city: string, neighborhood?: string): Promise<Metadata> {
@@ -33,18 +34,14 @@ export async function PlaceRoute({ city, neighborhood }: { city: string; neighbo
   if (resolved.status === 'not-found') notFound();
   if (resolved.status === 'error') return <PlaceError />;
   const { place, activeCount } = resolved;
-  const [rows, fresh, neighborhoods] = await Promise.all([
-    loadPlaceRows(place),
-    freshness(),
-    place.kind === 'city' ? loadCityNeighborhoods(place) : null,
-  ]);
+  const [rows, fresh] = await Promise.all([loadPlaceRows(place), freshness()]);
   return (
     <PlaceView
       place={place}
       activeCount={activeCount}
       freshness={fresh}
       rows={rows}
-      neighborhoods={neighborhoods}
+      neighborhoodsSlot={place.kind === 'city' ? <CityNeighborhoodsSlot place={place} /> : null}
     />
   );
 }

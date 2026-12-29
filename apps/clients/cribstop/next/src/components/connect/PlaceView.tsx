@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import AreaLinks from '@/components/AreaLinks';
 import JsonLd from '@/components/JsonLd';
@@ -14,10 +15,9 @@ import {
   noChangesText,
   POSTS_TEXT,
 } from '@/lib/connect/copy';
-import type { PlaceFreshness, PlaceLinks, PlaceRow } from '@/lib/connect/load';
+import type { PlaceFreshness, PlaceRow } from '@/lib/connect/load';
 import type { Place } from '@/lib/connect/place';
 import ConnectWaitlist from './ConnectWaitlist';
-import PlaceLinkList from './PlaceLinkList';
 import PlaceRows from './PlaceRows';
 import RetryButton from './RetryButton';
 
@@ -41,13 +41,14 @@ export default function PlaceView({
   activeCount,
   freshness,
   rows,
-  neighborhoods,
+  neighborhoodsSlot,
 }: {
   place: Place;
   activeCount: number | null;
   freshness: PlaceFreshness | null;
   rows: readonly PlaceRow[];
-  neighborhoods: PlaceLinks | null;
+  /** The city's neighborhood list. It streams in, because the read can be slow. */
+  neighborhoodsSlot: ReactNode;
 }) {
   const crumbs = placeCrumbs(place);
   const ld = breadcrumbJsonLd(publishableOrigin(), crumbs);
@@ -102,14 +103,7 @@ export default function PlaceView({
           <PlaceRows rows={rows} />
         )}
 
-        {place.kind === 'city' && neighborhoods && (
-          <PlaceLinkList
-            heading={`Neighborhoods in ${place.city}`}
-            note="Ordered by active listing count, then by name. Counts include homes for sale and rentals."
-            links={neighborhoods}
-            navLabel="Neighborhoods"
-          />
-        )}
+        {place.kind === 'city' && neighborhoodsSlot}
 
         {place.kind === 'neighborhood' && (
           <p className="page-gutter pt-8 text-sm">

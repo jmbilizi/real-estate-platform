@@ -3,10 +3,9 @@ import Link from 'next/link';
 import { Users } from 'lucide-react';
 import { BRAND } from '@/lib/brand';
 import ConnectWaitlist from '@/components/connect/ConnectWaitlist';
-import PlaceLinkList from '@/components/connect/PlaceLinkList';
+import { IndexListsSlot } from '@/components/connect/StreamedLists';
 import SearchBarConnect from '@/components/SearchBarConnect';
-import { formatDate } from '@/lib/format';
-import { loadConnectIndex, loadFreshness } from '@/lib/connect/load';
+import { loadFreshness } from '@/lib/connect/load';
 import { attributionLine, FAIR_HOUSING_TEXT, POSTS_TEXT } from '@/lib/connect/copy';
 
 const PILLAR = BRAND.pillars.connect;
@@ -17,11 +16,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ConnectPage() {
-  const [index, freshness] = await Promise.all([loadConnectIndex(), loadFreshness()]);
-  const asOf = freshness ? formatDate(freshness.asOf) : null;
-  const note = asOf
-    ? `Highest count first, then by name. Counts are active listings as of ${asOf}, homes for sale and rentals together.`
-    : 'Highest count first, then by name. Counts are active listings, homes for sale and rentals together.';
+  const freshness = await loadFreshness();
 
   return (
     <div className="min-h-screen bg-white pb-16">
@@ -45,18 +40,7 @@ export default async function ConnectPage() {
       </section>
 
       <div className="mx-auto max-w-6xl">
-        <PlaceLinkList
-          heading="Cities with active listings"
-          note={note}
-          links={index.cities}
-          navLabel="Cities"
-        />
-        <PlaceLinkList
-          heading="Neighborhoods with active listings"
-          note={note}
-          links={index.neighborhoods}
-          navLabel="Neighborhoods"
-        />
+        <IndexListsSlot />
 
         <section className="page-gutter pt-10" aria-labelledby="connect-posts-h">
           <h2 id="connect-posts-h" className="font-display text-xl font-semibold tracking-tight">

@@ -38,18 +38,7 @@ const failed = (id: string): PlaceRow => ({
 });
 
 const city = cityPlace('Alexandria', 'VA');
-const links = {
-  status: 'ok' as const,
-  links: [
-    {
-      key: 'a',
-      name: 'Del Ray',
-      detail: null,
-      count: 12,
-      path: '/connect/alexandria-va/del-ray-neighborhood',
-    },
-  ],
-};
+const links = <p data-testid="slot">neighborhood list slot</p>;
 
 describe('PlaceView (#1076)', () => {
   it('renders only the rows that hold listings, each titled by type', () => {
@@ -58,7 +47,7 @@ describe('PlaceView (#1076)', () => {
         place={city}
         activeCount={20}
         freshness={fresh}
-        neighborhoods={links}
+        neighborhoodsSlot={links}
         rows={[
           { ...ok('r1', 'new', 'sale', 2), title: 'New this week: homes for sale' },
           { ...ok('r2', 'price-cuts', 'sale', 0), title: 'Price cuts: homes for sale' },
@@ -82,7 +71,7 @@ describe('PlaceView (#1076)', () => {
         place={city}
         activeCount={20}
         freshness={fresh}
-        neighborhoods={links}
+        neighborhoodsSlot={links}
         rows={[ok('r1', 'new', 'sale', 0), ok('r2', 'new', 'rent', 0)]}
       />,
     );
@@ -99,7 +88,7 @@ describe('PlaceView (#1076)', () => {
         place={city}
         activeCount={20}
         freshness={fresh}
-        neighborhoods={links}
+        neighborhoodsSlot={links}
         rows={[failed('r1'), ok('r2', 'new', 'rent', 0)]}
       />,
     );
@@ -107,46 +96,40 @@ describe('PlaceView (#1076)', () => {
     expect(screen.getByText('Tap to retry')).toBeInTheDocument();
   });
 
-  it('lists neighborhoods on a city page with counts, and not on a neighborhood page', () => {
+  it('shows the neighborhood list on a city page and a link to the city on a neighborhood page', () => {
     const { rerender } = render(
-      <PlaceView place={city} activeCount={20} freshness={fresh} neighborhoods={links} rows={[]} />,
+      <PlaceView
+        place={city}
+        activeCount={20}
+        freshness={fresh}
+        neighborhoodsSlot={links}
+        rows={[]}
+      />,
     );
-    const nav = screen.getByRole('navigation', { name: 'Neighborhoods' });
-    expect(within(nav).getByRole('link', { name: /Del Ray/ })).toHaveAttribute(
-      'href',
-      '/connect/alexandria-va/del-ray-neighborhood',
-    );
-    expect(within(nav).getByText('12 active listings')).toBeInTheDocument();
+    expect(screen.getByTestId('slot')).toBeInTheDocument();
 
     rerender(
       <PlaceView
         place={neighborhoodPlace('Del Ray', 'Alexandria', 'VA')}
         activeCount={12}
         freshness={fresh}
-        neighborhoods={null}
+        neighborhoodsSlot={links}
         rows={[]}
       />,
     );
-    expect(screen.queryByRole('navigation', { name: 'Neighborhoods' })).toBeNull();
+    expect(screen.queryByTestId('slot')).toBeNull();
     expect(screen.getByRole('link', { name: 'All of Alexandria, VA' })).toBeInTheDocument();
-  });
-
-  it('shows a retry for a failed neighborhood list', () => {
-    render(
-      <PlaceView
-        place={city}
-        activeCount={20}
-        freshness={fresh}
-        neighborhoods={{ status: 'failed' }}
-        rows={[]}
-      />,
-    );
-    expect(screen.getByRole('alert')).toHaveTextContent('We could not load this list.');
   });
 
   it('holds the posts notice, the waitlist button, and no member, post or count', () => {
     const { container } = render(
-      <PlaceView place={city} activeCount={20} freshness={fresh} neighborhoods={links} rows={[]} />,
+      <PlaceView
+        place={city}
+        activeCount={20}
+        freshness={fresh}
+        neighborhoodsSlot={links}
+        rows={[]}
+      />,
     );
     expect(screen.getByRole('heading', { name: 'Posts' })).toBeInTheDocument();
     expect(screen.getByText(/Posting is not open yet/)).toBeInTheDocument();
@@ -160,7 +143,7 @@ describe('PlaceView (#1076)', () => {
         place={city}
         activeCount={1234}
         freshness={fresh}
-        neighborhoods={null}
+        neighborhoodsSlot={null}
         rows={[]}
       />,
     );
@@ -179,7 +162,13 @@ describe('PlaceView (#1076)', () => {
 
   it('shows no figure when the feed date is unknown', () => {
     render(
-      <PlaceView place={city} activeCount={1234} freshness={null} neighborhoods={null} rows={[]} />,
+      <PlaceView
+        place={city}
+        activeCount={1234}
+        freshness={null}
+        neighborhoodsSlot={null}
+        rows={[]}
+      />,
     );
     expect(screen.queryByText(/active listings/)).toBeNull();
   });

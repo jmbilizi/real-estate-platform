@@ -1,0 +1,77 @@
+import { render, screen, within } from '@testing-library/react';
+import { loadCityNeighborhoods, loadConnectIndex, loadFreshness } from '@/lib/connect/load';
+import { cityPlace } from '@/lib/connect/place';
+import { CityNeighborhoods, IndexLists } from './StreamedLists';
+
+jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
+jest.mock('@/lib/connect/load', () => ({
+  loadCityNeighborhoods: jest.fn(),
+  loadConnectIndex: jest.fn(),
+  loadFreshness: jest.fn(),
+}));
+
+const link = (name: string, count: number, path: string, detail: string | null = null) => ({
+  key: path,
+  name,
+  detail,
+  count,
+  path,
+});
+
+describe('streamed place lists (#1076)', () => {
+  it('lists the neighborhoods of a city with counts', async () => {
+    (loadCityNeighborhoods as jest.Mock).mockResolvedValue({
+      status: 'ok',
+      links: [link('Del Ray', 12, '/connect/alexandria-va/del-ray-neighborhood')],
+    });
+    render(await CityNeighborhoods({ place: cityPlace('Alexandria', 'VA') }));
+    const nav = screen.getByRole('navigation', { name: 'Neighborhoods' });
+    expect(within(nav).getByRole('link', { name: /Del Ray/ })).toHaveAttribute(
+      'href',
+      '/connect/alexandria-va/del-ray-neighborhood',
+    );
+    expect(screen.getByText(/Ordered by active listing count, then by name/)).toBeInTheDocument();
+  });
+
+  it('shows a retry for a failed neighborhood read on a city page', async () => {
+    (loadCityNeighborhoods as jest.Mock).mockResolvedValue({ status: 'failed' });
+    render(await CityNeighborhoods({ place: cityPlace('Alexandria', 'VA') }));
+    expect(screen.getByRole('alert')).toHaveTextContent('We could not load this list.');
+  });
+
+  it('lists cities and neighborhoods by active listing count, dated, and says so', async () => {
+    (loadFreshness as jest.Mock).mockResolvedValue({
+      asOf: '2026-12-29T15:00:00.000Z',
+      sources: ['brightMLS'],
+    });
+    (loadConnectIndex as jest.Mock).mockResolvedValue({
+      cities: { status: 'ok', links: [link('Alexandria, VA', 80, '/connect/alexandria-va')] },
+      neighborhoods: {
+        status: 'ok',
+        links: [
+          link('Del Ray', 12, '/connect/alexandria-va/del-ray-neighborhood', 'Alexandria, VA'),
+        ],
+      },
+    });
+    render(await IndexLists());
+    const cities = screen.getByRole('navigation', { name: 'Cities' });
+    expect(within(cities).getByRole('link', { name: /Alexandria, VA/ })).toHaveAttribute(
+      'href',
+      '/connect/alexandria-va',
+    );
+    expect(within(cities).getByText('80 active listings')).toBeInTheDocument();
+    expect(screen.getAllByText(/Highest count first, then by name/)).toHaveLength(2);
+    expect(screen.getAllByText(/as of Dec 29, 2026/)).toHaveLength(2);
+  });
+
+  it('shows a retry, not an empty list, when the places read failed', async () => {
+    (loadFreshness as jest.Mock).mockResolvedValue(null);
+    (loadConnectIndex as jest.Mock).mockResolvedValue({
+      cities: { status: 'failed' },
+      neighborhoods: { status: 'failed' },
+    });
+    render(await IndexLists());
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(2);
+  });
+});
