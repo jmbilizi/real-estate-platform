@@ -367,7 +367,9 @@ apiVersion: v1
 data:
   allow-snippet-annotations: "false"
   compute-full-forwarded-for: "false"
+  proxy-real-ip-cidr: 10.0.0.0/16
   use-forwarded-headers: "false"
+  use-proxy-protocol: "true"
 kind: ConfigMap
 metadata:
   labels:
@@ -743,6 +745,7 @@ metadata:
   name: account-service-secret
 stringData:
   ACCOUNT_SERVICE_EMAIL_CODE_HMAC_KEY: StrongBase64Password
+  ACCOUNT_SERVICE_GOOGLE_CLIENT_ID: StrongBase64Password
   ACCOUNT_SERVICE_INTERNAL_KEY: StrongBase64Password
   ACCOUNT_SERVICE_POSTMARK_WEBHOOK_PASSWORD: StrongBase64Password
   ACCOUNT_SERVICE_POSTMARK_WEBHOOK_USER: StrongBase64Password
@@ -833,7 +836,10 @@ apiVersion: v1
 kind: Service
 metadata:
   annotations:
+    load-balancer.hetzner.cloud/hostname: lb.ingress-nginx.invalid
     load-balancer.hetzner.cloud/location: ash
+    load-balancer.hetzner.cloud/use-private-ip: "true"
+    load-balancer.hetzner.cloud/uses-proxyprotocol: "true"
   labels:
     app.kubernetes.io/component: controller
     app.kubernetes.io/instance: ingress-nginx
@@ -955,6 +961,27 @@ spec:
       targetPort: 3000
   selector:
     app: cribstop-web
+  sessionAffinity: None
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app: engagement-service
+    app.kubernetes.io/managed-by: kustomize
+    environment: dev
+    managed-by: gitops
+    provider: hetzner
+  name: engagement-service-svc
+spec:
+  ports:
+    - name: http
+      port: 3003
+      protocol: TCP
+      targetPort: 3003
+  selector:
+    app: engagement-service
   sessionAffinity: None
   type: ClusterIP
 ---
@@ -1166,6 +1193,11 @@ spec:
   selector:
     matchLabels:
       app: account-service
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
   template:
     metadata:
       labels:
@@ -1222,8 +1254,19 @@ spec:
                 secretKeyRef:
                   key: ACCOUNT_SERVICE_POSTMARK_WEBHOOK_USER
                   name: account-service-secret
+            - name: ACCOUNT_SERVICE_GOOGLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  key: ACCOUNT_SERVICE_GOOGLE_CLIENT_ID
+                  name: account-service-secret
           image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/account-service:dev
           imagePullPolicy: Always
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - "10"
           livenessProbe:
             failureThreshold: 3
             httpGet:
@@ -1288,6 +1331,7 @@ spec:
             requests:
               cpu: 50m
               memory: 64Mi
+      terminationGracePeriodSeconds: 30
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -1305,6 +1349,11 @@ spec:
   selector:
     matchLabels:
       app: api-gateway
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
   template:
     metadata:
       labels:
@@ -1344,10 +1393,16 @@ spec:
               value: traceidratio
           image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/api-gateway:dev
           imagePullPolicy: Always
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - "10"
           livenessProbe:
             failureThreshold: 3
             httpGet:
-              path: /
+              path: /health/live
               port: 8080
             initialDelaySeconds: 30
             periodSeconds: 10
@@ -1360,7 +1415,7 @@ spec:
           readinessProbe:
             failureThreshold: 3
             httpGet:
-              path: /
+              path: /health/ready
               port: 8080
             initialDelaySeconds: 10
             periodSeconds: 5
@@ -1372,6 +1427,7 @@ spec:
             requests:
               cpu: 100m
               memory: 256Mi
+      terminationGracePeriodSeconds: 30
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -1443,8 +1499,14 @@ spec:
               value: "120000"
             - name: BRIGHT_SYNC_RECONCILE_INTERVAL_MS
               value: "86400000"
+            - name: BRIGHT_SYNC_PROBE_INTERVAL_MS
+              value: "86400000"
+            - name: BRIGHT_SYNC_PROBE_MAX_TAKEDOWN
+              value: "500"
             - name: BRIGHT_SOLD_LOOKBACK_DAYS
               value: "365"
+            - name: BRIGHT_SOLD_DISPLAY_DELAY_DAYS
+              value: "0"
             - name: BRIGHT_SYNC_POLL_MS
               value: "10000"
             - name: BRIGHT_MLS_REQUEST_TIMEOUT_MS
@@ -1453,6 +1515,10 @@ spec:
               value: "6"
             - name: BRIGHT_SYNC_PAGE_SIZE
               value: "5000"
+            - name: BRIGHT_SYNC_APPLY_CHUNK_SIZE
+              value: "250"
+            - name: BRIGHT_SYNC_APPLY_PACE_RATIO
+              value: "1"
           image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/property-service:dev
           imagePullPolicy: Always
           name: worker
@@ -1480,6 +1546,11 @@ spec:
   selector:
     matchLabels:
       app: cribstop-web
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
   template:
     metadata:
       labels:
@@ -1489,10 +1560,22 @@ spec:
         - env:
             - name: NODE_ENV
               value: development
+            - name: SITE_ORIGIN
+              value: https://CRIBSTOP_DOMAIN_PLACEHOLDER
             - name: PORT
               value: "3000"
             - name: API_GATEWAY_URL
               value: http://api-gateway-svc.default.svc.cluster.local.:8080
+            - name: HOME_FEED_ENABLED
+              value: "false"
+            - name: HOME_FEED_ROLLOUT_PCT
+              value: "0"
+            - name: GOOGLE_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  key: ACCOUNT_SERVICE_GOOGLE_CLIENT_ID
+                  name: account-service-secret
+                  optional: true
             - name: K8S_POD_NAME
               valueFrom:
                 fieldRef:
@@ -1503,6 +1586,12 @@ spec:
                   fieldPath: metadata.namespace
           image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/cribstop-web:dev
           imagePullPolicy: Always
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - "10"
           livenessProbe:
             failureThreshold: 3
             httpGet:
@@ -1529,6 +1618,156 @@ spec:
             requests:
               cpu: 100m
               memory: 256Mi
+      terminationGracePeriodSeconds: 30
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: engagement-service
+    app.kubernetes.io/managed-by: kustomize
+    environment: dev
+    managed-by: gitops
+    provider: hetzner
+  name: engagement-service
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: engagement-service
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: engagement-service
+    spec:
+      containers:
+        - env:
+            - name: NODE_ENV
+              value: development
+            - name: PORT
+              value: "3003"
+            - name: ENGAGEMENT_DB_HOST
+              value: postgres-svc
+            - name: ENGAGEMENT_DB_PORT
+              value: "5432"
+            - name: ENGAGEMENT_DB_NAME
+              value: messaging_db
+            - name: ENGAGEMENT_DB_USER
+              value: messaging_service_db_user
+            - name: MESSAGING_SERVICE_DB_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: MESSAGING_SERVICE_DB_USER_PASSWORD
+                  name: postgres-secret
+            - name: ACCOUNT_SERVICE_INTROSPECT_URL
+              value: http://account-service-svc:8080/internal/account/introspect
+            - name: ACCOUNT_SERVICE_INTROSPECT_TIMEOUT_MS
+              value: "2000"
+            - name: ACCOUNT_SERVICE_CONTACTS_URL
+              value: http://account-service-svc:8080/internal/account/contacts
+            - name: ACCOUNT_SERVICE_CONTACTS_TIMEOUT_MS
+              value: "1500"
+            - name: ACCOUNT_SERVICE_INTERNAL_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: ACCOUNT_SERVICE_INTERNAL_KEY
+                  name: account-service-secret
+          image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/engagement-service:dev
+          imagePullPolicy: Always
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - "10"
+          livenessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /health
+              port: 3003
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          name: api
+          ports:
+            - containerPort: 3003
+              name: http
+              protocol: TCP
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /health/ready
+              port: 3003
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            limits:
+              cpu: 200m
+              memory: 256Mi
+            requests:
+              cpu: 25m
+              memory: 96Mi
+          startupProbe:
+            failureThreshold: 12
+            httpGet:
+              path: /health
+              port: 3003
+            periodSeconds: 5
+            timeoutSeconds: 3
+      initContainers:
+        - command:
+            - node
+            - migrate.js
+          env:
+            - name: ENGAGEMENT_DB_HOST
+              value: postgres-svc
+            - name: ENGAGEMENT_DB_PORT
+              value: "5432"
+            - name: ENGAGEMENT_DB_NAME
+              value: messaging_db
+            - name: ENGAGEMENT_DB_USER
+              value: messaging_service_db_user
+            - name: MESSAGING_SERVICE_DB_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: MESSAGING_SERVICE_DB_USER_PASSWORD
+                  name: postgres-secret
+          image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/engagement-service:dev
+          imagePullPolicy: Always
+          name: migrate
+          resources:
+            limits:
+              cpu: 200m
+              memory: 128Mi
+            requests:
+              cpu: 25m
+              memory: 64Mi
+      terminationGracePeriodSeconds: 30
+      tolerations:
+        - effect: NoExecute
+          key: node.kubernetes.io/not-ready
+          operator: Exists
+          tolerationSeconds: 30
+        - effect: NoExecute
+          key: node.kubernetes.io/unreachable
+          operator: Exists
+          tolerationSeconds: 30
+      topologySpreadConstraints:
+        - labelSelector:
+            matchLabels:
+              app: engagement-service
+          matchLabelKeys:
+            - pod-template-hash
+          maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -1546,6 +1785,11 @@ spec:
   selector:
     matchLabels:
       app: inference
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
   template:
     metadata:
       labels:
@@ -1554,6 +1798,12 @@ spec:
       containers:
         - image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/inference-service:dev
           imagePullPolicy: Always
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - "10"
           name: api
           ports:
             - containerPort: 8000
@@ -1580,6 +1830,7 @@ spec:
               port: 8000
             initialDelaySeconds: 10
             periodSeconds: 10
+      terminationGracePeriodSeconds: 30
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -1647,6 +1898,8 @@ spec:
                   name: bright-mls-secret
             - name: BRIGHT_MLS_PAGE_SIZE
               value: "200"
+            - name: BRIGHT_SOLD_DISPLAY_DELAY_DAYS
+              value: "0"
             - name: BRIGHT_ADMIN_TOKEN
               valueFrom:
                 secretKeyRef:
@@ -1660,6 +1913,11 @@ spec:
               value: http://account-service-svc:8080/internal/account/contacts
             - name: ACCOUNT_SERVICE_CONTACTS_TIMEOUT_MS
               value: "1500"
+            - name: ACCOUNT_SERVICE_INTERNAL_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: ACCOUNT_SERVICE_INTERNAL_KEY
+                  name: account-service-secret
             - name: INQUIRY_RATE_LIMIT_PER_IP_MAX
               value: "5"
             - name: INQUIRY_RATE_LIMIT_PER_IP_WINDOW_MS
@@ -1681,6 +1939,12 @@ spec:
                   optional: true
           image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/property-service:dev
           imagePullPolicy: Always
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - "10"
           livenessProbe:
             failureThreshold: 3
             httpGet:
@@ -1748,6 +2012,7 @@ spec:
             requests:
               cpu: 50m
               memory: 96Mi
+      terminationGracePeriodSeconds: 30
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -2576,6 +2841,93 @@ metadata:
 spec:
   controller: k8s.io/ingress-nginx
 ---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  labels:
+    app: account-service
+    app.kubernetes.io/managed-by: kustomize
+    environment: dev
+    managed-by: gitops
+    provider: hetzner
+  name: account-service-ingress
+spec:
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: api-gateway
+        - podSelector:
+            matchLabels:
+              app: property-service
+        - podSelector:
+            matchLabels:
+              app: engagement-service
+      ports:
+        - port: 8080
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app: account-service
+  policyTypes:
+    - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  labels:
+    app: engagement-service
+    app.kubernetes.io/managed-by: kustomize
+    environment: dev
+    managed-by: gitops
+    provider: hetzner
+  name: engagement-service-ingress
+spec:
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: api-gateway
+        - podSelector:
+            matchLabels:
+              app: account-service
+      ports:
+        - port: 3003
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app: engagement-service
+  policyTypes:
+    - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  labels:
+    app: property-service
+    app.kubernetes.io/managed-by: kustomize
+    environment: dev
+    managed-by: gitops
+    provider: hetzner
+  name: property-service-ingress
+spec:
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: api-gateway
+        - podSelector:
+            matchLabels:
+              app: account-service
+      ports:
+        - port: 3002
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app: property-service
+  policyTypes:
+    - Ingress
+---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingWebhookConfiguration
 metadata:
@@ -2612,56 +2964,3 @@ webhooks:
         resources:
           - ingresses
     sideEffects: None
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  labels:
-    app: account-service
-    app.kubernetes.io/managed-by: kustomize
-    environment: dev
-    managed-by: gitops
-    provider: hetzner
-  name: account-service-ingress
-spec:
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app: api-gateway
-        - podSelector:
-            matchLabels:
-              app: property-service
-      ports:
-        - port: 8080
-          protocol: TCP
-  podSelector:
-    matchLabels:
-      app: account-service
-  policyTypes:
-    - Ingress
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  labels:
-    app: property-service
-    app.kubernetes.io/managed-by: kustomize
-    environment: dev
-    managed-by: gitops
-    provider: hetzner
-  name: property-service-ingress
-spec:
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app: api-gateway
-      ports:
-        - port: 3002
-          protocol: TCP
-  podSelector:
-    matchLabels:
-      app: property-service
-  policyTypes:
-    - Ingress

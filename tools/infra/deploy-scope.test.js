@@ -147,7 +147,7 @@ test('a registered key matching no rendered resource is caught (reverse check)',
 
 // ── Acceptance criteria: opting one service out ─────────────────────────────────────────
 
-test('AC: with every dev service enabled, all ten workloads are in scope', () => {
+test('AC: with every dev service enabled, all eleven workloads are in scope', () => {
   const result = resolveDeployScope({
     documents: devDocuments(),
     registeredKeys: registeredKeys('dev'),
@@ -155,7 +155,7 @@ test('AC: with every dev service enabled, all ten workloads are in scope', () =>
   });
 
   assert.deepEqual(describeProblems(result, { mode: 'deploy' }), []);
-  assert.equal(result.inScope.length, 10);
+  assert.equal(result.inScope.length, 11);
   assert.deepEqual(result.outOfScope, []);
 
   const names = result.inScope.map((workload) => `${workload.kind}/${workload.name}`).sort();
@@ -164,6 +164,7 @@ test('AC: with every dev service enabled, all ten workloads are in scope', () =>
     'Deployment/api-gateway',
     'Deployment/bright-sync-worker',
     'Deployment/cribstop-web',
+    'Deployment/engagement-service',
     'Deployment/inference',
     'Deployment/ingress-nginx-controller',
     'Deployment/property-service',
@@ -190,7 +191,7 @@ test('AC: opting property-service out removes exactly that workload — nothing 
   // drift, and must NOT stop the run.
   assert.deepEqual(describeProblems(optedOut, { mode: 'deploy' }), []);
 
-  assert.equal(optedOut.inScope.length, 9);
+  assert.equal(optedOut.inScope.length, 10);
   assert.equal(optedOut.outOfScope.length, 1);
   assert.equal(optedOut.outOfScope[0].name, 'property-service');
   assert.equal(optedOut.outOfScope[0].service, 'property-service');
@@ -235,7 +236,7 @@ test('a targeted single-service deploy (workflow_dispatch) resolves, it does not
   assert.deepEqual(describeProblems(result, { mode: 'deploy' }), []);
   assert.equal(result.inScope.length, 1);
   assert.equal(result.inScope[0].name, 'postgres');
-  assert.equal(result.outOfScope.length, 9);
+  assert.equal(result.outOfScope.length, 10);
 });
 
 // ── Selectors, phases, restarts ─────────────────────────────────────────────────────────
@@ -299,6 +300,7 @@ test('only first-party images are marked for rollout restart', () => {
     'api-gateway',
     'bright-sync-worker',
     'cribstop-web',
+    'engagement-service',
     'inference',
     'property-service',
   ]);
@@ -344,7 +346,7 @@ test('CLI writes scope.txt and a lane plan, and exits 0 with a service opted out
   assert.equal(code, 0);
 
   const scope = fs.readFileSync(path.join(dir, 'scope.txt'), 'utf-8').trim().split('\n');
-  assert.equal(scope.length, 9);
+  assert.equal(scope.length, 10);
   assert.ok(scope.includes('StatefulSet|default|jaeger'));
   assert.ok(scope.includes('Deployment|ingress-nginx|ingress-nginx-controller'));
   assert.ok(scope.includes('Deployment|default|bright-sync-worker'));
