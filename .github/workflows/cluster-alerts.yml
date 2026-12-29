@@ -1,6 +1,7 @@
 name: Cluster Alerts
 
-# #1037: every 10 minutes, checks nodes, pods in `default` and the listings read of one cluster.
+# #1037: checks nodes, pods in `default` and the listings read of one cluster. Prod is checked twice
+# a day, dev and test once a day.
 # It opens one GitHub issue per environment and closes it when a run passes. Logic and unit tests:
 # `tools/ci/cluster-alerts.js`. Operation: "Cluster Alerts" in `infra/k8s/operations.md`.
 # It runs only `kubectl get`.
@@ -12,7 +13,8 @@ name: Cluster Alerts
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "17 13 * * *" # dev, test and prod
+    - cron: "17 1 * * *" # prod only
   workflow_dispatch:
     inputs:
       environment:
@@ -31,6 +33,8 @@ permissions:
 
 jobs:
   check:
+    # The second schedule is for prod only.
+    if: github.event.schedule != '17 1 * * *'
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || 'dev' }}
     timeout-minutes: 12
@@ -77,6 +81,7 @@ jobs:
             ref: main
     steps:
       - name: Run this workflow for ${{ matrix.environment }}
+        if: matrix.environment == 'prod' || github.event.schedule != '17 1 * * *'
         env:
           GH_TOKEN: ${{ github.token }}
           ENVIRONMENT: ${{ matrix.environment }}
