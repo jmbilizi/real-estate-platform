@@ -325,7 +325,11 @@ function recordCommand(args) {
   }
   const { reviewer, author } = args;
   postComment(pr, findings.renderReview(review, { head, patch, round, reviewer, author }));
-  // The comment starts no workflow, and CI may have finished before the review.
+  // The end of CI starts the workflow. Start it here only when CI ended before the review.
+  const { workflow_runs: ciRuns } = ghApi(
+    `${pr.target}/actions/workflows/ci.yml/runs?head_sha=${head}&event=pull_request&per_page=1`,
+  );
+  if (!ciRuns.length || ciRuns[0].status !== 'completed') return;
   const started = run('gh', ['workflow', 'run', 'pr-review.yml', '--repo', pr.target.slice(6)]);
   if (!started.success) warn(`PR Review Level did not start: ${started.stderr}`);
 }
