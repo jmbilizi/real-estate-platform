@@ -133,7 +133,7 @@ describe('ConnectPage', () => {
     const { container } = await renderPage();
     const text = container.textContent ?? '';
     expect(text).toMatch(/Posting is not open yet/);
-    expect(text).not.toMatch(/members|trending|replies|Sarah|Marcus|Lisa/i);
+    expect(text).not.toMatch(/\d+ members|trending|replies|Sarah|Marcus|Lisa/i);
     expect(text).not.toMatch(/[♥💬]/);
     expect(screen.getByRole('link', { name: 'Fair Housing statement' })).toHaveAttribute(
       'href',

@@ -3,9 +3,9 @@ import {
   cityPlace,
   neighborhoodPlace,
   parsePlaceSegments,
-  rowTitle,
   ROW_KINDS,
   ROW_TYPES,
+  rowTitle,
 } from './place';
 
 describe('place keys and paths (#1076)', () => {

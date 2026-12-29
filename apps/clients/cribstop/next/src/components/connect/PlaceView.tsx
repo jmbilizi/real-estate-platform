@@ -80,10 +80,7 @@ export default function PlaceView({
         <ul className="mt-4 flex flex-wrap gap-2">
           {searchLinks.map((link) => (
             <li key={link.segment}>
-              <Link
-                href={link.href}
-                className="btn-secondary inline-flex min-h-11 items-center"
-              >
+              <Link href={link.href} className="btn-secondary inline-flex min-h-11 items-center">
                 {`${link.label} in ${place.label}`}
               </Link>
             </li>
@@ -136,7 +133,9 @@ export default function PlaceView({
             {freshness && (
               <>
                 {' · '}
-                <time dateTime={freshness.asOf}>{`Updated ${formatDate(freshness.asOf, timeZone)}`}</time>
+                <time
+                  dateTime={freshness.asOf}
+                >{`Updated ${formatDate(freshness.asOf, timeZone)}`}</time>
               </>
             )}
             {` · ${attributionLine(freshness)}`}
@@ -157,7 +156,9 @@ export default function PlaceView({
 export function PlaceError() {
   return (
     <div className="mx-auto max-w-lg px-6 py-16 text-center" role="alert">
-      <h1 className="text-xl font-semibold tracking-tight text-ink">We could not load this place</h1>
+      <h1 className="text-xl font-semibold tracking-tight text-ink">
+        We could not load this place
+      </h1>
       <p className="mt-2 text-sm text-ink-muted">The listing data did not answer. Try again.</p>
       <div className="mt-6 flex justify-center">
         <RetryButton />

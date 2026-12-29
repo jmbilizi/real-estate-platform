@@ -18,7 +18,10 @@ afterEach(() => {
 
 describe('SearchBarConnect (#1076)', () => {
   it('suggests cities and neighborhoods, drops ZIPs, and opens a pick with the keyboard', async () => {
-    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ suggestions }) })) as never;
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ suggestions }),
+    })) as never;
     const user = userEvent.setup();
     render(<SearchBarConnect />);
     await user.type(screen.getByRole('combobox', { name: 'Find a place' }), 'alex');
@@ -28,7 +31,10 @@ describe('SearchBarConnect (#1076)', () => {
   });
 
   it('opens a pick by click', async () => {
-    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ suggestions }) })) as never;
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ suggestions }),
+    })) as never;
     const user = userEvent.setup();
     render(<SearchBarConnect />);
     await user.type(screen.getByRole('combobox'), 'alex');
@@ -37,13 +43,14 @@ describe('SearchBarConnect (#1076)', () => {
   });
 
   it('says so when nothing matches', async () => {
-    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ suggestions: [] }) })) as never;
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ suggestions: [] }),
+    })) as never;
     const user = userEvent.setup();
     render(<SearchBarConnect />);
     await user.type(screen.getByRole('combobox'), 'zzzz');
-    await waitFor(() =>
-      expect(screen.getAllByText(/No place found/).length).toBeGreaterThan(0),
-    );
+    await waitFor(() => expect(screen.getAllByText(/No place found/).length).toBeGreaterThan(0));
   });
 
   it('says so when the suggestions could not load', async () => {

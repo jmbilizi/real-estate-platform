@@ -6,13 +6,7 @@ jest.mock('@/app/api/_lib/listings-gateway', () => ({
   proxyListingsRead: jest.fn(),
 }));
 
-import {
-  loadConnectIndex,
-  loadFreshness,
-  loadPlaceRows,
-  resolvePlace,
-  type Read,
-} from './load';
+import { loadConnectIndex, loadFreshness, loadPlaceRows, type Read, resolvePlace } from './load';
 
 const suggest = {
   suggestions: [{ kind: 'city', name: 'Alexandria', city: 'Alexandria', state: 'VA' }],
@@ -52,14 +46,13 @@ describe('resolvePlace', () => {
 
   it('gives not-found for a city the data does not hold', async () => {
     const read: Read = async () => ({ suggestions: [] });
-    expect(
-      await resolvePlace({ kind: 'city', cityWords: 'nowhere', state: 'VA' }, read),
-    ).toEqual({ status: 'not-found' });
+    expect(await resolvePlace({ kind: 'city', cityWords: 'nowhere', state: 'VA' }, read)).toEqual({
+      status: 'not-found',
+    });
   });
 
   it('gives not-found for an unknown neighborhood', async () => {
-    const read: Read = async (path) =>
-      path === '/suggest' ? suggest : { results: [], total: 0 };
+    const read: Read = async (path) => (path === '/suggest' ? suggest : { results: [], total: 0 });
     expect(
       await resolvePlace(
         { kind: 'neighborhood', cityWords: 'alexandria', state: 'VA', slug: 'zzz' },
@@ -144,12 +137,12 @@ describe('loadConnectIndex', () => {
       return envelope([], q.get('city') === 'Bethesda' ? 30 : 80);
     };
     const index = await loadConnectIndex(read);
-    expect(index.neighborhoods.status === 'ok' && index.neighborhoods.links.map((l) => l.name)).toEqual([
-      'C',
-      'A',
-      'B',
-    ]);
-    expect(index.cities.status === 'ok' && index.cities.links.map((l) => [l.name, l.count])).toEqual([
+    expect(
+      index.neighborhoods.status === 'ok' && index.neighborhoods.links.map((l) => l.name),
+    ).toEqual(['C', 'A', 'B']);
+    expect(
+      index.cities.status === 'ok' && index.cities.links.map((l) => [l.name, l.count]),
+    ).toEqual([
       ['Alexandria, VA', 80],
       ['Bethesda, MD', 30],
     ]);

@@ -24,7 +24,7 @@ jest.mock('@/components/connect/PlaceView', () => ({
 
 import { resolveRoute } from '@/lib/connect/page-data';
 import { cityPlace, neighborhoodPlace } from '@/lib/connect/place';
-import { PlaceRoute, placeMetadata } from '@/lib/connect/route';
+import { placeMetadata, PlaceRoute } from '@/lib/connect/route';
 
 const resolve = resolveRoute as jest.Mock;
 const OLD = process.env.SITE_ORIGIN;
@@ -49,7 +49,11 @@ describe('place routes (#1076)', () => {
   });
 
   it('renders a city place and a neighborhood place', async () => {
-    resolve.mockResolvedValue({ status: 'found', place: cityPlace('Alexandria', 'VA'), activeCount: 5 });
+    resolve.mockResolvedValue({
+      status: 'found',
+      place: cityPlace('Alexandria', 'VA'),
+      activeCount: 5,
+    });
     render(await PlaceRoute({ city: 'alexandria-va' }));
     expect(screen.getByRole('heading', { name: 'Alexandria, VA' })).toBeInTheDocument();
 
@@ -64,16 +68,28 @@ describe('place routes (#1076)', () => {
 
   it('indexes a place with listings, with a canonical URL', async () => {
     process.env.SITE_ORIGIN = 'https://cribstop.example';
-    resolve.mockResolvedValue({ status: 'found', place: cityPlace('Alexandria', 'VA'), activeCount: 5 });
+    resolve.mockResolvedValue({
+      status: 'found',
+      place: cityPlace('Alexandria', 'VA'),
+      activeCount: 5,
+    });
     const meta = await placeMetadata('alexandria-va');
     expect(meta.robots).toEqual({ index: true, follow: true });
     expect(meta.alternates?.canonical).toBe('https://cribstop.example/connect/alexandria-va');
   });
 
   it('marks a place with no active listing, or an unknown count, noindex', async () => {
-    resolve.mockResolvedValue({ status: 'found', place: cityPlace('Alexandria', 'VA'), activeCount: 0 });
+    resolve.mockResolvedValue({
+      status: 'found',
+      place: cityPlace('Alexandria', 'VA'),
+      activeCount: 0,
+    });
     expect((await placeMetadata('alexandria-va')).robots).toEqual({ index: false, follow: true });
-    resolve.mockResolvedValue({ status: 'found', place: cityPlace('Alexandria', 'VA'), activeCount: null });
+    resolve.mockResolvedValue({
+      status: 'found',
+      place: cityPlace('Alexandria', 'VA'),
+      activeCount: null,
+    });
     expect((await placeMetadata('alexandria-va')).robots).toEqual({ index: false, follow: true });
   });
 });

@@ -1,9 +1,9 @@
 import { headers } from 'next/headers';
 import {
   type ListingCardRow,
-  type ListingSource,
   type ListingsEnvelope,
   listingsMetaSchema,
+  type ListingSource,
   type NeighborhoodRow,
   neighborhoodsResponseSchema,
   slugify,
@@ -19,10 +19,10 @@ import {
   ROW_KINDS,
   ROW_PAGE_SIZE,
   ROW_TYPES,
-  type RowKind,
-  type RowType,
   rowId,
+  type RowKind,
   rowTitle,
+  type RowType,
 } from './place';
 
 /**

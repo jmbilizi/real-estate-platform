@@ -12,7 +12,8 @@ import type { Place } from './place';
 export const noChangesText = (place: Place) =>
   `No home changes are on record for ${place.label} this week.`;
 
-export const POSTS_TEXT = 'Posting is not open yet. Join the waitlist and we tell you when it opens.';
+export const POSTS_TEXT =
+  'Posting is not open yet. Join the waitlist and we tell you when it opens.';
 
 export const FAIR_HOUSING_TEXT =
   'Places come from listing data. Members cannot create a place. Cribstop follows the Fair Housing Act.';

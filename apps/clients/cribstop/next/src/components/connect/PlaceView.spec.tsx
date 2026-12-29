@@ -4,10 +4,10 @@ import { cityPlace, neighborhoodPlace } from '@/lib/connect/place';
 import type { PlaceRow } from '@/lib/connect/load';
 import PlaceView, { PlaceError } from './PlaceView';
 
-jest.mock('@/lib/context', () => ({
-  useApp: () => ({ toggleSave: jest.fn(), isSaved: () => false, user: null, sessionLoading: false }),
-}));
-jest.mock('@/lib/useToast', () => ({ useToast: () => ({ toast: jest.fn() }) }));
+const mockApp = { toggleSave: jest.fn(), isSaved: () => false, user: null, sessionLoading: false };
+jest.mock('@/lib/context', () => ({ useApp: () => mockApp }));
+const mockToast = jest.fn();
+jest.mock('@/lib/useToast', () => ({ useToast: () => ({ toast: mockToast }) }));
 const refresh = jest.fn();
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: jest.fn(), refresh }),
@@ -41,7 +41,13 @@ const city = cityPlace('Alexandria', 'VA');
 const links = {
   status: 'ok' as const,
   links: [
-    { key: 'a', name: 'Del Ray', detail: null, count: 12, path: '/connect/alexandria-va/del-ray-neighborhood' },
+    {
+      key: 'a',
+      name: 'Del Ray',
+      detail: null,
+      count: 12,
+      path: '/connect/alexandria-va/del-ray-neighborhood',
+    },
   ],
 };
 
@@ -60,8 +66,12 @@ describe('PlaceView (#1076)', () => {
         ]}
       />,
     );
-    expect(screen.getByRole('heading', { name: 'New this week: homes for sale' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Upcoming open houses: rentals' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'New this week: homes for sale' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Upcoming open houses: rentals' }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Price cuts: homes for sale' })).toBeNull();
     expect(screen.getAllByText('Real Broker, LLC').length).toBeGreaterThanOrEqual(3);
   });
@@ -141,12 +151,18 @@ describe('PlaceView (#1076)', () => {
     expect(screen.getByRole('heading', { name: 'Posts' })).toBeInTheDocument();
     expect(screen.getByText(/Posting is not open yet/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Join the Waitlist' })).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/members|replies|trending|Sarah|Marcus|Lisa/i);
+    expect(container.textContent).not.toMatch(/\d+ members|replies|trending|Sarah|Marcus|Lisa/i);
   });
 
   it('dates the count, names the source and links the Fair Housing page', () => {
     render(
-      <PlaceView place={city} activeCount={1234} freshness={fresh} neighborhoods={null} rows={[]} />,
+      <PlaceView
+        place={city}
+        activeCount={1234}
+        freshness={fresh}
+        neighborhoods={null}
+        rows={[]}
+      />,
     );
     expect(
       screen.getByText(

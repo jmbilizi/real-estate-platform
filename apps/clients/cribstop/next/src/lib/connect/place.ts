@@ -1,9 +1,9 @@
 import {
   citySegment,
   isCitySegment,
+  type ListingType,
   neighborhoodKey,
   slugify,
-  type ListingType,
 } from '@cribstop/property-contracts';
 
 /**
@@ -89,7 +89,10 @@ const NEIGHBORHOOD_SEGMENT = /^([a-z0-9]+(?:-[a-z0-9]+)*)-neighborhood$/;
  * Parses the path segments below `/connect`. Returns null for a segment that cannot name a place,
  * and the route answers 404. The words are lower case. The loader resolves them to real names.
  */
-export function parsePlaceSegments(citySeg: string, neighborhoodSeg?: string): PlaceSegments | null {
+export function parsePlaceSegments(
+  citySeg: string,
+  neighborhoodSeg?: string,
+): PlaceSegments | null {
   const city = citySeg.toLowerCase();
   if (!isCitySegment(city)) return null;
   const tokens = city.split('-');

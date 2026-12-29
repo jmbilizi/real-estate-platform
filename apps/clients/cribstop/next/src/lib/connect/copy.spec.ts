@@ -17,7 +17,9 @@ describe('Connect place copy', () => {
   });
 
   it('names the place in the empty line', () => {
-    expect(noChangesText(place)).toBe('No home changes are on record for Alexandria, VA this week.');
+    expect(noChangesText(place)).toBe(
+      'No home changes are on record for Alexandria, VA this week.',
+    );
   });
 
   it('attributes Bright MLS', () => {
@@ -26,7 +28,11 @@ describe('Connect place copy', () => {
   });
 
   it('uses no word that describes people, schools, safety or character', () => {
-    const text = [countLine(place, 5, fresh), noChangesText(place), placeDescription(place, fresh)].join(' ');
+    const text = [
+      countLine(place, 5, fresh),
+      noChangesText(place),
+      placeDescription(place, fresh),
+    ].join(' ');
     expect(text).not.toMatch(
       /safe|crime|school|famil|demograph|income|vibrant|charming|desirable|best|better|popular|quiet|walkable/i,
     );

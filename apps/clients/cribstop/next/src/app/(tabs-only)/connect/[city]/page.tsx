@@ -1,4 +1,4 @@
-import { PlaceRoute, placeMetadata } from '@/lib/connect/route';
+import { placeMetadata, PlaceRoute } from '@/lib/connect/route';
 
 type Props = { params: Promise<{ city: string }> };
 

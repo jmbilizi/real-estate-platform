@@ -1,5 +1,5 @@
 import { cache } from 'react';
-import { loadFreshness, resolvePlace, type PlaceResolution } from './load';
+import { loadFreshness, type PlaceResolution, resolvePlace } from './load';
 import { parsePlaceSegments } from './place';
 
 /** One resolution per render pass: `generateMetadata` and the page share it. */
