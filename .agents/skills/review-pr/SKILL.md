@@ -74,6 +74,14 @@ pnpm run gh:pr:review -- raise --pr 42 --level medium --reason "Changes how pric
 If one sensitive file raises a large PR, put that file in its own ticket. The label `do-not-merge`
 stops the workflow at every level.
 
+## A stacked PR
+
+A PR that goes to a feature branch gets the same loop. The review reads only its own change. The PR
+stays a draft until its parent merges. Then point it at `dev`. The approval stays valid. See
+`AGENTS.md` → "Stacked PRs".
+
+`next` prints the size of the code. Above 500 lines, split the PR before the review.
+
 ## Rules of a project
 
 Shared files name no project. Each project has its own `review.json` beside its `AGENTS.md`. The

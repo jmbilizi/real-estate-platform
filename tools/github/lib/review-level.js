@@ -12,6 +12,8 @@ const LEVELS = ['low', 'medium', 'high'];
 const LABEL_PREFIX = 'review:';
 const STOP_LABEL = 'do-not-merge';
 const BASE_BRANCH = 'dev';
+/** A PR to one of these promotes reviewed code. It gets no review and no label. */
+const RELEASE_BRANCHES = ['test', 'main'];
 const ALLOWED_AUTHORS = [owner];
 /** The account behind GITHUB_TOKEN. Its labels are the computed level, not a raise. */
 const BOT = 'github-actions[bot]';
@@ -24,6 +26,8 @@ const MAX_ROUNDS = 2;
 const SMALL_FIX_LINES = 100;
 /** A `low` PR is not larger than this. Docs and new tests have more room than code. */
 const LOW_LIMIT = { code: { lines: 200, files: 8 }, other: { lines: 600, files: 25 } };
+/** A PR with more lines of code than this is too large to review well or to undo. */
+const CODE_LIMIT = 500;
 
 const CHECKLISTS = '.agents/skills/review-pr/checklists/';
 const starts =
@@ -42,6 +46,19 @@ const isTest = (path) => TEST_FILE.some((pattern) => pattern.test(path));
 const isDoc = (path) =>
   /^(README\.md|docs\/(?!agent)[^/]+\.md)$/.test(path) ||
   /^(apps|libs)\/([^.][^/]*\/)*README\.md$/.test(path);
+
+/** Files that a tool writes, or that only tests read. */
+const isGenerated = (path) =>
+  /(^|\/)(pnpm-lock\.yaml|uv\.lock|__snapshots__|fixtures|\.claude)(\/|$)|\.Designer\.cs$|ModelSnapshot\.cs$/.test(
+    path,
+  );
+
+/** The lines that a reviewer must read as code. A deleted file and a binary file count as zero. */
+const codeLines = (files) =>
+  files
+    .filter(({ path, status }) => status !== 'D' && !/\.md$/i.test(path))
+    .filter(({ path }) => !isTest(path) && !isGenerated(path))
+    .reduce((sum, { lines }) => sum + (lines || 0), 0);
 
 /** Names that mean auth, permissions, money or personal data in any project. */
 const SENSITIVE =
@@ -400,6 +417,9 @@ function mergeBlockers(facts) {
 module.exports = {
   LEVELS,
   BASE_BRANCH,
+  RELEASE_BRANCHES,
+  CODE_LIMIT,
+  codeLines,
   MAX_ROUNDS,
   STOP_LABEL,
   rank,

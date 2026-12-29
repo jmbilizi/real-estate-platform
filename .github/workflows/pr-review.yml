@@ -1,4 +1,4 @@
-# Labels each PR to dev with its review level (#1088). When the variable REVIEW_AUTO_MERGE is `low`,
+# Labels each open PR with its review level (#1088). When the variable REVIEW_AUTO_MERGE is `low`,
 # it also merges the PRs that need no person. Any other value only reports what would merge.
 # Rules: tools/github/lib/review-level.js. Process: .agents/skills/review-pr/SKILL.md.
 #

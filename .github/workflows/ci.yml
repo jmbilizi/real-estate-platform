@@ -10,11 +10,8 @@ on:
       - main
       - test
       - dev
+  # Every base branch: a stacked PR goes to the feature branch that it builds on.
   pull_request:
-    branches:
-      - main
-      - test
-      - dev
   # Weekly full-suite run on dev every Monday at 06:00 UTC.
   # Catches pre-existing issues (bad formatting, lint errors) in files that
   # haven't been touched recently and would be missed by affected-only checks.

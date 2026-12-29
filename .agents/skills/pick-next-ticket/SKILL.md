@@ -49,7 +49,8 @@ Standard"): one testable step per item, no narrative.
    one commit — via `pnpm run gh:ticket:update-status -- --issue <number> --plan-file <path>`
    (writes only the marker-delimited `## Implementation Plan` section; keep its checkboxes current
    as items land so any later session can resume mid-ticket). Work happens on one branch
-   `<number>-short-slug` cut from `dev`. This skill's job is selection and handoff, not planning or
+   `<number>-short-slug` cut from `dev`, or from the feature branch that the ticket builds on
+   (`AGENTS.md` → "Stacked PRs"). This skill's job is selection and handoff, not planning or
    implementation.
 
 6. When the resulting branch is ready to merge, use the `close-ticket` skill to move Status to In

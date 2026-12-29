@@ -1772,16 +1772,29 @@ project — Projects v2 permissions for a user-owned board are granted per-user,
   scope (stakeholder ruling 2026-08-17: Homes-first MVP; Services/Connect as waitlist/gated
   preview). The product owner reads these before re-deriving direction and records scope/sequencing
   rulings by updating the description, never only in a session report.
-- **Implementation Plan & branching**: one ticket = one branch (`<issue>-short-slug`, always cut
-  from `dev`) = one PR (targeting `dev`). Before coding, the engineer writes an ordered checklist
-  into a marker-delimited `## Implementation Plan` section of the ticket body
+- **Small PRs that are easy to undo** (stakeholder ruling 2026-12-29, #1114):
+  - One PR holds one user-visible feature or one API slice. Stay below 500 lines of code. Tests,
+    docs and generated files do not count. `pnpm run gh:pr:review -- classify` prints the size.
+  - One PR touches one product area. Homes, Services and Connect are planned, built and undone
+    apart. A link between two areas is its own ticket.
+  - One revert, or one switch, undoes the feature. The PR body says how: `Undo: ...`.
+- **Stacked PRs**: when a ticket needs code that is not on `dev` yet, do not wait for the merge. Cut
+  the branch from that feature branch and open the PR against it, as a **draft**. The draft stops a
+  merge into a feature branch. Write `Builds on #<PR>` in the body. After the parent merges, point
+  the PR at `dev` (`gh api -X PATCH repos/{owner}/{repo}/pulls/<n> -f base=dev`), merge `origin/dev`
+  into the branch, and mark it ready. The agent review stays valid, because the change is the same.
+  When the parent gets a fix, merge the parent into the child. Never rebase a pushed branch.
+- **Implementation Plan & branching**: one ticket = one branch (`<issue>-short-slug`, cut from `dev`
+  or from the branch that it builds on) = one PR. Before coding, the engineer writes an ordered
+  checklist into a marker-delimited `## Implementation Plan` section of the ticket body
   (`gh:ticket:update-status -- --plan-file`) — each item independently testable, mapping to roughly
   one commit — and checks items off as they land, so any later session can resume mid-ticket by
   reconciling the checklist against the branch's commits. The plan section is the only part of the
   body the engineer script can touch; Problem / Acceptance Criteria / Technical Notes remain the
   product owner's. There is no parent/child ticket hierarchy: a ticket too big for one reviewable PR
   is bounced back with a proposed split, and the product owner cuts it into sequenced sibling
-  tickets (ordering expressed with `blocked` + "Blocked by #n" in the body).
+  tickets. The body gives the order with "Builds on #n". `blocked` is for a human action or an open
+  decision, not for code that waits for a merge.
 
 **Commands** (`tools/github/*.js`, wrapping `gh issue`/`gh project`/`gh api graphql`):
 

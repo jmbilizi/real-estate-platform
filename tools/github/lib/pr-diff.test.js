@@ -42,6 +42,24 @@ test('changedFiles: lists both paths of a rename and the mode of each entry', (t
   ]);
 });
 
+test('patchHash: a stacked PR keeps it when its parent merges and it moves to dev', (t) => {
+  const { cwd, git, commit } = repo(t);
+  commit({ root: '1' });
+  git('checkout', '--quiet', '-b', 'parent');
+  commit({ parent: '1' });
+  git('checkout', '--quiet', '-b', 'child');
+  const child = commit({ child: '1' });
+  const stacked = patchHash('parent', child, cwd);
+  git('checkout', '--quiet', 'main');
+  commit({ other: '1' });
+  git('merge', '--quiet', '--no-ff', '-m', 'x', 'parent');
+  assert.equal(patchHash('main', child, cwd), stacked);
+  assert.deepEqual(
+    changedFiles('main', child, cwd).map((file) => file.path),
+    ['child'],
+  );
+});
+
 test('changedFiles: refuses a range with two merge bases', (t) => {
   const { cwd, git, commit } = repo(t);
   commit({ root: '1' });
