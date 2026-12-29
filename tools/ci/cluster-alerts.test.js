@@ -1,6 +1,8 @@
 'use strict';
 
 const test = require('node:test');
+const fs = require('node:fs');
+const path = require('node:path');
 const assert = require('node:assert/strict');
 
 const {
@@ -319,4 +321,13 @@ test('#1105: an API server error is named; a timeout is reported as no answer', 
   for (const d of await detailsFor('spawnSync kubectl ETIMEDOUT')) {
     assert.match(d, /did not answer in 3 attempts/);
   }
+});
+
+test('#1108: the prod-only schedule in each condition is one that the workflow has', () => {
+  const file = path.join(__dirname, '../../.github/workflows/cluster-alerts.yml');
+  const text = fs.readFileSync(file, 'utf8');
+  const crons = [...text.matchAll(/- cron: "([^"]+)"/g)].map((match) => match[1]);
+  const skipped = [...text.matchAll(/github\.event\.schedule != '([^']+)'/g)].map((m) => m[1]);
+  assert.equal(crons.length, 2);
+  assert.deepEqual(skipped, [crons[1], crons[1]]);
 });
