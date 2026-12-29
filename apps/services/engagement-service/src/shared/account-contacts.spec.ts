@@ -1,6 +1,10 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { type AccountContact, CONTACTS_BATCH_MAX, createHttpContactsClient } from './account-contacts';
+import {
+  type AccountContact,
+  CONTACTS_BATCH_MAX,
+  createHttpContactsClient,
+} from './account-contacts';
 
 const contactOf = (accountId: string): AccountContact => ({
   accountId,
