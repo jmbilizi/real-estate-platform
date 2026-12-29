@@ -193,8 +193,8 @@ branch.
 
 ### Cluster Alerts
 
-`.github/workflows/cluster-alerts.yml` checks a cluster every 10 minutes (#1037). It runs only
-`kubectl get`. The run fails when:
+`.github/workflows/cluster-alerts.yml` checks each cluster once a day, at 13:17 UTC (#1037). It runs
+only `kubectl get`. The run fails when:
 
 - a node is NotReady or Unknown for more than 5 minutes
 - a pod in `default` is not Ready for more than 10 minutes. A normal rolling deploy stays below
@@ -216,8 +216,10 @@ comments only when the set of problems changes. It closes the issue when a run p
 gh workflow run cluster-alerts.yml --ref dev -f environment=dev
 ```
 
-- **Late runs**: GitHub starts a schedule only from `dev`. It can start minutes late, and it skips
-  runs under load. A node alert can come up to 15 minutes after the limit.
+- **Once a day**: an outage can last until the next run before the workflow reports it. Start a run
+  by hand after a risky change. When production is live, add a more frequent schedule for `prod`
+  only.
+- **Late runs**: GitHub starts a schedule only from `dev`, and it can start late under load.
 - **Test and prod**: the scheduled run starts the workflow on the branches `test` and `main`. A run
   without a `KUBECONFIG` secret prints a notice and passes. Dev without the secret fails. The
   workflow must exist on `test` and `main` before those runs start.

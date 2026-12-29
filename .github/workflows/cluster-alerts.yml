@@ -1,6 +1,6 @@
 name: Cluster Alerts
 
-# #1037: every 10 minutes, checks nodes, pods in `default` and the listings read of one cluster.
+# #1037: once a day, checks nodes, pods in `default` and the listings read of one cluster.
 # It opens one GitHub issue per environment and closes it when a run passes. Logic and unit tests:
 # `tools/ci/cluster-alerts.js`. Operation: "Cluster Alerts" in `infra/k8s/operations.md`.
 # It runs only `kubectl get`.
@@ -12,7 +12,7 @@ name: Cluster Alerts
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "17 13 * * *"
   workflow_dispatch:
     inputs:
       environment:
