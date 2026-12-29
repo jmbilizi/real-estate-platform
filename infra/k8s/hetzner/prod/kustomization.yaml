@@ -7,6 +7,7 @@ resources:
   # PodDisruptionBudgets for services with more than one replica (#954)
   - poddisruptionbudgets/api-gateway.poddisruptionbudget.yaml
   - poddisruptionbudgets/account-service.poddisruptionbudget.yaml
+  - poddisruptionbudgets/engagement-service.poddisruptionbudget.yaml
   - poddisruptionbudgets/cribstop-web.poddisruptionbudget.yaml
 
 # Environment-specific patches (production environment)
@@ -32,6 +33,7 @@ patches:
   - path: patches/deployments/account-service.deployment.yaml
   - path: patches/deployments/property-service.deployment.yaml
   - path: patches/deployments/bright-sync-worker.deployment.yaml
+  - path: patches/deployments/engagement-service.deployment.yaml
   - path: patches/deployments/cribstop-web.deployment.yaml
 
   ## Services (network access)

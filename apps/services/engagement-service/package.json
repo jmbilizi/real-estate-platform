@@ -1,0 +1,14 @@
+{
+  "name": "engagement-service",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Services and Connect backend",
+  "dependencies": {
+    "@engagement/contracts": "workspace:*",
+    "express": "^4.21.2",
+    "node-pg-migrate": "^9.0.0",
+    "pg": "^8.22.0",
+    "tslib": "^2.3.0",
+    "zod": "^4.4.3"
+  }
+}

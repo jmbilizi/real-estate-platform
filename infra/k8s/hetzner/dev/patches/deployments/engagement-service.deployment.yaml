@@ -1,0 +1,32 @@
+# yaml-language-server: disable
+# Engagement Service Deployment Patch for Hetzner Dev Environment
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: engagement-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: engagement-service
+  template:
+    spec:
+      initContainers:
+        - name: migrate
+          image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/engagement-service:dev
+          imagePullPolicy: Always
+      containers:
+        - name: api
+          image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/engagement-service:dev
+          imagePullPolicy: Always
+          resources:
+            requests:
+              memory: "96Mi"
+              cpu: "25m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          env:
+            - name: NODE_ENV
+              value: "development"

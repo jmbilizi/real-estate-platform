@@ -1,0 +1,63 @@
+{
+  "name": "@engagement/contracts",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/engagement-contracts/src",
+  "projectType": "library",
+  "tags": ["runtime:node", "type:lib", "framework:zod", "scope:engagement", "devteam:unassigned"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/engagement-contracts",
+        "main": "libs/engagement-contracts/src/index.ts",
+        "tsConfig": "libs/engagement-contracts/tsconfig.lib.json",
+        "assets": ["libs/engagement-contracts/*.md"]
+      }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "options": {
+        "command": "eslint --config tools/node/configs/eslint.config.js libs/engagement-contracts",
+        "cwd": "."
+      }
+    },
+    "type-check": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*.ts",
+        "{projectRoot}/tsconfig*.json",
+        "{workspaceRoot}/tsconfig.json",
+        "^production"
+      ],
+      "options": {
+        "command": "tsc -b --noEmit libs/engagement-contracts/tsconfig.json",
+        "cwd": "."
+      }
+    },
+    "format": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "prettier --write --ignore-path ../../.gitignore --ignore-path ../../.prettierignore .",
+        "cwd": "libs/engagement-contracts"
+      }
+    },
+    "format-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "prettier --check --ignore-path ../../.gitignore --ignore-path ../../.prettierignore .",
+        "cwd": "libs/engagement-contracts"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "options": {
+        "command": "jest --passWithNoTests",
+        "cwd": "libs/engagement-contracts"
+      }
+    }
+  }
+}

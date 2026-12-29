@@ -154,6 +154,24 @@ services:
     kubectl_labels:
       app: bright-sync-worker
 
+  engagement-service:
+    type: application
+    description: "Services and Connect backend (Node.js, #1074)"
+    resources:
+      # Base resources (provider/environment-agnostic)
+      - infra/k8s/base/deployments/engagement-service.deployment.yaml
+      - infra/k8s/base/services/engagement-service.service.yaml
+      - infra/k8s/base/networkpolicies/engagement-service.networkpolicy.yaml
+      # Environment patches (provider/environment-specific)
+      - infra/k8s/hetzner/dev/patches/deployments/engagement-service.deployment.yaml
+      - infra/k8s/hetzner/test/patches/deployments/engagement-service.deployment.yaml
+      - infra/k8s/hetzner/test/poddisruptionbudgets/engagement-service.poddisruptionbudget.yaml
+      - infra/k8s/hetzner/prod/patches/deployments/engagement-service.deployment.yaml
+      - infra/k8s/hetzner/prod/poddisruptionbudgets/engagement-service.poddisruptionbudget.yaml
+      - infra/k8s/podman/local/patches/deployments/engagement-service.deployment.yaml
+    kubectl_labels:
+      app: engagement-service
+
   cribstop-web:
     type: application
     description: "Cribstop Next.js web client"

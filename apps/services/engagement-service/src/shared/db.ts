@@ -1,0 +1,37 @@
+import { Pool } from 'pg';
+import { envInt } from './env';
+
+/** The part of `pg.Pool` the routes use, so tests can pass a fake. */
+export interface Queryable {
+  query(sql: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
+}
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} is not set. See .env.example.`);
+  return value;
+}
+
+/**
+ * Discrete values, not `DATABASE_URL`: the root `.env` sets that variable to property_db, and a
+ * password with `/` breaks a URL that Kubernetes composes without encoding.
+ *
+ * Creating the pool opens no connection. Name the schema in every query: the search path holds
+ * neither schema.
+ */
+export function createPool(): Pool {
+  const pool = new Pool({
+    host: required('ENGAGEMENT_DB_HOST'),
+    port: Number(required('ENGAGEMENT_DB_PORT')),
+    database: required('ENGAGEMENT_DB_NAME'),
+    user: required('ENGAGEMENT_DB_USER'),
+    password: required('MESSAGING_SERVICE_DB_USER_PASSWORD'),
+    max: envInt('ENGAGEMENT_DB_POOL_MAX', 5),
+    // Below the 5 s gateway timeout, so a stuck query frees its connection first.
+    statement_timeout: envInt('ENGAGEMENT_DB_STATEMENT_TIMEOUT_MS', 4000),
+    connectionTimeoutMillis: envInt('ENGAGEMENT_DB_CONNECT_TIMEOUT_MS', 3000),
+  });
+  // An idle connection that drops emits 'error'. Without a listener the process exits.
+  pool.on('error', (error) => console.error('Idle database connection failed:', error));
+  return pool;
+}

@@ -125,6 +125,21 @@ build:
             - apps/services/property-service/node_modules/**
             - apps/services/property-service/tests/**
 
+    - image: engagement-service
+      context: .
+      custom:
+        buildCommand: node tools/infra/skaffold-build.js
+        dependencies:
+          paths:
+            - apps/services/engagement-service/**
+            - libs/engagement-contracts/**
+            - package.json
+            - pnpm-lock.yaml
+            - pnpm-workspace.yaml
+          ignore:
+            - apps/services/engagement-service/node_modules/**
+            - apps/services/engagement-service/tests/**
+
     # PostgreSQL 18 + PostGIS + pgvector. Built here rather than pulled because no trusted public
     # image carries both extensions — see infra/docker/postgres/Dockerfile.
     - image: postgres-postgis-pgvector
@@ -165,6 +180,11 @@ portForward:
     namespace: default
     port: 3002
     localPort: 3002
+  - resourceType: service
+    resourceName: engagement-service-svc
+    namespace: default
+    port: 3003
+    localPort: 3003
   - resourceType: service
     resourceName: postgres-svc
     namespace: default

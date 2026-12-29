@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: dev
     env:
-      APPS: api-gateway property-service bright-sync-worker cribstop-web account-service
+      APPS: api-gateway property-service bright-sync-worker engagement-service cribstop-web account-service
       SINCE: ${{ inputs.since_minutes }}m
       MAX_LINES: ${{ inputs.max_lines }}
     steps:

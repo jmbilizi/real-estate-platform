@@ -284,6 +284,27 @@ importers:
         specifier: 'catalog:'
         version: 3.4.19(yaml@2.8.1)
 
+  apps/services/engagement-service:
+    dependencies:
+      '@engagement/contracts':
+        specifier: workspace:*
+        version: link:../../../libs/engagement-contracts
+      express:
+        specifier: ^4.21.2
+        version: 4.21.2
+      node-pg-migrate:
+        specifier: ^9.0.0
+        version: 9.0.0(@types/pg@8.20.4)(pg@8.22.0)
+      pg:
+        specifier: ^8.22.0
+        version: 8.22.0
+      tslib:
+        specifier: ^2.3.0
+        version: 2.8.1
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+
   apps/services/property-service:
     dependencies:
       '@cribstop/property-contracts':
@@ -301,6 +322,12 @@ importers:
       tslib:
         specifier: ^2.3.0
         version: 2.8.1
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+
+  libs/engagement-contracts:
+    dependencies:
       zod:
         specifier: ^4.4.3
         version: 4.4.3
@@ -5783,6 +5810,7 @@ packages:
   image-size@0.5.5:
     resolution: {integrity: sha512-6TDAlDPZxUFCv+fuOkIoXT/V/f3Qbq8e37p+YOiYrUv3v9cc3/6x78VdfPgFVaB9dZYeLUfKgHRebpkm/oP2VQ==}
     engines: {node: '>=0.10.0'}
+    deprecated: Please migrate to image-size@2.x
     hasBin: true
 
   image-size@1.2.1:

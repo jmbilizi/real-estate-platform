@@ -1,0 +1,11 @@
+{
+  "name": "@engagement/contracts",
+  "version": "0.0.1",
+  "private": true,
+  "description": "The engagement-service wire contract for Services and Connect",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "dependencies": {
+    "zod": "^4.4.3"
+  }
+}
