@@ -1,4 +1,4 @@
-import type { SearchRequest } from '@cribstop/property-contracts';
+import { endsWithStreetSuffix, type SearchRequest } from '@cribstop/property-contracts';
 
 /**
  * Place parsing for free-text search: `query=Frederick, MD` becomes `city=Frederick&state=MD`.
@@ -15,17 +15,30 @@ export interface Area {
 const ZIP = /^\d{5}$/;
 const PLACE = /^[A-Za-z][A-Za-z .'-]{1,59}$/;
 
+/** The states and DC. Any other two letters at the end of a query are search text ("Main St"). */
+const STATES = new Set(
+  (
+    'AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ ' +
+    'NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'
+  ).split(' '),
+);
+
+/** Matches `City, ST`, `City ST`, or `City, ST 12345`, anchored on the string end. */
+const CITY_STATE_ZIP = /^([A-Za-z][A-Za-z .'-]*?)([,\s]+)([A-Za-z]{2})(?:[,\s]+(\d{5}))?$/;
+
 /**
- * Matches `City, ST`, `City ST`, or `City, ST 12345`, anchored on the string end.
- *
- * The trailing two-letter token is read as a state, the same way the `state` query parameter
- * itself is (`stateCode` in `search-request.ts`). Any two letters count. There is no real-state
- * lookup.
- *
- * The end anchor keeps this narrow. A city whose last word is not exactly two letters, such as
- * `Ocean City` or `New York`, never matches here. It falls through to the bare-city form below.
+ * #1070. Two state codes also end a street name. `CT` is Court unless a comma comes before it.
+ * `NE` is a direction after a street suffix, as in "H St NE".
  */
-const CITY_STATE_ZIP = /^([A-Za-z][A-Za-z .'-]*?)[,\s]+([A-Za-z]{2})(?:[,\s]+(\d{5}))?$/;
+function isState(code: string, city: string, separator: string): boolean {
+  if (!STATES.has(code)) {
+    return false;
+  }
+  if (separator.includes(',')) {
+    return true;
+  }
+  return code !== 'CT' && !(code === 'NE' && endsWithStreetSuffix(city));
+}
 
 /** Bright stores city names capitalised ("Silver Spring"); search input arrives in any case. */
 export function titleCase(value: string): string {
@@ -39,12 +52,11 @@ export function titleCase(value: string): string {
 function placeOf(text: string): Area | null {
   const match = CITY_STATE_ZIP.exec(text);
   if (match !== null) {
-    const [, city, state, zip] = match;
-    return {
-      city: titleCase(city as string),
-      state: (state as string).toUpperCase(),
-      ...(zip === undefined ? {} : { zip }),
-    };
+    const [, city = '', separator = '', code = '', zip] = match;
+    const state = code.toUpperCase();
+    if (isState(state, city, separator)) {
+      return { city: titleCase(city), state, ...(zip === undefined ? {} : { zip }) };
+    }
   }
   return PLACE.test(text) ? { city: titleCase(text) } : null;
 }

@@ -292,7 +292,8 @@ export function toOpenApiDocument() {
         'withheld on detail, so the address cannot be reconstructed; such rows remain in `total` ' +
         'and simply have no map coordinates — never substitute a city or ZIP centroid for them. ' +
         'Free-text `query` matches title, address, ' +
-        'city, neighborhood and zip — never the description, which is third-party MLS remarks ' +
+        'city, neighborhood and zip. A street suffix and its USPS abbreviation match the same ' +
+        'homes (`Main Street`, `Main St`). `query` never matches the description, which is third-party MLS remarks ' +
         'carrying a moderation state; making it searchable would allow keyword-based steering on ' +
         'protected-class language (PRD §6.3). A seller may also suppress price, photos, days on ' +
         'market or price history individually (#53) while the listing stays syndicated; a field ' +
