@@ -5,3 +5,8 @@ kind: Kustomization
 # module (#101) can deploy it ahead of every Ingress. The base includes it as a directory.
 resources:
   - https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.11.1/deploy/static/provider/cloud/deploy.yaml
+
+# #1038: same spread and 30 s node-failure tolerations as the first-party Deployments. The patch
+# lives here, not in the base kustomization, so the standalone local `ingress-nginx` module gets it.
+patches:
+  - path: controller-scheduling.patch.yaml
