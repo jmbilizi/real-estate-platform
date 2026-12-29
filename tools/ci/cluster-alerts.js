@@ -224,11 +224,17 @@ function githubApi({ repository, token, fetchImpl = fetch }) {
   }
   return {
     async listOpen(marker) {
-      const items = await call(
-        'GET',
-        `/issues?state=open&labels=${encodeURIComponent(LABELS.join(','))}&per_page=100`,
-      );
-      return items.filter((i) => !i.pull_request && (i.body ?? '').includes(marker));
+      const found = [];
+      // A page holds 100 issues. Reading several pages keeps an old alert findable.
+      for (let page = 1; page <= 5; page += 1) {
+        const items = await call(
+          'GET',
+          `/issues?state=open&labels=${encodeURIComponent(LABELS.join(','))}&per_page=100&page=${page}`,
+        );
+        found.push(...items.filter((i) => !i.pull_request && (i.body ?? '').includes(marker)));
+        if (items.length < 100) break;
+      }
+      return found;
     },
     create: (issue) => call('POST', '/issues', issue),
     update: (number, body) => call('PATCH', `/issues/${number}`, { body }),
