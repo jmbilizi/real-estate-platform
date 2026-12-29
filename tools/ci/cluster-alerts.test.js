@@ -286,3 +286,37 @@ test('#1037: kubectl makes one call when asked for one attempt', async () => {
 test('#1037: the worst case of a run stays well under the job limit', () => {
   assert.ok(worstCaseMs() <= JOB_TIMEOUT_MINUTES * 60 * 1000 * 0.6, `${worstCaseMs()} ms`);
 });
+
+test('#1105: kubectl gets a process timeout and no --request-timeout, which would reach the app', async () => {
+  let seen;
+  await kubectl(['get', '--raw', '/x?a=1'], {
+    timeoutSeconds: 15,
+    run: (command, args, options) => {
+      seen = { args, timeout: options.timeout };
+      return { status: 0, stdout: '{}' };
+    },
+  });
+  assert.deepEqual(seen, { args: ['get', '--raw', '/x?a=1'], timeout: 15000 });
+});
+
+test('#1105: an API server error is named; a timeout is reported as no answer', async () => {
+  const detailsFor = async (message) => {
+    const failures = await collectFailures({
+      env: 'dev',
+      nowMs: NOW,
+      sleep: async () => {},
+      kubectl: async (args) => {
+        if (args[1] !== '--raw') return JSON.stringify({ items: [] });
+        throw new Error(message);
+      },
+      publicRead: null,
+    });
+    return failures.map((f) => f.detail);
+  };
+  for (const d of await detailsFor('Error from server (BadRequest): rejected')) {
+    assert.match(d, /returned the error BadRequest in 3 attempts/);
+  }
+  for (const d of await detailsFor('spawnSync kubectl ETIMEDOUT')) {
+    assert.match(d, /did not answer in 3 attempts/);
+  }
+});
