@@ -1,0 +1,11 @@
+{
+  "name": "@media/contracts",
+  "version": "0.0.1",
+  "private": true,
+  "description": "The media-service wire contract for media files",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "dependencies": {
+    "zod": "^4.4.3"
+  }
+}
