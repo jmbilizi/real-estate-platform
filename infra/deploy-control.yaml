@@ -86,8 +86,8 @@ environments:
         rollback_on_failure: false # Disabled in dev for manual investigation
 
       services-service:
-        enabled: false # Off until the Services page ships (#1121)
-        auto_deploy: false
+        enabled: true # On in dev only (#1122)
+        auto_deploy: true
         require_approval: false
         rollback_on_failure: false
 

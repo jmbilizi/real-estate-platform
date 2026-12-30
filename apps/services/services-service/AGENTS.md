@@ -3,8 +3,8 @@
 Node.js + Express + PostgreSQL backend of the **Services** pillar (professional marketplace). Port
 **3004**. It owns the schema `services` in `messaging_db`.
 
-The service is not deployed yet. It has no Dockerfile, and no gateway route reaches it. #1121 adds
-the image and the deploy wiring, switched off.
+`infra/deploy-control.yaml` runs the service in dev only. No gateway route reaches it yet. Each page
+adds the routes that it calls.
 
 ## Layout
 
@@ -34,6 +34,8 @@ the image and the deploy wiring, switched off.
   idempotent.
 - **Add each public route to `src/openapi/openapi.ts`.** `openapi.spec.ts` compares the document
   with the live router.
+- **An account-service outage is 503, never "signed out".** Handle `kind: 'unavailable'` in each use
+  of the introspection client. `requireRole` does this for staff routes.
 - Wrap an async handler in `asyncRoute`. Express 4 does not await it.
 
 ## Database
