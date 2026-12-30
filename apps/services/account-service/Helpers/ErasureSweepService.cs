@@ -18,6 +18,8 @@ internal sealed partial class ErasureSweepService(
     TimeProvider timeProvider,
     ILogger<ErasureSweepService> logger) : BackgroundService
 {
+    private readonly Dictionary<string, Task> running = new(StringComparer.Ordinal);
+
     /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -42,10 +44,19 @@ internal sealed partial class ErasureSweepService(
     [LoggerMessage(1393, LogLevel.Error, "Account data erasure sweep for {Target} failed: {Error}", EventName = "AccountErasureSweepFailed")]
     private static partial void LogSweepFailed(ILogger logger, string target, string error);
 
-    private async Task RunOnceAsync(CancellationToken stoppingToken)
+    private Task RunOnceAsync(CancellationToken stoppingToken)
     {
-        // Each target runs in its own scope and task, so a slow or failing target delays no other.
-        await Task.WhenAll(options.Value.ActiveTargets.Select(target => this.RunTargetAsync(target, stoppingToken))).ConfigureAwait(false);
+        // Each target runs in its own scope and task. A tick starts a target only when its last pass
+        // ended, and it never waits for a slow target, so no target delays another.
+        foreach (var target in options.Value.ActiveTargets)
+        {
+            if (!this.running.TryGetValue(target.Name, out var last) || last.IsCompleted)
+            {
+                this.running[target.Name] = this.RunTargetAsync(target, stoppingToken);
+            }
+        }
+
+        return Task.CompletedTask;
     }
 
     private async Task RunTargetAsync(ErasureTarget target, CancellationToken stoppingToken)

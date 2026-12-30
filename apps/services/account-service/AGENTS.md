@@ -421,6 +421,10 @@ pnpm exec nx build account-service     # Also: lint, type-check, format
     the row. Any other answer (a `401` for an unusable key, a `5xx`) or a transport error keeps it
     and doubles that row's wait, up to six hours. Each row has its own attempt count. The call is
     idempotent, so a retry is safe.
+  - An empty list brings property-service back, so erasure cannot be switched off for all targets. A
+    target added later does not erase accounts deleted before it joined. Its own ticket handles
+    that.
+  - A tick starts a target only when its last pass ended. A slow target never holds a tick.
   - A row of a target that left the list stays stored and is not called. It resumes when the target
     returns. The row has no foreign key, so a future hard delete keeps it.
   - The log names the target, the attempt count and a short failure label. It never holds the
