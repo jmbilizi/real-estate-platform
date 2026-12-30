@@ -29,3 +29,56 @@ export const publicCategorySchema = publicChildCategorySchema.extend({
   children: z.array(publicChildCategorySchema),
 });
 export const publicCategoryListSchema = z.object({ categories: z.array(publicCategorySchema) });
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+const iconSchema = z
+  .string()
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  .max(40);
+
+/** What staff read. `updatedAt` is the version: send it back with a change. */
+export const staffCategorySchema = publicChildCategorySchema.extend({
+  parentId: z.uuid().nullable(),
+  sortOrder: z.number().int(),
+  openForProviders: z.boolean(),
+  openForConsumers: z.boolean(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export const staffCategoryListSchema = z.object({ categories: z.array(staffCategorySchema) });
+
+const editable = {
+  name: text(80),
+  summary: text(300),
+  icon: iconSchema,
+  sortOrder: z.number().int().min(0).max(100000),
+  parentId: z.uuid().nullable(),
+  engagementModel: engagementModelSchema,
+  licenceRule: licenceRuleSchema,
+  openForProviders: z.boolean(),
+  openForConsumers: z.boolean(),
+};
+
+/** A new category is closed to providers and consumers until staff open it. */
+export const createCategoryBodySchema = z.strictObject({
+  slug: categorySlugSchema,
+  name: editable.name,
+  summary: editable.summary,
+  engagementModel: editable.engagementModel,
+  icon: editable.icon.default('default'),
+  sortOrder: editable.sortOrder.default(0),
+  parentId: editable.parentId.default(null),
+  licenceRule: editable.licenceRule.default('none'),
+  openForProviders: editable.openForProviders.default(false),
+  openForConsumers: editable.openForConsumers.default(false),
+});
+export type CreateCategoryBody = z.infer<typeof createCategoryBodySchema>;
+
+/** No `slug`: it never changes. A body that names it fails. */
+export const updateCategoryBodySchema = z.strictObject({
+  updatedAt: z.iso.datetime(),
+  ...Object.fromEntries(Object.entries(editable).map(([key, value]) => [key, value.optional()])),
+} as { updatedAt: z.ZodISODateTime } & {
+  [K in keyof typeof editable]: z.ZodOptional<(typeof editable)[K]>;
+});
+export type UpdateCategoryBody = z.infer<typeof updateCategoryBodySchema>;
