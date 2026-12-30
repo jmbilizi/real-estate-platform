@@ -2,8 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { X } from 'lucide-react';
-import { fetchWhereSuggestions } from '@/lib/where-suggest';
-import { labelOfPlaceKey, type PickedPlace, placeFromSuggestion } from '@/lib/services/places';
+import { labelOfPlaceKey, type PickedPlace, searchPlaces } from '@/lib/services/places';
 
 export const MAX_PLACES = 25;
 
@@ -32,15 +31,11 @@ export default function PlacePicker({ value, labels, disabled, onAdd, onRemove }
     }
     let live = true;
     const timer = setTimeout(() => {
-      void fetchWhereSuggestions(typed).then((result) => {
+      void searchPlaces(typed).then((result) => {
         if (!live) return;
         setUnavailable(result.status === 'unavailable');
-        const picks = result.status === 'ok' ? result.suggestions : [];
-        setFound(
-          picks
-            .map(placeFromSuggestion)
-            .filter((p): p is PickedPlace => p !== null && !value.includes(p.key)),
-        );
+        const picks = result.status === 'ok' ? result.places : [];
+        setFound(picks.filter((p) => !value.includes(p.key)));
       });
     }, 250);
     return () => {

@@ -26,9 +26,16 @@ export const PROFILE_STATES = [
 export const profileStateSchema = z.enum(PROFILE_STATES);
 export type ProfileState = z.infer<typeof profileStateSchema>;
 
-/** One key part: lower case, no raw `|`, and `%` only as `%25` or `%7C`. */
-const KEY_PART = /^(?:[^|%\s\p{Lu}]|%25|%7C)+$/u;
-const keyPart = z.string().max(100).regex(KEY_PART);
+/**
+ * One key part: lower case, no raw `|`, and `%` only as `%25` or `%7C`. Inner spaces are allowed
+ * (`silver spring`). A part of only spaces, a space at either end and a control character are not.
+ */
+const KEY_PART = /^(?:[^|%\s\p{Lu}\p{Cc}]| |%25|%7C)+$/u;
+const keyPart = z
+  .string()
+  .max(100)
+  .regex(KEY_PART)
+  .refine((part) => part === part.trim(), 'No space at the start or the end.');
 
 /**
  * A place key is `state|city` or `state|city|neighborhood` (`neighborhoodKey` of

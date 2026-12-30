@@ -13,15 +13,33 @@ const valid = {
 };
 
 describe('placeKeySchema', () => {
-  it.each(['md|bethesda', 'md|bethesda|woodmoor', 'va|st%7Cx|a%25b'])('accepts %s', (key) => {
+  it.each([
+    'md|bethesda',
+    'md|bethesda|woodmoor',
+    'va|st%7Cx|a%25b',
+    'md|silver spring',
+    'dc|washington|capitol hill',
+    'md|st. michaels',
+  ])('accepts %s', (key) => {
     expect(placeKeySchema.safeParse(key).success).toBe(true);
   });
-  it.each(['', 'md', 'MD|bethesda', 'md|Bethesda', 'md||x', 'md|a|b|c', 'maryland|a', 'md|a%2'])(
-    'rejects %j',
-    (key) => {
-      expect(placeKeySchema.safeParse(key).success).toBe(false);
-    },
-  );
+  it.each([
+    '',
+    'md',
+    'MD|bethesda',
+    'md|Bethesda',
+    'md||x',
+    'md|a|b|c',
+    'maryland|a',
+    'md|a%2',
+    'md|   ',
+    'md| x',
+    'md|x ',
+    'md|a\tb',
+    'md|a\nb',
+  ])('rejects %j', (key) => {
+    expect(placeKeySchema.safeParse(key).success).toBe(false);
+  });
 });
 
 describe('profileInputSchema', () => {

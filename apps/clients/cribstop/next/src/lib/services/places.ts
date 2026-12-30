@@ -1,4 +1,5 @@
 import { neighborhoodKey, type Suggestion } from '@cribstop/property-contracts';
+import { suggestPrefix } from '@/lib/where-suggest';
 
 const escapePart = (part: string): string =>
   part.toLowerCase().replace(/%/g, '%25').replace(/\|/g, '%7C');
@@ -35,4 +36,31 @@ export function labelOfPlaceKey(key: string): string {
   const [state = '', city = '', name] = key.split('|').map(unescapePart);
   const place = name === undefined ? title(city) : `${title(name)}, ${title(city)}`;
   return `${place}, ${state.toUpperCase()}`;
+}
+
+export type PlaceSearch = { status: 'ok'; places: PickedPlace[] } | { status: 'unavailable' };
+
+/**
+ * Cities and neighborhoods for typed text, from `/api/listings/suggest`. It reads the raw
+ * `Suggestion` rows. The search bar maps the same rows to a geocoder shape, which has no `kind`,
+ * so do not feed this picker from that helper.
+ */
+export async function searchPlaces(
+  typed: string,
+  fetcher: typeof fetch = fetch,
+): Promise<PlaceSearch> {
+  const prefix = suggestPrefix(typed);
+  if (prefix.length < 2) return { status: 'ok', places: [] };
+  try {
+    const response = await fetcher(`/api/listings/suggest?q=${encodeURIComponent(prefix)}`);
+    if (!response.ok) return { status: 'unavailable' };
+    const body = (await response.json()) as { suggestions?: Suggestion[] };
+    if (!Array.isArray(body.suggestions)) return { status: 'unavailable' };
+    const places = body.suggestions
+      .map(placeFromSuggestion)
+      .filter((p): p is PickedPlace => p !== null);
+    return { status: 'ok', places };
+  } catch {
+    return { status: 'unavailable' };
+  }
 }
