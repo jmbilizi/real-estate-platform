@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { getListing, ListingsApiError } from '@/lib/api/listings';
-import { aListingDetail } from '@/test/fixtures';
+import { getListing, ListingsApiError, searchListings } from '@/lib/api/listings';
+import { aListingCardRow, aListingDetail } from '@/test/fixtures';
 import { renderWithClient } from '@/test/renderWithClient';
 import { toListingDetailView } from '@/lib/api/listings';
 import BriefClient from './BriefClient';
@@ -9,6 +9,15 @@ import BriefClient from './BriefClient';
 jest.mock('@/lib/api/listings', () => ({
   ...jest.requireActual('@/lib/api/listings'),
   getListing: jest.fn(),
+  searchListings: jest.fn(),
+  getListingsByIds: jest.fn().mockResolvedValue([]),
+}));
+import { listAllSavedHomes } from '@/lib/api/saved-homes';
+
+jest.mock('@/lib/api/saved-homes', () => ({ listAllSavedHomes: jest.fn().mockResolvedValue([]) }));
+let mockUser: { email: string } | null = null;
+jest.mock('@/lib/context', () => ({
+  useApp: () => ({ user: mockUser, sessionLoading: false, savedHomes: [] }),
 }));
 const mockCopy = jest.fn().mockResolvedValue(true);
 jest.mock('@/lib/clipboard', () => ({ copyToClipboard: (t: string) => mockCopy(t) }));
@@ -27,7 +36,9 @@ describe('BriefClient', () => {
   beforeEach(() => {
     window.sessionStorage.clear();
     mockQuery = 'category=plumbing';
+    mockUser = null;
     mockedGet.mockReset();
+    (searchListings as jest.Mock).mockReset();
   });
 
   it('asks for a category when none is given', () => {
@@ -39,14 +50,50 @@ describe('BriefClient', () => {
     );
   });
 
-  it('opens with no home and no facts when the link holds no home', async () => {
+  it('shows the picker with no home, signed out, and lets the visitor continue without one', async () => {
     const user = userEvent.setup();
     renderWithClient(<BriefClient />);
+    expect(
+      await screen.findByRole('heading', { name: 'Find a home by address' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/no saved homes yet/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Continue with no home' }));
     expect(await screen.findByLabelText('Address')).toHaveValue('');
     expect(screen.queryByText('Home facts')).not.toBeInTheDocument();
     expect(screen.getByLabelText('What is the problem?')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Address'), '5 Own Rd');
-    expect(mockedGet).not.toHaveBeenCalled();
+  });
+
+  it('lists the saved homes of a signed-in visitor and picks one', async () => {
+    mockUser = { email: 'a@example.com' };
+    (listAllSavedHomes as jest.Mock).mockResolvedValueOnce([{ listing: aListingCardRow() }]);
+    const user = userEvent.setup();
+    renderWithClient(<BriefClient />);
+    await user.click(await screen.findByRole('button', { name: /100 Test St, Bethesda/ }));
+    expect(mockReplace).toHaveBeenCalledWith(
+      `/services/brief?category=plumbing&home=${HOME_ID}`,
+      expect.anything(),
+    );
+  });
+
+  it('says so when no listed home matches the address', async () => {
+    (searchListings as jest.Mock).mockResolvedValue({ results: [] });
+    const user = userEvent.setup();
+    renderWithClient(<BriefClient />);
+    await user.type(await screen.findByLabelText('Street address'), '1 Nowhere Rd');
+    expect(await screen.findByText(/No listed home matches that address/)).toBeInTheDocument();
+  });
+
+  it('finds a home by address', async () => {
+    (searchListings as jest.Mock).mockResolvedValue({ results: [aListingCardRow()] });
+    const user = userEvent.setup();
+    renderWithClient(<BriefClient />);
+    await user.type(await screen.findByLabelText('Street address'), '100 Test');
+    const option = await screen.findByRole('button', { name: /100 Test St, Bethesda/ });
+    await user.click(option);
+    expect(mockReplace).toHaveBeenCalledWith(
+      `/services/brief?category=plumbing&home=${HOME_ID}`,
+      expect.anything(),
+    );
   });
 
   it('opens with the home from the URL and fills the facts', async () => {
@@ -74,30 +121,18 @@ describe('BriefClient', () => {
     expect(screen.getByText(/Address: 5 Own Rd/)).toBeInTheDocument();
   });
 
-  it('shows a plain message for an unknown home and continues with no home', async () => {
+  it('shows the picker and a plain message for an unknown home', async () => {
     mockQuery = `category=plumbing&home=${HOME_ID}`;
     mockedGet.mockRejectedValue(new ListingsApiError('gone', 'not_found', 404));
-    const user = userEvent.setup();
     renderWithClient(<BriefClient />);
-    expect(await screen.findByText('We could not find that home')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Continue with no home' }));
-    expect(mockReplace).toHaveBeenCalledWith(
-      '/services/brief?category=plumbing',
-      expect.anything(),
-    );
-  });
-
-  it('shows a retry when the read fails', async () => {
-    mockQuery = `category=plumbing&home=${HOME_ID}`;
-    mockedGet.mockRejectedValue(new ListingsApiError('down', 'internal_error', 500));
-    renderWithClient(<BriefClient />);
-    expect(await screen.findByRole('button', { name: /try again|retry/i })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('We could not find that home.');
+    expect(screen.getByRole('heading', { name: 'Find a home by address' })).toBeInTheDocument();
   });
 
   it('treats a malformed id as unknown without a request', async () => {
     mockQuery = 'category=plumbing&home=not-an-id';
     renderWithClient(<BriefClient />);
-    expect(await screen.findByText('We could not find that home')).toBeInTheDocument();
+    expect(await screen.findByText(/could not find that home/i)).toBeInTheDocument();
     expect(mockedGet).not.toHaveBeenCalled();
   });
 
@@ -144,6 +179,35 @@ describe('BriefClient', () => {
     );
     renderWithClient(<BriefClient />);
     expect(await screen.findByLabelText('Notes')).toHaveAttribute('maxlength', '1000');
+  });
+
+  it('goes back to the picker on Change home and keeps the answers and notes', async () => {
+    mockQuery = `category=plumbing&home=${HOME_ID}`;
+    mockedGet.mockResolvedValue(toListingDetailView(aListingDetail()));
+    const user = userEvent.setup();
+    renderWithClient(<BriefClient />);
+    await user.type(await screen.findByLabelText('Notes'), 'Slow drain');
+    mockReplace.mockImplementationOnce(() => {
+      mockQuery = 'category=plumbing';
+    });
+    await user.click(screen.getByRole('button', { name: 'Change home' }));
+    expect(mockReplace).toHaveBeenCalledWith(
+      '/services/brief?category=plumbing',
+      expect.anything(),
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Find a home by address' }),
+    ).toBeInTheDocument();
+    expect(window.sessionStorage.getItem('cribstop.services-brief.plumbing')).toContain(
+      'Slow drain',
+    );
+  });
+
+  it('shows a retry when the read fails', async () => {
+    mockQuery = `category=plumbing&home=${HOME_ID}`;
+    mockedGet.mockRejectedValue(new ListingsApiError('down', 'internal_error', 500));
+    renderWithClient(<BriefClient />);
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
   it('clears the draft and the home on Start over', async () => {

@@ -23,6 +23,7 @@ import {
   NO_HOME,
   saveDraft,
 } from '@/lib/services/brief';
+import HomePicker from './HomePicker';
 
 // Keeps only the brief and its ancestors in the layout. A hidden page still takes space, and then the
 // printer adds blank pages.
@@ -120,6 +121,16 @@ function Brief({ categoryId }: { categoryId: string }) {
       (detail.error instanceof ListingsApiError &&
         (detail.error.isNotFound || detail.error.code === 'invalid_request')));
 
+  const pickHome = useCallback(
+    (id: string) => {
+      setDraft((d) => ({ ...d, homeId: id, address: '', facts: null }));
+      router.replace(`/services/brief?category=${categoryId}&home=${encodeURIComponent(id)}`, {
+        scroll: false,
+      });
+    },
+    [router, categoryId],
+  );
+
   const leaveHome = useCallback(
     (next: string | null) => {
       setDraft((d) => ({ ...d, homeId: next, address: '', facts: null }));
@@ -202,8 +213,8 @@ function Brief({ categoryId }: { categoryId: string }) {
   const view =
     !loaded || waitingForHome
       ? 'loading'
-      : unknownHome
-        ? 'unknown'
+      : homeId === null || unknownHome
+        ? 'picker'
         : detail.isError
           ? 'error'
           : 'form';
@@ -217,22 +228,15 @@ function Brief({ categoryId }: { categoryId: string }) {
         <div className="h-10 animate-pulse rounded-md bg-surface-soft" />
       </div>
     );
-  } else if (unknownHome) {
+  } else if (homeId === null || unknownHome) {
     body = (
-      <EmptyState
-        variant="error"
-        title="We could not find that home"
-        description="Continue with no home and type the address yourself."
-        action={
-          <button
-            type="button"
-            className="btn-secondary min-h-11"
-            onClick={() => leaveHome(NO_HOME)}
-          >
-            Continue with no home
-          </button>
-        }
-      />
+      <div className="mt-8">
+        <HomePicker
+          onPick={pickHome}
+          onSkip={() => leaveHome(NO_HOME)}
+          notice={unknownHome ? 'We could not find that home. Pick another home below.' : null}
+        />
+      </div>
     );
   } else if (detail.isError) {
     body = (
@@ -260,9 +264,18 @@ function Brief({ categoryId }: { categoryId: string }) {
     body = (
       <form className="mt-8 space-y-10" onSubmit={(e) => e.preventDefault()}>
         <section aria-labelledby="brief-home" className="space-y-4">
-          <h2 id="brief-home" className="text-lg font-semibold text-ink">
-            Your home
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="brief-home" className="text-lg font-semibold text-ink">
+              Your home
+            </h2>
+            <button
+              type="button"
+              onClick={() => leaveHome(null)}
+              className="min-h-11 text-sm font-medium text-ink underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+            >
+              {homeKnown ? 'Change home' : 'Pick a home'}
+            </button>
+          </div>
           <div>
             <label htmlFor="brief-address" className="mb-1 block text-sm font-medium text-ink">
               Address
