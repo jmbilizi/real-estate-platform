@@ -62,11 +62,12 @@ export default function ServicesPage() {
             Home brief
           </span>
           <h1 className="font-display text-3xl font-bold tracking-tight text-ink">
-            Describe the job once.
+            Describe the job once. Begin with your home.
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-lg text-ink-muted">
-            Pick a kind of work and write a short brief. Copy the brief or print it, then send it to
-            any professional you choose.
+            Pick a kind of work. {BRAND.siteName} fills in the facts it holds about your home, so
+            you do not type them again. Copy the brief or print it, then send it to any professional
+            you choose.
           </p>
           <p className="mx-auto mt-3 max-w-2xl text-sm font-medium text-ink">
             No professionals are listed yet.
