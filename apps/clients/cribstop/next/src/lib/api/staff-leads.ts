@@ -44,25 +44,36 @@ function failureOf(status: number): StaffFailure {
   return 'unavailable';
 }
 
-export async function call(url: string, init?: RequestInit): Promise<unknown> {
+/** Texts for a failure with no message from the service. A caller may replace any of them. */
+export type FallbackTexts = Readonly<Record<StaffFailure, string>>;
+
+export async function call(
+  url: string,
+  init?: RequestInit,
+  texts: FallbackTexts = FALLBACK,
+): Promise<unknown> {
   let res: Response;
   try {
     res = await fetch(url, { ...init, cache: 'no-store' });
   } catch {
-    throw new StaffApiError('unavailable', FALLBACK.unavailable);
+    throw new StaffApiError('unavailable', texts.unavailable);
   }
   const body: unknown = await res.json().catch(() => null);
   if (res.ok) return body;
   const failure = failureOf(res.status);
   const message = (body as { error?: { message?: unknown } } | null)?.error?.message;
-  throw new StaffApiError(failure, typeof message === 'string' ? message : FALLBACK[failure]);
+  throw new StaffApiError(failure, typeof message === 'string' ? message : texts[failure]);
 }
 
-export function parse<T>(schema: { parse: (v: unknown) => T }, body: unknown): T {
+export function parse<T>(
+  schema: { parse: (v: unknown) => T },
+  body: unknown,
+  texts: FallbackTexts = FALLBACK,
+): T {
   try {
     return schema.parse(body);
   } catch {
-    throw new StaffApiError('unavailable', FALLBACK.unavailable);
+    throw new StaffApiError('unavailable', texts.unavailable);
   }
 }
 
