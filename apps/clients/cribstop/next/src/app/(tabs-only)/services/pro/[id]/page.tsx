@@ -98,7 +98,8 @@ export default async function ProfessionalPage({ params }: Props) {
                 <div>
                   <dt className="text-sm text-ink-muted">Checked by Cribstop staff</dt>
                   <dd>
-                    {formatDate(p.licenseChecked.checkedOn)} against {p.licenseChecked.register}
+                    {formatDate(p.licenseChecked.checkedOn)} against {p.licenseChecked.register}. A
+                    license can change after this date. Check it again before you hire.
                   </dd>
                 </div>
               )}
