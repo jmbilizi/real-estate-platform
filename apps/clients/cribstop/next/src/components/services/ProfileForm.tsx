@@ -238,7 +238,8 @@ export default function ProfileForm({
             className="input-field mt-1"
           />
           <p id={`${id}-about-count`} className="mt-1 text-xs text-ink-muted">
-            {values.about.length} of {ABOUT_MAX} characters
+            {values.about.length} of {ABOUT_MAX} characters. Describe the work, not the people. Do
+            not say who you prefer or who you will not serve.
           </p>
         </div>
 
