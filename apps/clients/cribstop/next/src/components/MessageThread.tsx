@@ -12,12 +12,13 @@ import {
   sendThreadMessage,
   type ThreadSide,
 } from '@/lib/api/lead-messages';
+import { BRAND } from '@/lib/brand';
 import { accountKeys } from '@/lib/query/account';
 
 /** Poll while the page is visible. React Query pauses the interval in a hidden tab. */
 const POLL_MS = 30_000;
 
-export const RECORD_NOTICE = 'Cribstop keeps messages with the request record.';
+export const RECORD_NOTICE = `${BRAND.siteName} keeps messages with the request record. ${BRAND.brokerage} can read them.`;
 
 const CLOSED_TEXT: Record<'buyer' | 'agent', Record<'ended' | 'read_only', string>> = {
   buyer: {

@@ -170,6 +170,13 @@ describe('messages link (#1165)', () => {
     expect(link).toHaveTextContent('2 new');
   });
 
+  it('shows no link on a closed request with no agent', async () => {
+    answer([aRequest({ status: 'closed' })]);
+    renderWithClient(<MyRequestsPage />);
+    await screen.findByText('This request is closed.');
+    expect(screen.queryByRole('link', { name: /Messages/ })).not.toBeInTheDocument();
+  });
+
   it('shows no link before an agent accepts', async () => {
     answer([aRequest({ status: 'finding_agent' })]);
     renderWithClient(<MyRequestsPage />);

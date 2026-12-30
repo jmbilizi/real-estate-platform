@@ -19,8 +19,8 @@ import {
 } from '@/lib/listing-format';
 import type { ListingCardRow } from '@/lib/types';
 
-/** The statuses after an agent accepted. Before that, no one can write. */
-const TALK_STATUSES: readonly BuyerRequestStatus[] = ['agent_accepted', 'under_contract', 'closed'];
+/** Statuses with an agent on the request. A closed request has no open assignment, so no link. */
+const TALK_STATUSES: readonly BuyerRequestStatus[] = ['agent_accepted', 'under_contract'];
 
 const KIND_LABEL: Record<InquiryKind, string> = {
   tour_request: 'Tour request',
