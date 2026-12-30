@@ -8,7 +8,10 @@ export interface FeedPage {
   nextCursor: string | null;
 }
 
-export type CreateResult = { kind: 'created'; post: Post } | { kind: 'limit' };
+export type CreateResult =
+  | { kind: 'created'; post: Post }
+  | { kind: 'limit' }
+  | { kind: 'not-member' };
 export type EditResult =
   | { kind: 'edited'; post: Post }
   | { kind: 'not-found' }
@@ -198,6 +201,13 @@ export function createPostsStore(pool: Queryable): PostsStore {
 
     create(accountId, groupKey, input, dailyLimit) {
       return transaction(pool, async (client) => {
+        // The lock of join, leave and erasure. An erased account cannot write a post after it.
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [accountId]);
+        const member = await client.query(
+          'SELECT 1 FROM connect.memberships WHERE account_id = $1 AND group_key = $2',
+          [accountId, groupKey],
+        );
+        if (member.rows.length === 0) return { kind: 'not-member' } as const;
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [accountId]);
         const used = await client.query(
           `SELECT count(*)::int AS n FROM connect.posts

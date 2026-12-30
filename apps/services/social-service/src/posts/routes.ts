@@ -128,6 +128,7 @@ export function createPostsRouter(deps: PostsDeps): Router {
         parsed.data,
         envInt('CONNECT_POSTS_PER_DAY', 5),
       );
+      if (result.kind === 'not-member') return res.status(403).json(NOT_MEMBER);
       if (result.kind === 'limit') return res.status(429).json(DAILY_LIMIT);
       return res.status(201).json(result.post);
     }),
