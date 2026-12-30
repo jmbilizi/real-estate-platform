@@ -1,0 +1,36 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { BRAND } from '@/lib/brand';
+import { publishableOrigin } from '@/lib/publishable-origin';
+import PlaceView, { PlaceError } from '@/components/connect/PlaceView';
+import { placeDescription, placeTitle } from './copy';
+import { freshness, resolveRoute } from './page-data';
+
+export async function placeMetadata(city: string): Promise<Metadata> {
+  const resolved = await resolveRoute(city);
+  if (resolved.status !== 'found') {
+    return { title: `${BRAND.brokerage} — ${BRAND.titleSuffix}`, robots: { index: false } };
+  }
+  const { place, activeCount } = resolved;
+  const fresh = await freshness();
+  const origin = publishableOrigin();
+  const title = placeTitle(place);
+  const description = placeDescription(place, fresh);
+  return {
+    title,
+    description,
+    // A place with no active listing, or an unknown count, stays out of the index.
+    robots: { index: activeCount !== null && activeCount > 0, follow: true },
+    ...(origin ? { alternates: { canonical: `${origin}${place.path}` } } : {}),
+    openGraph: { type: 'website', siteName: BRAND.brokerage, title, description },
+    twitter: { card: 'summary', title, description },
+  };
+}
+
+export async function PlaceRoute({ city }: { city: string }) {
+  const resolved = await resolveRoute(city);
+  if (resolved.status === 'not-found') notFound();
+  if (resolved.status === 'error') return <PlaceError />;
+  const { place, activeCount } = resolved;
+  return <PlaceView place={place} activeCount={activeCount} freshness={await freshness()} />;
+}
