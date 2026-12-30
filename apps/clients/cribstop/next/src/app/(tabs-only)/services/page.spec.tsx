@@ -117,13 +117,15 @@ describe('ServicesPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('lists the ten categories, each with a link to its list', () => {
+  it('lists the ten categories, each with a list link and a brief link', () => {
     render(<ServicesPage />);
     const region = within(screen.getByRole('region', { name: 'Kinds of work' }));
     expect(region.getAllByRole('listitem')).toHaveLength(10);
-    expect(region.getAllByRole('link')).toHaveLength(10);
-    expect(region.getByText('Movers')).toBeInTheDocument();
-    expect(region.getByText('General contractor')).toBeInTheDocument();
+    const briefs = region.getAllByRole('link', { name: /^Open a brief for/ });
+    expect(briefs).toHaveLength(10);
+    expect(briefs[0]).toHaveAttribute('href', '/services/brief?category=movers');
+    expect(briefs[9]).toHaveAttribute('href', '/services/brief?category=general-contractor');
+    expect(region.getAllByRole('link')).toHaveLength(20);
   });
 
   it('drops the line about no professionals and keeps the sign-ups', () => {
