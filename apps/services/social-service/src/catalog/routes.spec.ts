@@ -19,8 +19,11 @@ const STAFF = '0190a000-0000-7000-8000-000000000071';
 function setup(roles: string[] = ['Moderator']) {
   const store: jest.Mocked<CatalogStore> = {
     listGroups: jest.fn().mockResolvedValue([GROUP]),
+    listTopics: jest.fn().mockResolvedValue([]),
     createGroup: jest.fn().mockResolvedValue({ kind: 'ok', value: GROUP }),
     updateGroup: jest.fn().mockResolvedValue({ kind: 'ok', value: GROUP }),
+    createTopic: jest.fn().mockResolvedValue({ kind: 'duplicate' }),
+    updateTopic: jest.fn().mockResolvedValue({ kind: 'stale' }),
   };
   const app = createApp({
     pool: { query: async () => ({ rows: [] }) },
@@ -67,14 +70,12 @@ describe('staff catalog routes', () => {
 
   it('maps a duplicate and a stale revision to 409, and a place edit to 400', async () => {
     const { app, store } = setup();
-    store.createGroup.mockResolvedValue({ kind: 'duplicate' });
-    const duplicate = await app
-      .post('/connect/staff/groups')
-      .send({ groupKey: 'landlords', kind: 'professional', name: 'Landlords' });
-    expect(duplicate.status).toBe(409);
-    store.updateGroup.mockResolvedValue({ kind: 'stale' });
+    const topic = await app
+      .post('/connect/staff/topics')
+      .send({ slug: 'moving-in', name: 'Moving in', kinds: ['city'] });
+    expect(topic.status).toBe(409);
     const stale = await app
-      .patch('/connect/staff/groups/landlords')
+      .patch('/connect/staff/topics/moving-in')
       .send({ revision: 1, open: false });
     expect(stale.status).toBe(409);
     store.updateGroup.mockResolvedValue({ kind: 'place-locked' });

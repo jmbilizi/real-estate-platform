@@ -15,6 +15,7 @@ const ROLES: Record<string, string[]> = {
 // The audit table is append-only, so each run uses new keys.
 const RUN = Date.now().toString(36);
 const GROUP = `catalog-group-${RUN}`;
+const TOPIC = `catalog-topic-${RUN}`;
 const CITY = 'md|place-catalog';
 
 describe('staff catalog', () => {
@@ -41,6 +42,7 @@ describe('staff catalog', () => {
     await pool.query('DELETE FROM connect.posts WHERE group_key IN ($1, $2)', [GROUP, CITY]);
     await pool.query('DELETE FROM connect.members WHERE account_id = $1', [MEMBER]);
     await pool.query('DELETE FROM connect.groups WHERE group_key IN ($1, $2)', [GROUP, CITY]);
+    await pool.query('DELETE FROM connect.topics WHERE slug = $1', [TOPIC]);
     await pool.query('SELECT connect.erase_catalog_audit_of(a) FROM unnest($1::uuid[]) a', [
       [STAFF, STAFF2],
     ]);
@@ -56,7 +58,7 @@ describe('staff catalog', () => {
     delete process.env['CONNECT_POSTING_ENABLED'];
   });
 
-  it('adds a group, then a member joins and posts, with no code change', async () => {
+  it('adds a group and a topic, then a member joins and posts, with no code change', async () => {
     const group = await app
       .post('/connect/staff/groups')
       .set(...as(STAFF))
@@ -68,11 +70,16 @@ describe('staff catalog', () => {
       });
     expect(group.status).toBe(201);
     expect(group.body).toMatchObject({ groupKey: GROUP, open: true, revision: 1, memberCount: 0 });
+    const topic = await app
+      .post('/connect/staff/topics')
+      .set(...as(STAFF))
+      .send({ slug: TOPIC, name: 'Catalog topic', kinds: ['professional'] });
+    expect(topic.status).toBe(201);
 
     const listed = await app.get('/connect/groups');
     expect(listed.body.groups.map((g: { groupKey: string }) => g.groupKey)).toContain(GROUP);
     const detail = await app.get(`/connect/groups/${GROUP}`);
-    expect(detail.body.groupKey).toBe(GROUP);
+    expect(detail.body.topics.map((t: { slug: string }) => t.slug)).toContain(TOPIC);
 
     await app
       .put(`/connect/groups/${GROUP}/membership`)
@@ -81,15 +88,19 @@ describe('staff catalog', () => {
     const post = await app
       .post(`/connect/groups/${GROUP}/posts`)
       .set(...as(MEMBER))
-      .send({ topic: 'moving-in', title: 'Hello', body: 'First post.' });
+      .send({ topic: TOPIC, title: 'Hello', body: 'First post.' });
     expect(post.status).toBe(201);
-    expect(post.body.topic).toEqual({ slug: 'moving-in', name: 'Moving in' });
+    expect(post.body.topic).toEqual({ slug: TOPIC, name: 'Catalog topic' });
 
     const staffList = await app.get('/connect/staff/groups').set(...as(STAFF));
     expect(
       staffList.body.groups.find((g: { groupKey: string }) => g.groupKey === GROUP),
     ).toMatchObject({
       memberCount: 1,
+      postCount: 1,
+    });
+    const staffTopics = await app.get('/connect/staff/topics').set(...as(STAFF));
+    expect(staffTopics.body.topics.find((t: { slug: string }) => t.slug === TOPIC)).toMatchObject({
       postCount: 1,
     });
   });
@@ -115,6 +126,11 @@ describe('staff catalog', () => {
       .set(...as(STAFF))
       .send({ groupKey: 'some-city', kind: 'city', name: 'City' });
     expect(city.status).toBe(400);
+    const slug = await app
+      .post('/connect/staff/topics')
+      .set(...as(STAFF))
+      .send({ slug: TOPIC, name: 'Twice', kinds: ['city'] });
+    expect(slug.status).toBe(409);
   });
 
   it('changes a group, gives 409 to the second of two edits, and audits each change', async () => {
@@ -167,6 +183,19 @@ describe('staff catalog', () => {
           .send({ revision: 1, open: false })
       ).status,
     ).toBe(404);
+  });
+
+  it('changes a topic and refuses a stale revision', async () => {
+    const edit = await app
+      .patch(`/connect/staff/topics/${TOPIC}`)
+      .set(...as(STAFF))
+      .send({ revision: 1, name: 'Renamed topic', kinds: ['professional', 'topic'], open: false });
+    expect(edit.body).toMatchObject({ name: 'Renamed topic', open: false, revision: 2 });
+    const stale = await app
+      .patch(`/connect/staff/topics/${TOPIC}`)
+      .set(...as(STAFF))
+      .send({ revision: 1, open: true });
+    expect(stale.status).toBe(409);
   });
 
   it('refuses an update and a delete of the audit table', async () => {
