@@ -1,7 +1,15 @@
 import express, { type Express } from 'express';
 import { NOT_FOUND_BODY } from '@social/contracts';
 import { createAccountErasureRouter } from './account-erasure/routes';
+import { createMembersRouter } from './members/routes';
+import { createMembersStore, type MembersStore } from './members/store';
 import { toOpenApiDocument } from './openapi/openapi';
+import { type PlaceDirectory, placeDirectoryFromEnv } from './places/property-places';
+import { type ContactsClient, contactsClientFromEnv } from './shared/account-contacts';
+import {
+  type IntrospectionClient,
+  introspectionClientFromEnv,
+} from './shared/account-introspection';
 import type { Queryable } from './shared/db';
 import { envInt } from './shared/env';
 import { errorBoundary } from './shared/error-boundary';
@@ -11,6 +19,11 @@ export interface CreateAppOptions {
   /** The key for `/internal/*`. Defaults to `ACCOUNT_SERVICE_INTERNAL_KEY`. */
   internalKey?: () => string | undefined;
   readyTimeoutMs?: number;
+  /** Each client defaults to the one that the environment configures. */
+  introspection?: IntrospectionClient;
+  contacts?: ContactsClient;
+  places?: PlaceDirectory;
+  membersStore?: MembersStore;
 }
 
 const OPEN_API_DOCUMENT = toOpenApiDocument();
@@ -56,6 +69,15 @@ export function createApp(options: CreateAppOptions): Express {
   });
 
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
+
+  app.use(
+    createMembersRouter({
+      store: options.membersStore ?? createMembersStore(pool),
+      places: options.places ?? placeDirectoryFromEnv(),
+      introspection: options.introspection ?? introspectionClientFromEnv(),
+      contacts: options.contacts ?? contactsClientFromEnv(),
+    }),
+  );
 
   app.use((_req, res) => {
     res.status(404).json(NOT_FOUND_BODY);
