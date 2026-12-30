@@ -58,6 +58,18 @@ describe('owner profile on a real database', () => {
     expect(await count('profiles')).toBeGreaterThanOrEqual(1);
   });
 
+  it('saves a place whose name has a space', async () => {
+    const saved = await api
+      .put('/profiles/me')
+      .set(as(OWNER))
+      .send({ ...body, servicePlaces: ['md|silver spring', 'dc|washington|capitol hill'] });
+    expect(saved.status).toBeLessThan(300);
+    const read = await api.get('/profiles/me').set(as(OWNER));
+    expect(read.body.profile.servicePlaces).toEqual(
+      expect.arrayContaining(['md|silver spring', 'dc|washington|capitol hill']),
+    );
+  });
+
   it('answers 401, 503 and 400', async () => {
     expect((await api.get('/profiles/me')).status).toBe(401);
     expect((await api.get('/profiles/me').set(as('down'))).status).toBe(503);

@@ -74,6 +74,15 @@ describe('public list on a real database', () => {
     expect(ids(res.body)).toEqual([a]);
   });
 
+  it('lists a professional of a place whose name has a space', async () => {
+    const id = await publish(OWNERS[0] as string, { servicePlaces: ['md|silver spring'] });
+    const res = await list('category=movers&place=md%7Csilver%20spring');
+    expect(res.status).toBe(200);
+    expect(ids(res.body)).toEqual([id]);
+    const plus = await list('category=movers&place=md%7Csilver+spring');
+    expect(ids(plus.body)).toEqual([id]);
+  });
+
   it('matches a neighborhood search to a professional who serves its city', async () => {
     const city = await publish(OWNERS[0] as string);
     const hood = await publish(OWNERS[1] as string, { servicePlaces: ['md|bethesda|woodmoor'] });
