@@ -6,7 +6,7 @@ jest.mock('@/app/api/_lib/listings-gateway', () => ({
   proxyListingsRead: jest.fn(),
 }));
 
-import { loadFreshness, loadPlaceRows, type Read, resolvePlace } from './load';
+import { loadConnectIndex, loadFreshness, loadPlaceRows, type Read, resolvePlace } from './load';
 
 const suggest = {
   suggestions: [{ kind: 'city', name: 'Alexandria', city: 'Alexandria', state: 'VA' }],
@@ -138,5 +138,35 @@ describe('loadFreshness', () => {
       })),
     ).toBeNull();
     expect(await loadFreshness(async () => null)).toBeNull();
+  });
+});
+
+describe('loadConnectIndex', () => {
+  it('orders neighborhoods by count then name and reads each city count', async () => {
+    const read: Read = async (path, q) => {
+      if (path === '/neighborhoods') {
+        return {
+          results: [row('B', 5), row('A', 5), row('C', 9, 'Bethesda', 'MD')],
+          total: 3,
+        };
+      }
+      return envelope([], q.get('city') === 'Bethesda' ? 30 : 80);
+    };
+    const index = await loadConnectIndex(read);
+    expect(
+      index.neighborhoods.status === 'ok' && index.neighborhoods.links.map((l) => l.name),
+    ).toEqual(['C', 'A', 'B']);
+    expect(
+      index.cities.status === 'ok' && index.cities.links.map((l) => [l.name, l.count]),
+    ).toEqual([
+      ['Alexandria, VA', 80],
+      ['Bethesda, MD', 30],
+    ]);
+  });
+
+  it('reports a failed read, not an empty list', async () => {
+    const index = await loadConnectIndex(async () => null);
+    expect(index.neighborhoods).toEqual({ status: 'failed' });
+    expect(index.cities).toEqual({ status: 'failed' });
   });
 });

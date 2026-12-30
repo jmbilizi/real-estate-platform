@@ -254,3 +254,60 @@ export async function loadCityNeighborhoods(
     .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.name.localeCompare(b.name));
   return { status: 'ok', links };
 }
+
+/** How many cities the index page reads a count for. */
+export const INDEX_CITY_COUNT_MAX = 8;
+export const INDEX_NEIGHBORHOODS_MAX = 24;
+
+export interface ConnectIndex {
+  readonly neighborhoods: PlaceLinks;
+  readonly cities: PlaceLinks;
+}
+
+/**
+ * The places on `/connect`. Neighborhoods come from one read, ordered by active listing count. The
+ * cities are the cities of those neighborhoods. Each city count is its own exact read, so a city
+ * count is never a sum of neighborhood counts.
+ */
+export async function loadConnectIndex(read: Read = gatewayRead): Promise<ConnectIndex> {
+  const rows = await readNeighborhoods(
+    read,
+    new URLSearchParams({ limit: String(INDEX_NEIGHBORHOODS_MAX) }),
+  );
+  if (!rows) return { neighborhoods: { status: 'failed' }, cities: { status: 'failed' } };
+
+  const neighborhoods = rows
+    .map((row) => toNeighborhoodLink(row, true))
+    .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.name.localeCompare(b.name));
+  const seen = new Map<string, { city: string; state: string }>();
+  for (const row of rows) {
+    const key = `${row.state}|${row.city}`.toLowerCase();
+    if (!seen.has(key)) seen.set(key, { city: row.city, state: row.state });
+  }
+  const candidates = [...seen.values()].slice(0, INDEX_CITY_COUNT_MAX);
+  const counted = await Promise.all(
+    candidates.map(async ({ city, state }) => {
+      const envelope = asEnvelope(
+        await read(
+          '/',
+          new URLSearchParams({ city, state, status: 'Active', page: '1', pageSize: '1' }),
+        ),
+      );
+      const place = cityPlace(city, state);
+      return {
+        name: place.label,
+        detail: null,
+        count: envelope?.total ?? null,
+        path: place.path,
+        key: place.key,
+      };
+    }),
+  );
+  const cities = [...counted].sort(
+    (a, b) => (b.count ?? -1) - (a.count ?? -1) || a.name.localeCompare(b.name),
+  );
+  return {
+    neighborhoods: { status: 'ok', links: neighborhoods },
+    cities: { status: 'ok', links: cities },
+  };
+}
