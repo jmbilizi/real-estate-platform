@@ -44,7 +44,12 @@ jest.mock('supertest', () => {
       {},
       {
         get: (_target, name) => {
-          if (name === 'then') return (...handlers) => send().then(...handlers);
+          if (['then', 'catch', 'finally'].includes(name)) {
+            return (...handlers) => send()[name](...handlers);
+          }
+          if (name === 'end') {
+            return (done) => void send().then((res) => done(null, res), done);
+          }
           return (...callArgs) => {
             calls.push([name, callArgs]);
             return proxy;
