@@ -10,11 +10,21 @@ const text = (max: number) =>
     .max(max)
     .refine((value) => !value.includes('\u0000'));
 
+/**
+ * The version of the provider that staff read: its `updatedAt`. A stale version gives 409 and
+ * changes nothing.
+ */
+const version = z.iso.datetime();
+
+export const approveBodySchema = z.strictObject({ updatedAt: version });
+
 /** A reject and an unpublish carry a reason. The owner reads it. */
-export const decisionReasonSchema = z.strictObject({ reason: text(500) });
+export const decisionReasonSchema = z.strictObject({ updatedAt: version, reason: text(500) });
 
 /** The result of a staff check, with the official register that staff used. */
 export const credentialCheckBodySchema = z.strictObject({
+  /** The `updatedAt` of the credential that staff read. */
+  updatedAt: version,
   result: credentialCheckResultSchema,
   register: text(120),
 });

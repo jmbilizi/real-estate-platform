@@ -36,6 +36,9 @@ exports.up = (pgm) => {
     'created_at',
   ]);
 
+  // The erase path finds the rows of a staff account by this column.
+  pgm.createIndex({ schema: 'services', name: 'service_provider_audit' }, 'actor_account_id');
+
   pgm.sql(`
     CREATE FUNCTION services.keep_provider_audit() RETURNS trigger LANGUAGE plpgsql AS $fn$
     BEGIN

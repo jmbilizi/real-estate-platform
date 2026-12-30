@@ -1,7 +1,13 @@
 import type { StaffDecision, StaffProvider } from '@services/contracts';
 import { type Database, inTransaction, type Queryable } from '../shared/db';
 import { CREDENTIAL_COLUMNS, type CredentialRow, toCredential } from './credentials-repository';
-import { COLUMNS, type ProviderRow, publishApproved, toOwnerProvider } from './repository';
+import {
+  COLUMNS,
+  NEXT_UPDATED_AT,
+  type ProviderRow,
+  publishApproved,
+  toOwnerProvider,
+} from './repository';
 
 const lockProvider = async (tx: Queryable, id: string): Promise<ProviderRow | undefined> =>
   (
@@ -83,7 +89,7 @@ export async function findForStaff(db: Queryable, id: string): Promise<StaffProv
   };
 }
 
-/** A category whose licence rule is `required` needs a licence of it that staff checked as valid. */
+/** A category whose licence rule is `required` needs a licence of it that staff checked as valid and that did not expire. */
 async function categoriesWithoutValidLicence(tx: Queryable, providerId: string): Promise<string[]> {
   const { rows } = await tx.query(
     `SELECT c.name FROM services.service_provider_categories pc
@@ -92,7 +98,8 @@ async function categoriesWithoutValidLicence(tx: Queryable, providerId: string):
         AND NOT EXISTS (
           SELECT 1 FROM services.service_provider_credentials cr
            WHERE cr.provider_id = pc.provider_id AND cr.category_id = pc.category_id
-             AND cr.kind = 'licence' AND cr.check_result = 'valid')
+             AND cr.kind = 'licence' AND cr.check_result = 'valid'
+             AND (cr.expires_on IS NULL OR cr.expires_on >= current_date))
       ORDER BY c.sort_order, c.name`,
     [providerId],
   );
@@ -101,7 +108,7 @@ async function categoriesWithoutValidLicence(tx: Queryable, providerId: string):
 
 export type DecisionResult =
   | { kind: 'done'; provider: StaffProvider }
-  | { kind: 'not_found' | 'own_provider' | 'wrong_status' }
+  | { kind: 'not_found' | 'own_provider' | 'stale' | 'wrong_status' }
   | { kind: 'unchecked_licence'; categories: string[] };
 
 /**
@@ -114,12 +121,14 @@ export function decide(
   staffAccountId: string,
   providerId: string,
   action: StaffDecision,
+  version: string,
   reason?: string,
 ): Promise<DecisionResult> {
   return inTransaction(db, async (tx): Promise<DecisionResult> => {
     const row = await lockProvider(tx, providerId);
     if (!row) return { kind: 'not_found' };
     if (row.account_id === staffAccountId) return { kind: 'own_provider' };
+    if (row.updated_at.toISOString() !== version) return { kind: 'stale' };
     const allowed = action === 'unpublish' ? row.is_public : row.status === 'pending_review';
     if (!allowed) return { kind: 'wrong_status' };
     if (action === 'approve') {
@@ -130,7 +139,8 @@ export function decide(
       const unpublish = action === 'unpublish';
       await tx.query(
         `UPDATE services.service_providers
-            SET status = $2, staff_reason = $3, is_public = is_public AND NOT $4, updated_at = now()
+            SET status = $2, staff_reason = $3, is_public = is_public AND NOT $4,
+                updated_at = ${NEXT_UPDATED_AT}
           WHERE id = $1`,
         [row.id, unpublish ? 'unpublished' : 'rejected', reason ?? null, unpublish],
       );
@@ -142,7 +152,7 @@ export function decide(
 
 export type CheckResult =
   | { kind: 'done'; provider: StaffProvider }
-  | { kind: 'not_found' | 'own_provider' };
+  | { kind: 'not_found' | 'own_provider' | 'stale' };
 
 /** Records the check of one credential. The date is the time of the call. */
 export function checkCredential(
@@ -150,6 +160,7 @@ export function checkCredential(
   staffAccountId: string,
   providerId: string,
   credentialId: string,
+  version: string,
   result: 'valid' | 'invalid',
   register: string,
 ): Promise<CheckResult> {
@@ -157,13 +168,24 @@ export function checkCredential(
     const row = await lockProvider(tx, providerId);
     if (!row) return { kind: 'not_found' };
     if (row.account_id === staffAccountId) return { kind: 'own_provider' };
-    const updated = await tx.query(
+    const current = (
+      (
+        await tx.query(
+          `SELECT updated_at FROM services.service_provider_credentials
+            WHERE id = $1 AND provider_id = $2 FOR UPDATE`,
+          [credentialId, row.id],
+        )
+      ).rows as { updated_at: Date }[]
+    )[0];
+    if (!current) return { kind: 'not_found' };
+    if (current.updated_at.toISOString() !== version) return { kind: 'stale' };
+    await tx.query(
       `UPDATE services.service_provider_credentials
-          SET check_result = $3, checked_at = now(), check_register = $4
-        WHERE id = $2 AND provider_id = $1 RETURNING id`,
-      [row.id, credentialId, result, register],
+          SET check_result = $2, checked_at = now(), check_register = $3,
+              updated_at = ${NEXT_UPDATED_AT}
+        WHERE id = $1`,
+      [credentialId, result, register],
     );
-    if (updated.rows.length === 0) return { kind: 'not_found' };
     await audit(tx, row.id, staffAccountId, 'check_credential', credentialId, { result, register });
     return { kind: 'done', provider: (await findForStaff(tx, row.id)) as StaffProvider };
   });

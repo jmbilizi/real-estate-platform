@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  approveBodySchema,
   credentialCheckBodySchema,
   decisionReasonSchema,
   errorBody,
@@ -15,6 +16,7 @@ import { checkCredential, decide, findForStaff, listPending } from './staff-repo
 const NOT_FOUND = errorBody('not_found', 'The provider does not exist.');
 const OWN = errorBody('forbidden', 'Staff cannot decide on their own provider.');
 const WRONG_STATUS = errorBody('conflict', 'The provider is not in a status for this decision.');
+const STALE = errorBody('conflict', 'Another change came first. Read the provider again.');
 const INVALID = errorBody('invalid_request', 'The request is not valid.');
 const id = z.uuid();
 
@@ -55,14 +57,18 @@ export function createStaffProviderRouter({
       asyncRoute(async (req, res) => {
         const parsed = id.safeParse(req.params.id);
         if (!parsed.success) return res.status(404).json(NOT_FOUND);
-        const body = decisionReasonSchema.safeParse(req.body);
-        if (action !== 'approve' && !body.success) return res.status(400).json(INVALID);
-        const reason = body.success ? body.data.reason : undefined;
+        const body =
+          action === 'approve'
+            ? approveBodySchema.safeParse(req.body)
+            : decisionReasonSchema.safeParse(req.body);
+        if (!body.success) return res.status(400).json(INVALID);
+        const { updatedAt, reason } = body.data as { updatedAt: string; reason?: string };
         const result = await decide(
           pool,
           staffCallerOf(res).accountId,
           parsed.data,
           action,
+          updatedAt,
           reason,
         );
         switch (result.kind) {
@@ -72,6 +78,8 @@ export function createStaffProviderRouter({
             return res.status(404).json(NOT_FOUND);
           case 'own_provider':
             return res.status(403).json(OWN);
+          case 'stale':
+            return res.status(409).json(STALE);
           case 'wrong_status':
             return res.status(409).json(WRONG_STATUS);
           case 'unchecked_licence':
@@ -104,10 +112,12 @@ export function createStaffProviderRouter({
         staffCallerOf(res).accountId,
         ids.data.id,
         ids.data.credentialId,
+        body.data.updatedAt,
         body.data.result,
         body.data.register,
       );
       if (result.kind === 'done') return res.status(200).json(result.provider);
+      if (result.kind === 'stale') return res.status(409).json(STALE);
       return result.kind === 'own_provider'
         ? res.status(403).json(OWN)
         : res.status(404).json(NOT_FOUND);

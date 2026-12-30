@@ -62,8 +62,20 @@ describe('staff review of providers on a real database', () => {
     expect(sent.status).toBe(200);
     return saved.body.id as string;
   };
-  const staff = (id: string, action: string, body?: object, who = admin): request.Test =>
-    api.post(`/services/staff/providers/${id}/${action}`).set(who).send(body);
+  /** A decision with the version that staff read, unless the body sets another one. */
+  const staff = async (
+    id: string,
+    action: string,
+    body: object = {},
+    who = admin,
+  ): Promise<request.Response> => {
+    const read = await api.get(`/services/staff/providers/${id}`).set(who);
+    const updatedAt = (read.body as { updatedAt?: string }).updatedAt ?? new Date(0).toISOString();
+    return api
+      .post(`/services/staff/providers/${id}/${action}`)
+      .set(who)
+      .send({ updatedAt, ...body });
+  };
 
   beforeAll(async () => {
     cleaning = await setOpenForProviders(api, admin, 'cleaning', true);
@@ -120,11 +132,28 @@ describe('staff review of providers on a real database', () => {
       .credentials[0] as { id: string; number: string };
     expect(credential.number).toBe('MD-1');
     const url = `/services/staff/providers/${id}/credentials/${credential.id}/check`;
+    const checkBody = async (result: string): Promise<object> => ({
+      updatedAt: (
+        (await api.get(`/services/staff/providers/${id}`).set(admin)).body.credentials[0] as {
+          updatedAt: string;
+        }
+      ).updatedAt,
+      result,
+      register: 'MD DLLR',
+    });
     expect(
-      (await api.post(url).set(admin).send({ result: 'invalid', register: 'MD DLLR' })).status,
+      (
+        await api
+          .post(url)
+          .set(admin)
+          .send(await checkBody('invalid'))
+      ).status,
     ).toBe(200);
     expect((await staff(id, 'approve')).status).toBe(409);
-    const checked = await api.post(url).set(mod).send({ result: 'valid', register: 'MD DLLR' });
+    const checked = await api
+      .post(url)
+      .set(mod)
+      .send(await checkBody('valid'));
     expect(checked.body.credentials[0]).toMatchObject({
       checkResult: 'valid',
       checkRegister: 'MD DLLR',
@@ -194,5 +223,64 @@ describe('staff review of providers on a real database', () => {
     expect(row.actor_account_id).toBeNull();
     await api.delete(`/internal/account/${OWNER}/data`).set('X-Internal-Key', KEY);
     expect(await audit()).toEqual([]);
+  });
+
+  it('refuses an approve on a version staff did not read, and changes nothing', async () => {
+    const id = await submit([cleaning]);
+    const read = (await api.get(`/services/staff/providers/${id}`).set(admin)).body.updatedAt;
+    await staff(id, 'reject', { reason: 'Add your address.' }, mod);
+    await api
+      .put('/services/providers/me')
+      .set(as(OWNER))
+      .send(profile([cleaning], { about: 'Edited.' }));
+    await api.post('/services/providers/me/submit').set(as(OWNER));
+    const stale = await staff(id, 'approve', { updatedAt: read });
+    expect(stale.status).toBe(409);
+    const now = (await api.get(`/services/staff/providers/${id}`).set(admin)).body;
+    expect(now).toMatchObject({ status: 'pending_review', isPublic: false });
+    expect(await audit()).toEqual(['reject']);
+    expect((await staff(id, 'approve')).status).toBe(200);
+  });
+
+  it('refuses a check on a credential that changed after staff read it', async () => {
+    const id = await submit([plumbing], true);
+    const detail = (await api.get(`/services/staff/providers/${id}`).set(admin)).body;
+    const credential = detail.credentials[0] as { id: string; updatedAt: string };
+    await staff(id, 'reject', { reason: 'Check the number.' });
+    await api
+      .put(`/services/providers/me/credentials/${credential.id}`)
+      .set(as(OWNER))
+      .send({ type: 'Master plumber', number: 'MD-77' });
+    await api.post('/services/providers/me/submit').set(as(OWNER));
+    const url = `/services/staff/providers/${id}/credentials/${credential.id}/check`;
+    const stale = await api
+      .post(url)
+      .set(admin)
+      .send({ updatedAt: credential.updatedAt, result: 'valid', register: 'MD DLLR' });
+    expect(stale.status).toBe(409);
+    const row = (
+      await pool.query(
+        'SELECT check_result FROM services.service_provider_credentials WHERE id = $1',
+        [credential.id],
+      )
+    ).rows[0] as { check_result: string | null };
+    expect(row.check_result).toBeNull();
+  });
+
+  it('does not count a checked licence that expired', async () => {
+    const id = await submit([plumbing], true);
+    const credential = (await api.get(`/services/staff/providers/${id}`).set(admin)).body
+      .credentials[0] as { id: string; updatedAt: string };
+    await api
+      .post(`/services/staff/providers/${id}/credentials/${credential.id}/check`)
+      .set(admin)
+      .send({ updatedAt: credential.updatedAt, result: 'valid', register: 'MD DLLR' });
+    await pool.query(
+      'UPDATE services.service_provider_credentials SET expires_on = current_date - 1 WHERE id = $1',
+      [credential.id],
+    );
+    const refused = await staff(id, 'approve');
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.message).toContain('Plumbing');
   });
 });
