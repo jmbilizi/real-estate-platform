@@ -3,6 +3,8 @@ import { NOT_FOUND_BODY } from '@social/contracts';
 import { createAccountErasureRouter } from './account-erasure/routes';
 import { createGroupsRouter } from './groups/routes';
 import { createGroupsStore, type GroupsStore } from './groups/store';
+import { createTopicsRouter } from './topics/routes';
+import { createTopicsStore, type TopicsStore } from './topics/store';
 import { createMembersRouter } from './members/routes';
 import { createMembersStore, type MembersStore } from './members/store';
 import { toOpenApiDocument } from './openapi/openapi';
@@ -27,6 +29,7 @@ export interface CreateAppOptions {
   places?: PlaceDirectory;
   membersStore?: MembersStore;
   groupsStore?: GroupsStore;
+  topicsStore?: TopicsStore;
 }
 
 const OPEN_API_DOCUMENT = toOpenApiDocument();
@@ -75,6 +78,7 @@ export function createApp(options: CreateAppOptions): Express {
 
   const groupsStore = options.groupsStore ?? createGroupsStore(pool);
   app.use(createGroupsRouter({ store: groupsStore }));
+  app.use(createTopicsRouter({ store: options.topicsStore ?? createTopicsStore(pool) }));
   app.use(
     createMembersRouter({
       store: options.membersStore ?? createMembersStore(pool),

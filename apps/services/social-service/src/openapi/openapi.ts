@@ -4,6 +4,7 @@ import {
   groupsResponseSchema,
   joinGroupRequestSchema,
   memberResponseSchema,
+  topicsResponseSchema,
   updateMemberRequestSchema,
 } from '@social/contracts';
 
@@ -76,6 +77,23 @@ export function toOpenApiDocument(): OpenApiDocument {
           responses: { '200': json('GroupsResponse') },
         },
       },
+      '/connect/topics': {
+        get: {
+          summary:
+            'The open topics, in order. The optional kind keeps the topics that a group kind uses. No sign-in needed.',
+          parameters: [
+            {
+              name: 'kind',
+              in: 'query',
+              schema: { type: 'string', enum: ['city', 'neighborhood', 'professional', 'topic'] },
+            },
+          ],
+          responses: {
+            '200': json('TopicsResponse'),
+            '400': ERROR_RESPONSE('The kind is not valid.'),
+          },
+        },
+      },
       '/connect/groups/{groupKey}/membership': {
         put: {
           summary:
@@ -103,6 +121,7 @@ export function toOpenApiDocument(): OpenApiDocument {
         ErrorBody: schema(errorBodySchema),
         MemberResponse: schema(memberResponseSchema),
         GroupsResponse: schema(groupsResponseSchema),
+        TopicsResponse: schema(topicsResponseSchema),
         UpdateMemberRequest: schema(updateMemberRequestSchema),
         JoinGroupRequest: schema(joinGroupRequestSchema),
       },
