@@ -274,7 +274,7 @@ export async function publishApproved(tx: Queryable, providerId: string): Promis
     `UPDATE services.service_providers
         SET published = draft, is_public = true, status = 'approved', staff_reason = NULL,
             updated_at = now()
-      WHERE id = $1`,
+      WHERE id = $1 AND status = 'pending_review'`,
     [providerId],
   );
   await setCategories(tx, providerId, 'published', await currentCategoryIds(tx, providerId));

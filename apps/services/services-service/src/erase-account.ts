@@ -8,6 +8,13 @@ import { type Database, inTransaction } from './shared/db';
 export function eraseAccount(db: Database, accountId: string): Promise<number> {
   return inTransaction(db, async (tx) => {
     const count = (rows: unknown[]): number => rows.length;
+    // Lets this transaction change the append-only provider audit. The setting ends with it.
+    await tx.query("SELECT set_config('services.erasing', 'on', true)");
+    const staff = await tx.query(
+      `UPDATE services.service_provider_audit SET actor_account_id = NULL
+       WHERE actor_account_id = $1 RETURNING id`,
+      [accountId],
+    );
     const actor = await tx.query(
       `UPDATE services.service_category_audit SET actor_account_id = NULL
        WHERE actor_account_id = $1 RETURNING id`,
@@ -17,6 +24,6 @@ export function eraseAccount(db: Database, accountId: string): Promise<number> {
       'DELETE FROM services.service_providers WHERE account_id = $1 RETURNING id',
       [accountId],
     );
-    return count(actor.rows) + count(providers.rows);
+    return count(actor.rows) + count(staff.rows) + count(providers.rows);
   });
 }

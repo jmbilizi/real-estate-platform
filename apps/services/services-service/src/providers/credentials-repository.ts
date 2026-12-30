@@ -1,7 +1,7 @@
 import type { CredentialChange, CredentialInput, OwnerCredential } from '@services/contracts';
 import type { Queryable } from '../shared/db';
 
-interface CredentialRow {
+export interface CredentialRow {
   id: string;
   category_id: string;
   kind: OwnerCredential['kind'];
@@ -11,12 +11,13 @@ interface CredentialRow {
   expires_on: string | null;
   check_result: OwnerCredential['checkResult'];
   checked_at: Date | null;
+  check_register: string | null;
 }
 
-const COLUMNS = `id, category_id, kind, type, number, state,
-  to_char(expires_on, 'YYYY-MM-DD') AS expires_on, check_result, checked_at`;
+export const CREDENTIAL_COLUMNS = `id, category_id, kind, type, number, state,
+  to_char(expires_on, 'YYYY-MM-DD') AS expires_on, check_result, checked_at, check_register`;
 
-const toCredential = (r: CredentialRow): OwnerCredential => ({
+export const toCredential = (r: CredentialRow): OwnerCredential => ({
   id: r.id,
   categoryId: r.category_id,
   kind: r.kind,
@@ -26,6 +27,7 @@ const toCredential = (r: CredentialRow): OwnerCredential => ({
   expiresOn: r.expires_on,
   checkResult: r.check_result,
   checkedAt: r.checked_at ? r.checked_at.toISOString() : null,
+  checkRegister: r.check_register,
 });
 
 /** The provider of one account, or null. Every credential route starts here, so another account sees 404. */
@@ -46,7 +48,7 @@ export async function listCredentials(
   const providerId = await providerIdOf(db, accountId);
   if (!providerId) return null;
   const { rows } = await db.query(
-    `SELECT ${COLUMNS} FROM services.service_provider_credentials
+    `SELECT ${CREDENTIAL_COLUMNS} FROM services.service_provider_credentials
       WHERE provider_id = $1 ORDER BY created_at, id`,
     [providerId],
   );
@@ -70,7 +72,7 @@ export async function addCredential(
   const { rows } = await db.query(
     `INSERT INTO services.service_provider_credentials
        (provider_id, category_id, kind, type, number, state, expires_on)
-     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${COLUMNS}`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${CREDENTIAL_COLUMNS}`,
     [
       providerId,
       input.categoryId,
@@ -101,8 +103,11 @@ export async function changeCredential(
        checked_at = CASE WHEN (type, number, state, expires_on)
                             IS NOT DISTINCT FROM ($3::text, $4::text, $5::text, $6::date)
                     THEN checked_at END,
+       check_register = CASE WHEN (type, number, state, expires_on)
+                                IS NOT DISTINCT FROM ($3::text, $4::text, $5::text, $6::date)
+                        THEN check_register END,
        type = $3, number = $4, state = $5, expires_on = $6::date, updated_at = now()
-     WHERE id = $1 AND provider_id = $2 RETURNING ${COLUMNS}`,
+     WHERE id = $1 AND provider_id = $2 RETURNING ${CREDENTIAL_COLUMNS}`,
     [id, providerId, change.type, change.number, change.state ?? null, change.expiresOn ?? null],
   );
   const row = (rows as CredentialRow[])[0];

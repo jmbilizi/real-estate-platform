@@ -2,7 +2,9 @@ import { z } from 'zod';
 import {
   createCategoryBodySchema,
   credentialChangeSchema,
+  credentialCheckBodySchema,
   credentialInputSchema,
+  decisionReasonSchema,
   errorBodySchema,
   ownerCredentialListSchema,
   ownerCredentialSchema,
@@ -11,6 +13,8 @@ import {
   publicCategoryListSchema,
   staffCategoryListSchema,
   staffCategorySchema,
+  staffProviderSchema,
+  staffQueueSchema,
   updateCategoryBodySchema,
 } from '@services/contracts';
 
@@ -170,6 +174,81 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/services/staff/providers': {
+        get: {
+          summary: 'The providers in pending_review, oldest first, with the time each one waits.',
+          responses: { '200': json('StaffQueue'), ...STAFF_ERRORS },
+        },
+      },
+      '/services/staff/providers/{id}': {
+        get: {
+          summary: 'A provider as staff review it: working copy, categories and credentials.',
+          responses: {
+            '200': json('StaffProvider'),
+            '404': error('No such provider.'),
+            ...STAFF_ERRORS,
+          },
+        },
+      },
+      '/services/staff/providers/{id}/approve': {
+        post: {
+          summary:
+            'Approve a provider in pending_review. The working copy becomes the public copy.',
+          responses: {
+            ...STAFF_ERRORS,
+            '200': json('StaffProvider'),
+            '403': error('Staff cannot decide on their own provider.'),
+            '404': error('No such provider.'),
+            '409': error(
+              'Not pending_review, or no valid checked licence for a required category.',
+            ),
+          },
+        },
+      },
+      '/services/staff/providers/{id}/reject': {
+        post: {
+          summary: 'Reject a provider in pending_review. The owner reads the reason.',
+          requestBody: { required: true, content: { 'application/json': ref('DecisionReason') } },
+          responses: {
+            ...STAFF_ERRORS,
+            '200': json('StaffProvider'),
+            '400': error('The reason is missing.'),
+            '403': error('Staff cannot decide on their own provider.'),
+            '404': error('No such provider.'),
+            '409': error('The provider is not pending_review.'),
+          },
+        },
+      },
+      '/services/staff/providers/{id}/unpublish': {
+        post: {
+          summary: 'Take a public provider off the public list. The owner reads the reason.',
+          requestBody: { required: true, content: { 'application/json': ref('DecisionReason') } },
+          responses: {
+            ...STAFF_ERRORS,
+            '200': json('StaffProvider'),
+            '400': error('The reason is missing.'),
+            '403': error('Staff cannot decide on their own provider.'),
+            '404': error('No such provider.'),
+            '409': error('The provider is not public.'),
+          },
+        },
+      },
+      '/services/staff/providers/{id}/credentials/{credentialId}/check': {
+        post: {
+          summary: 'Record the check of one credential: result and official register.',
+          requestBody: {
+            required: true,
+            content: { 'application/json': ref('CredentialCheck') },
+          },
+          responses: {
+            ...STAFF_ERRORS,
+            '200': json('StaffProvider'),
+            '400': error('The result or the register is not valid.'),
+            '403': error('Staff cannot check the credential of their own provider.'),
+            '404': error('No such provider or credential.'),
+          },
+        },
+      },
     },
     components: {
       schemas: {
@@ -184,6 +263,10 @@ export function toOpenApiDocument(): OpenApiDocument {
         CredentialInput: schema(credentialInputSchema, 'input'),
         CredentialChange: schema(credentialChangeSchema, 'input'),
         OwnerCredential: schema(ownerCredentialSchema),
+        StaffQueue: schema(staffQueueSchema),
+        StaffProvider: schema(staffProviderSchema),
+        DecisionReason: schema(decisionReasonSchema, 'input'),
+        CredentialCheck: schema(credentialCheckBodySchema, 'input'),
         OwnerCredentialList: schema(ownerCredentialListSchema),
       },
     },

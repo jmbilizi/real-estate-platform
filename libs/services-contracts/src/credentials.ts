@@ -44,6 +44,7 @@ export const ownerCredentialSchema = z.object({
   expiresOn: z.iso.date().nullable(),
   checkResult: credentialCheckResultSchema.nullable(),
   checkedAt: z.iso.datetime().nullable(),
+  checkRegister: z.string().nullable(),
 });
 export type OwnerCredential = z.infer<typeof ownerCredentialSchema>;
 
