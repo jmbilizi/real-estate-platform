@@ -24,6 +24,8 @@ export const publicChildCategorySchema = z.object({
   icon: z.string(),
   engagementModel: engagementModelSchema,
   licenceRule: licenceRuleSchema,
+  /** The providers do or sell a real estate settlement service. A page shows the referral disclosure (RESPA). */
+  settlementService: z.boolean(),
 });
 export const publicCategorySchema = publicChildCategorySchema.extend({
   children: z.array(publicChildCategorySchema),
@@ -55,6 +57,7 @@ const editable = {
   parentId: z.uuid().nullable(),
   engagementModel: engagementModelSchema,
   licenceRule: licenceRuleSchema,
+  settlementService: z.boolean(),
   openForProviders: z.boolean(),
   openForConsumers: z.boolean(),
 };
@@ -69,6 +72,7 @@ export const createCategoryBodySchema = z.strictObject({
   sortOrder: editable.sortOrder.default(0),
   parentId: editable.parentId.default(null),
   licenceRule: editable.licenceRule.default('none'),
+  settlementService: editable.settlementService.default(false),
   openForProviders: editable.openForProviders.default(false),
   openForConsumers: editable.openForConsumers.default(false),
 });

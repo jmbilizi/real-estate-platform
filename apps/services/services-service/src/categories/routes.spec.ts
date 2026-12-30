@@ -10,6 +10,7 @@ const ROW = {
   parent_id: null,
   engagement_model: 'booking',
   licence_rule: 'none',
+  settlement_service: false,
 };
 const CHILD = {
   ...ROW,
@@ -31,6 +32,7 @@ describe('GET /services/categories', () => {
     expect(first.body.categories[0].children.map((child: { slug: string }) => child.slug)).toEqual([
       'kid',
     ]);
+    expect(first.body.categories[0]).toMatchObject({ settlementService: false });
     expect(first.body.categories[0]).not.toHaveProperty('parent_id');
     expect(first.headers['cache-control']).toBe('public, max-age=60');
     const etag = String(first.headers['etag']);

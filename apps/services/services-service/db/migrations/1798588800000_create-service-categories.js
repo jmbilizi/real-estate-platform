@@ -3,10 +3,11 @@
  * starts it: a row that exists is never overwritten. The 13 categories and the work types of
  * PRD 5.1 are the first rows.
  *
- * Flags of the first rows: a category that routes a person to a lender, an agent or another
- * regulated professional stays closed to consumers until the broker approves the referral
- * disclosure (RESPA, PRD 6). No category is open to providers until the provider application
- * ships. Staff change a flag with one call.
+ * Flags of the first rows: every category is open to consumers (PRD 5.1). No category is open to
+ * providers until the provider application ships. `settlement_service` marks a category whose
+ * providers do a real estate settlement service or sell one (RESPA, PRD 6.4): agents, lenders,
+ * attorneys, inspectors, appraisers and insurance. A page shows the referral disclosure for it.
+ * Staff change a flag with one call.
  */
 
 const text = (value) => `'${value.replace(/'/g, "''")}'`;
@@ -28,7 +29,7 @@ const HOME_WORK = [
   ['roofing', 'Roofing', 'Roof repair and replacement.', 'home', 'optional'],
 ];
 
-// [slug, name, summary, icon, engagement model, licence rule, open for consumers]
+// [slug, name, summary, icon, engagement model, licence rule, settlement service]
 const ROOTS = [
   [
     'buyer-seller-agents',
@@ -37,7 +38,7 @@ const ROOTS = [
     'users',
     'lead',
     'required',
-    false,
+    true,
   ],
   [
     'mortgage-finance',
@@ -46,7 +47,7 @@ const ROOTS = [
     'landmark',
     'lead',
     'required',
-    false,
+    true,
   ],
   [
     'real-estate-attorneys',
@@ -55,7 +56,7 @@ const ROOTS = [
     'scale',
     'lead',
     'required',
-    false,
+    true,
   ],
   [
     'home-inspectors',
@@ -64,7 +65,7 @@ const ROOTS = [
     'search',
     'booking',
     'required',
-    false,
+    true,
   ],
   [
     'appraisers',
@@ -73,9 +74,9 @@ const ROOTS = [
     'clipboard',
     'booking',
     'required',
-    false,
+    true,
   ],
-  ['cleaning', 'Cleaning', 'Book a cleaning for a home.', 'sparkles', 'booking', 'none', true],
+  ['cleaning', 'Cleaning', 'Book a cleaning for a home.', 'sparkles', 'booking', 'none', false],
   [
     'photographers-stagers',
     'Photographers & Stagers',
@@ -83,7 +84,7 @@ const ROOTS = [
     'camera',
     'booking',
     'none',
-    true,
+    false,
   ],
   [
     'contractors-renovations',
@@ -92,7 +93,7 @@ const ROOTS = [
     'hammer',
     'quote',
     'required',
-    true,
+    false,
   ],
   [
     'movers-logistics',
@@ -101,7 +102,7 @@ const ROOTS = [
     'truck',
     'quote',
     'optional',
-    true,
+    false,
   ],
   [
     'home-maintenance-repair',
@@ -110,7 +111,7 @@ const ROOTS = [
     'tool',
     'booking',
     'optional',
-    true,
+    false,
   ],
   [
     'home-insurance-refinancing',
@@ -119,7 +120,7 @@ const ROOTS = [
     'shield',
     'lead',
     'required',
-    false,
+    true,
   ],
   [
     'property-tax-appeal-valuation',
@@ -137,7 +138,7 @@ const ROOTS = [
     'compass',
     'mentorship',
     'none',
-    true,
+    false,
   ],
 ];
 
@@ -156,6 +157,7 @@ exports.up = (pgm) => {
       licence_rule: { type: 'text', notNull: true, default: 'none' },
       open_for_providers: { type: 'boolean', notNull: true, default: false },
       open_for_consumers: { type: 'boolean', notNull: true, default: false },
+      settlement_service: { type: 'boolean', notNull: true, default: false },
       // Milliseconds, so that the JSON round trip of a version is exact.
       created_at: {
         type: 'timestamptz',
@@ -182,10 +184,10 @@ exports.up = (pgm) => {
   pgm.createIndex({ schema: 'services', name: 'service_categories' }, ['parent_id', 'sort_order']);
 
   const root = (r, i) =>
-    `(${text(r[0])}, ${text(r[1])}, ${text(r[2])}, ${text(r[3])}, ${(i + 1) * 10}, ${text(r[4])}, ${text(r[5])}, ${r[6]})`;
+    `(${text(r[0])}, ${text(r[1])}, ${text(r[2])}, ${text(r[3])}, ${(i + 1) * 10}, ${text(r[4])}, ${text(r[5])}, ${r[6]}, true)`;
   pgm.sql(`
     INSERT INTO services.service_categories
-      (slug, name, summary, icon, sort_order, engagement_model, licence_rule, open_for_consumers)
+      (slug, name, summary, icon, sort_order, engagement_model, licence_rule, settlement_service, open_for_consumers)
     VALUES
     ${ROOTS.map(root).join(',\n    ')}
     ON CONFLICT (slug) DO NOTHING;

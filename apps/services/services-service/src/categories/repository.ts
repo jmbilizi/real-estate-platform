@@ -12,7 +12,8 @@ type StaffCategory = z.infer<typeof staffCategorySchema>;
 
 const TABLE = 'services.service_categories';
 const COLUMNS = `id, slug, name, summary, icon, parent_id, sort_order, engagement_model,
-  licence_rule, open_for_providers, open_for_consumers, created_at, updated_at`;
+  licence_rule, settlement_service, open_for_providers, open_for_consumers, created_at,
+  updated_at`;
 
 interface Row {
   id: string;
@@ -24,6 +25,7 @@ interface Row {
   sort_order: number;
   engagement_model: StaffCategory['engagementModel'];
   licence_rule: StaffCategory['licenceRule'];
+  settlement_service: boolean;
   open_for_providers: boolean;
   open_for_consumers: boolean;
   created_at: Date;
@@ -40,6 +42,7 @@ const toStaff = (row: Row): StaffCategory => ({
   sortOrder: row.sort_order,
   engagementModel: row.engagement_model,
   licenceRule: row.licence_rule,
+  settlementService: row.settlement_service,
   openForProviders: row.open_for_providers,
   openForConsumers: row.open_for_consumers,
   createdAt: row.created_at.toISOString(),
@@ -54,6 +57,7 @@ const toPublic = (row: Row): Omit<PublicCategory, 'children'> => ({
   icon: row.icon,
   engagementModel: row.engagement_model,
   licenceRule: row.licence_rule,
+  settlementService: row.settlement_service,
 });
 
 /** Categories that consumers can use, with their open children. A closed parent hides its children. */
@@ -86,11 +90,11 @@ export async function createCategory(
   const { rows } = await pool.query(
     `WITH created AS (
        INSERT INTO ${TABLE} (slug, name, summary, icon, parent_id, sort_order, engagement_model,
-         licence_rule, open_for_providers, open_for_consumers)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *),
+         licence_rule, settlement_service, open_for_providers, open_for_consumers)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *),
      audit AS (
        INSERT INTO services.service_category_audit (category_id, actor_account_id, action, new_values)
-       SELECT id, $11, 'create', to_jsonb(created.*) FROM created)
+       SELECT id, $12, 'create', to_jsonb(created.*) FROM created)
      SELECT ${COLUMNS} FROM created`,
     [
       body.slug,
@@ -101,6 +105,7 @@ export async function createCategory(
       body.sortOrder,
       body.engagementModel,
       body.licenceRule,
+      body.settlementService,
       body.openForProviders,
       body.openForConsumers,
       actorId,
@@ -117,6 +122,7 @@ const SETTABLE = {
   sortOrder: 'sort_order',
   engagementModel: 'engagement_model',
   licenceRule: 'licence_rule',
+  settlementService: 'settlement_service',
   openForProviders: 'open_for_providers',
   openForConsumers: 'open_for_consumers',
 } as const;

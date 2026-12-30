@@ -131,7 +131,7 @@ describe('service categories on a real database', () => {
     await app
       .patch(`/services/staff/categories/${row.id}`)
       .set(admin)
-      .send({ updatedAt: row.updatedAt, name: 'Renamed' });
+      .send({ updatedAt: row.updatedAt, name: 'Renamed', settlementService: true });
     const { rows } = await pool.query(
       'SELECT action, actor_account_id, old_values, new_values FROM services.service_category_audit WHERE category_id = $1 ORDER BY id',
       [row.id],
@@ -144,5 +144,9 @@ describe('service categories on a real database', () => {
     });
     expect(rows[1]).toMatchObject({ action: 'update', actor_account_id: ADMIN_ID });
     expect([rows[1].old_values.name, rows[1].new_values.name]).toEqual([row.name, 'Renamed']);
+    expect([rows[1].old_values.settlement_service, rows[1].new_values.settlement_service]).toEqual([
+      false,
+      true,
+    ]);
   });
 });
