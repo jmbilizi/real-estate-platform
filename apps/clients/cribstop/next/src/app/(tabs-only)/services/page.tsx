@@ -1,6 +1,7 @@
 'use client';
 
 import { Check, ClipboardList } from 'lucide-react';
+import Link from 'next/link';
 import { BRAND } from '@/lib/brand';
 import { SERVICE_CATEGORIES } from '@/lib/services/categories';
 import { useWaitlist } from '@/lib/useWaitlist';
@@ -66,9 +67,6 @@ export default function ServicesPage() {
           <p className="mx-auto mt-3 max-w-2xl text-lg text-ink-muted">
             {PILLAR} will cover these jobs. {PILLAR} is not open yet.
           </p>
-          <p className="mx-auto mt-3 max-w-2xl text-sm font-medium text-ink">
-            No professionals are listed yet.
-          </p>
         </div>
       </section>
 
@@ -82,10 +80,13 @@ export default function ServicesPage() {
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {SERVICE_CATEGORIES.map((c) => (
             <li key={c.id}>
-              <div className="flex h-full flex-col rounded-lg border border-surface-border bg-white p-5">
+              <Link
+                href={`/services/${c.id}`}
+                className="flex h-full min-h-11 flex-col rounded-lg border border-surface-border bg-white p-5 hover:border-brand"
+              >
                 <span className="text-base font-semibold text-ink">{c.label}</span>
                 <span className="mt-1 text-sm text-ink-muted">{c.summary}</span>
-              </div>
+              </Link>
             </li>
           ))}
         </ul>

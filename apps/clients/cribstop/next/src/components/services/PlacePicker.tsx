@@ -12,12 +12,23 @@ interface Props {
   /** Labels of places picked in this visit. A key not in the map reads from the key itself. */
   labels: Readonly<Record<string, string>>;
   disabled?: boolean;
+  /** Replaces the profile wording when the picker is a search. */
+  label?: string;
+  hint?: string;
   onAdd: (place: PickedPlace) => void;
   onRemove: (key: string) => void;
 }
 
 /** Cities and neighborhoods from the places that the listings hold. A ZIP is not offered. */
-export default function PlacePicker({ value, labels, disabled, onAdd, onRemove }: Props) {
+export default function PlacePicker({
+  value,
+  labels,
+  disabled,
+  label,
+  hint,
+  onAdd,
+  onRemove,
+}: Props) {
   const id = useId();
   const [typed, setTyped] = useState('');
   const [found, setFound] = useState<PickedPlace[]>([]);
@@ -48,11 +59,11 @@ export default function PlacePicker({ value, labels, disabled, onAdd, onRemove }
   return (
     <div>
       <label htmlFor={id} className="text-sm font-semibold text-ink">
-        Places you serve
+        {label ?? 'Places you serve'}
       </label>
       <p id={`${id}-hint`} className="mt-0.5 text-xs text-ink-muted">
-        Add 1 to {MAX_PLACES} cities or neighborhoods. A neighborhood search also shows a
-        professional who serves its city.
+        {hint ??
+          `Add 1 to ${MAX_PLACES} cities or neighborhoods. A neighborhood search also shows a professional who serves its city.`}
       </p>
       <ul className="mt-2 flex flex-wrap gap-2" aria-label="Places you serve">
         {value.map((key) => (

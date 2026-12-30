@@ -117,18 +117,22 @@ describe('ServicesPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('lists the ten categories with no link', () => {
+  it('lists the ten categories, each with a link to its list', () => {
     render(<ServicesPage />);
     const region = within(screen.getByRole('region', { name: 'Kinds of work' }));
     expect(region.getAllByRole('listitem')).toHaveLength(10);
-    expect(region.queryAllByRole('link')).toHaveLength(0);
+    expect(region.getAllByRole('link')).toHaveLength(10);
     expect(region.getByText('Movers')).toBeInTheDocument();
     expect(region.getByText('General contractor')).toBeInTheDocument();
   });
 
-  it('says no professionals are listed and keeps the sign-ups', () => {
+  it('drops the line about no professionals and keeps the sign-ups', () => {
     render(<ServicesPage />);
-    expect(screen.getByText('No professionals are listed yet.')).toBeInTheDocument();
+    expect(screen.queryByText('No professionals are listed yet.')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Movers/ })).toHaveAttribute(
+      'href',
+      '/services/movers',
+    );
     expect(consumer()).toBeInTheDocument();
     expect(provider()).toBeInTheDocument();
   });
