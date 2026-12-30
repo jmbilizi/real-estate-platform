@@ -1,6 +1,8 @@
 import express, { type Express } from 'express';
 import { NOT_FOUND_BODY } from '@social/contracts';
 import { createAccountErasureRouter } from './account-erasure/routes';
+import { createPostsRouter } from './posts/routes';
+import { createPostsStore, type PostsStore } from './posts/store';
 import { createMembersRouter } from './members/routes';
 import { createMembersStore, type MembersStore } from './members/store';
 import { toOpenApiDocument } from './openapi/openapi';
@@ -24,6 +26,7 @@ export interface CreateAppOptions {
   contacts?: ContactsClient;
   places?: PlaceDirectory;
   membersStore?: MembersStore;
+  postsStore?: PostsStore;
 }
 
 const OPEN_API_DOCUMENT = toOpenApiDocument();
@@ -76,6 +79,14 @@ export function createApp(options: CreateAppOptions): Express {
       places: options.places ?? placeDirectoryFromEnv(),
       introspection: options.introspection ?? introspectionClientFromEnv(),
       contacts: options.contacts ?? contactsClientFromEnv(),
+    }),
+  );
+
+  app.use(
+    createPostsRouter({
+      store: options.postsStore ?? createPostsStore(pool),
+      places: options.places ?? placeDirectoryFromEnv(),
+      introspection: options.introspection ?? introspectionClientFromEnv(),
     }),
   );
 

@@ -11,6 +11,7 @@ export const errorBodySchema = z.object({
       'unavailable',
       'forbidden',
       'conflict',
+      'posting_closed',
     ]),
     message: z.string(),
   }),
@@ -28,6 +29,8 @@ export const INVALID_REQUEST_BODY = errorBody(
   'invalid_request',
   'Malformed or oversized request body.',
 );
+/** `CONNECT_POSTING_ENABLED` is not `true`. Every write route answers it with 403. */
+export const POSTING_CLOSED_BODY = errorBody('posting_closed', 'Posting is closed for now.');
 export const NOT_FOUND_BODY = errorBody('not_found', 'Not found.');
 /** Opaque on purpose: a `pg` error names tables and columns. The cause goes to the log. */
 export const INTERNAL_ERROR_BODY = errorBody('internal_error', 'Internal server error.');

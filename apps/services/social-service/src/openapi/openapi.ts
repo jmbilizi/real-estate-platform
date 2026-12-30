@@ -1,8 +1,12 @@
 import { z } from 'zod';
 import {
+  createPostRequestSchema,
+  editPostRequestSchema,
   errorBodySchema,
+  feedResponseSchema,
   joinPlaceRequestSchema,
   memberResponseSchema,
+  postSchema,
   updateMemberRequestSchema,
 } from '@social/contracts';
 
@@ -22,6 +26,12 @@ const PLACE_KEY = {
   required: true,
   description: 'URL-encoded place key: `state|city` or `state|city|neighborhood`, lower case.',
   schema: { type: 'string' },
+};
+const POST_ID = {
+  name: 'postId',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
 };
 const ref = (name: string): unknown => ({ $ref: `#/components/schemas/${name}` });
 const json = (name: string): unknown => ({
@@ -86,6 +96,53 @@ export function toOpenApiDocument(): OpenApiDocument {
           responses: { '204': { description: 'The account left the place.' }, ...ERRORS },
         },
       },
+      '/connect/places/{placeKey}/posts': {
+        get: {
+          summary:
+            'The feed of a place, newest activity first. A signed-out caller gets the place name and the post count only.',
+          parameters: [
+            PLACE_KEY,
+            { name: 'cursor', in: 'query', schema: { type: 'string' } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } },
+          ],
+          responses: { '200': json('FeedResponse'), '404': ERRORS['404'], '503': ERRORS['503'] },
+        },
+        post: {
+          summary:
+            'Writes a post. Needs CONNECT_POSTING_ENABLED, a joined place and a public name.',
+          parameters: [PLACE_KEY],
+          requestBody: body('CreatePostRequest'),
+          responses: {
+            '201': json('Post'),
+            '403': ERROR_RESPONSE('Posting is closed, or the caller has not joined or confirmed.'),
+            '409': ERROR_RESPONSE('The member has no public name.'),
+            '429': ERROR_RESPONSE('The daily limit of posts.'),
+            ...ERRORS,
+          },
+        },
+      },
+      '/connect/posts/{postId}': {
+        patch: {
+          summary: 'Edits a post of the caller within 15 minutes of writing it.',
+          parameters: [POST_ID],
+          requestBody: body('EditPostRequest'),
+          responses: {
+            '200': json('Post'),
+            '403': ERROR_RESPONSE('Posting is closed.'),
+            '409': ERROR_RESPONSE('The edit window is over.'),
+            ...ERRORS,
+          },
+        },
+        delete: {
+          summary: 'Deletes a post of the caller.',
+          parameters: [POST_ID],
+          responses: {
+            '204': { description: 'The post is deleted.' },
+            '403': ERROR_RESPONSE('Posting is closed.'),
+            ...ERRORS,
+          },
+        },
+      },
     },
     components: {
       schemas: {
@@ -93,6 +150,10 @@ export function toOpenApiDocument(): OpenApiDocument {
         MemberResponse: schema(memberResponseSchema),
         UpdateMemberRequest: schema(updateMemberRequestSchema),
         JoinPlaceRequest: schema(joinPlaceRequestSchema),
+        Post: schema(postSchema),
+        FeedResponse: schema(feedResponseSchema),
+        CreatePostRequest: schema(createPostRequestSchema),
+        EditPostRequest: schema(editPostRequestSchema),
       },
     },
   };

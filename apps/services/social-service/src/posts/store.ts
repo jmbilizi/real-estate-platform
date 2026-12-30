@@ -1,0 +1,209 @@
+import type { CreatePostRequest, EditPostRequest, Post } from '@social/contracts';
+import { type Queryable, transaction } from '../shared/db';
+
+export interface FeedPage {
+  posts: Post[];
+  nextCursor: string | null;
+}
+
+export type CreateResult = { kind: 'created'; post: Post } | { kind: 'limit' };
+export type EditResult =
+  | { kind: 'edited'; post: Post }
+  | { kind: 'not-found' }
+  | { kind: 'closed' };
+
+export interface PostsStore {
+  /** The place as stored, with its count of visible posts. Null when no member joined it yet. */
+  place(placeKey: string): Promise<{ label: string; postCount: number } | null>;
+  feed(placeKey: string, viewer: string, cursor: string | null, limit: number): Promise<FeedPage>;
+  isMember(accountId: string, placeKey: string): Promise<boolean>;
+  /** Undefined: the account is no member. Null: the member has no public name. */
+  publicName(accountId: string): Promise<string | null | undefined>;
+  create(
+    accountId: string,
+    placeKey: string,
+    input: CreatePostRequest,
+    dailyLimit: number,
+  ): Promise<CreateResult>;
+  edit(
+    accountId: string,
+    postId: string,
+    input: EditPostRequest,
+    windowMinutes: number,
+  ): Promise<EditResult>;
+  /** True when the account wrote the post and it was visible. */
+  remove(accountId: string, postId: string): Promise<boolean>;
+}
+
+interface PostRow {
+  id: string;
+  topic: Post['topic'];
+  title: string;
+  body: string;
+  author_name: string | null;
+  created_at: string;
+  edited_at: string | null;
+  activity: string;
+  mine: boolean;
+}
+
+/** UTC text with microseconds, so a cursor compares equal to the stored value. */
+const TS = (column: string): string =>
+  `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
+const COLUMNS = `p.id, p.topic, p.title, p.body, m.public_name AS author_name,
+  ${TS('p.created_at')} AS created_at, ${TS('p.edited_at')} AS edited_at,
+  ${TS('p.last_activity_at')} AS activity, (p.author_id = $1) AS mine`;
+
+const toPost = (row: PostRow): Post => ({
+  id: row.id,
+  topic: row.topic,
+  title: row.title,
+  body: row.body,
+  authorName: row.author_name,
+  createdAt: row.created_at,
+  editedAt: row.edited_at,
+  lastActivityAt: row.activity,
+  mine: row.mine,
+});
+
+const encodeCursor = (row: PostRow): string =>
+  Buffer.from(JSON.stringify([row.activity, row.id])).toString('base64url');
+
+function decodeCursor(cursor: string | null): [string, string] | null {
+  if (cursor === null) return null;
+  try {
+    const [activity, id] = JSON.parse(
+      Buffer.from(cursor, 'base64url').toString('utf8'),
+    ) as unknown[];
+    return typeof activity === 'string' && typeof id === 'string' ? [activity, id] : null;
+  } catch {
+    return null;
+  }
+}
+
+export function createPostsStore(pool: Queryable): PostsStore {
+  async function one(sql: string, values: unknown[], db: Queryable = pool): Promise<Post | null> {
+    const { rows } = await db.query(sql, values);
+    const row = rows[0] as PostRow | undefined;
+    return row === undefined ? null : toPost(row);
+  }
+  const byId = (viewer: string, id: string): Promise<Post | null> =>
+    one(
+      `SELECT ${COLUMNS} FROM connect.posts p LEFT JOIN connect.members m ON m.account_id = p.author_id
+        WHERE p.id = $2`,
+      [viewer, id],
+    );
+
+  return {
+    async place(placeKey) {
+      const { rows } = await pool.query(
+        `SELECT p.label, (SELECT count(*)::int FROM connect.posts x
+                           WHERE x.place_key = p.place_key AND x.deleted_at IS NULL) AS post_count
+           FROM connect.places p WHERE p.place_key = $1`,
+        [placeKey],
+      );
+      const row = rows[0] as { label: string; post_count: number } | undefined;
+      return row === undefined ? null : { label: row.label, postCount: row.post_count };
+    },
+
+    async feed(placeKey, viewer, cursor, limit) {
+      const at = decodeCursor(cursor);
+      const { rows } = await pool.query(
+        `SELECT ${COLUMNS}
+           FROM connect.posts p LEFT JOIN connect.members m ON m.account_id = p.author_id
+          WHERE p.place_key = $2 AND p.deleted_at IS NULL
+            AND ($3::timestamptz IS NULL
+                 OR (p.last_activity_at, p.id) < ($3::timestamptz, $4::uuid))
+          ORDER BY p.last_activity_at DESC, p.id DESC
+          LIMIT $5`,
+        [viewer, placeKey, at?.[0] ?? null, at?.[1] ?? null, limit + 1],
+      );
+      const found = rows as PostRow[];
+      const page = found.slice(0, limit);
+      const last = page[page.length - 1];
+      return {
+        posts: page.map(toPost),
+        nextCursor: found.length > limit && last !== undefined ? encodeCursor(last) : null,
+      };
+    },
+
+    async isMember(accountId, placeKey) {
+      const { rows } = await pool.query(
+        'SELECT 1 FROM connect.memberships WHERE account_id = $1 AND place_key = $2',
+        [accountId, placeKey],
+      );
+      return rows.length > 0;
+    },
+
+    async publicName(accountId) {
+      const { rows } = await pool.query(
+        'SELECT public_name FROM connect.members WHERE account_id = $1',
+        [accountId],
+      );
+      const row = rows[0] as { public_name: string | null } | undefined;
+      return row === undefined ? undefined : row.public_name;
+    },
+
+    create(accountId, placeKey, input, dailyLimit) {
+      return transaction(pool, async (client) => {
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [accountId]);
+        const used = await client.query(
+          `SELECT count(*)::int AS n FROM connect.posts
+            WHERE author_id = $1 AND created_at > now() - interval '1 day'`,
+          [accountId],
+        );
+        if ((used.rows[0] as { n: number }).n >= dailyLimit) return { kind: 'limit' } as const;
+        const inserted = await client.query(
+          `INSERT INTO connect.posts (place_key, author_id, topic, title, body)
+           VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+          [placeKey, accountId, input.topic, input.title, input.body],
+        );
+        const id = (inserted.rows[0] as { id: string }).id;
+        const post = await one(
+          `SELECT ${COLUMNS} FROM connect.posts p
+             LEFT JOIN connect.members m ON m.account_id = p.author_id WHERE p.id = $2`,
+          [accountId, id],
+          client,
+        );
+        return { kind: 'created', post: post as Post } as const;
+      });
+    },
+
+    async edit(accountId, postId, input, windowMinutes) {
+      const { rows } = await pool.query(
+        `UPDATE connect.posts SET
+            topic = COALESCE($3, topic), title = COALESCE($4, title), body = COALESCE($5, body),
+            edited_at = now()
+          WHERE id = $2 AND author_id = $1 AND deleted_at IS NULL
+            AND created_at > now() - make_interval(mins => $6)
+        RETURNING id`,
+        [
+          accountId,
+          postId,
+          input.topic ?? null,
+          input.title ?? null,
+          input.body ?? null,
+          windowMinutes,
+        ],
+      );
+      if (rows.length > 0) {
+        return { kind: 'edited', post: (await byId(accountId, postId)) as Post };
+      }
+      const own = await pool.query(
+        'SELECT 1 FROM connect.posts WHERE id = $2 AND author_id = $1 AND deleted_at IS NULL',
+        [accountId, postId],
+      );
+      return own.rows.length > 0 ? { kind: 'closed' } : { kind: 'not-found' };
+    },
+
+    async remove(accountId, postId) {
+      const { rows } = await pool.query(
+        `UPDATE connect.posts SET deleted_at = now(), author_id = NULL, title = NULL, body = NULL
+          WHERE id = $2 AND author_id = $1 AND deleted_at IS NULL RETURNING id`,
+        [accountId, postId],
+      );
+      return rows.length > 0;
+    },
+  };
+}

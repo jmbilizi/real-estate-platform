@@ -15,7 +15,7 @@ function schemasNamed(source: string): string[] {
     for (const match of source.matchAll(pattern)) names.push((match[1] ?? '').toLowerCase());
   };
   // `FROM x.t`, `JOIN "x"."t"`, `REFERENCES x."t"`, `INTO x.${TABLE}`, `TABLE x.t`.
-  collect(/\b(?:from|join|into|update|table|references|on)\s+"?([a-z_][a-z0-9_]*)"?\."?[a-z_$]/gi);
+  collect(/\b(?:from|join|into|update|table|references)\s+"?([a-z_][a-z0-9_]*)"?\."?[a-z_$]/gi);
   // `{ schema: 'x' }`, `createSchema('x')`, `schema = 'x'`.
   collect(/\bschema['"]?\s*[:=]\s*['"`]([a-z_][a-z0-9_]*)['"`]/gi);
   collect(/\bcreateSchema\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/gi);
@@ -68,6 +68,7 @@ describe('schema boundary', () => {
     'SELECT * FROM connect.posts',
     'JOIN "connect"."posts" p ON true',
     "pgm.createSchema('connect', { ifNotExists: true })",
+    'LEFT JOIN connect.members m ON m.account_id = p.author_id',
     'await client.connect()',
     'pool.connect.bind(pool)',
     'They connect. Then stop.',

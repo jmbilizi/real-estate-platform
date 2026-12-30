@@ -1,0 +1,53 @@
+import { z } from 'zod';
+import { publicNameSchema } from './members';
+
+export const POST_TOPICS = [
+  'home-upkeep',
+  'moving-in',
+  'local-notices',
+  'buying-renting-questions',
+  'recommendations',
+] as const;
+export const topicSchema = z.enum(POST_TOPICS);
+export type PostTopic = z.infer<typeof topicSchema>;
+
+export const POST_TITLE_MAX = 120;
+export const POST_BODY_MAX = 2000;
+/** The author can edit for this long. Deleting has no limit. */
+export const EDIT_WINDOW_MINUTES = 15;
+
+export const createPostRequestSchema = z
+  .object({
+    topic: topicSchema,
+    title: z.string().trim().min(1).max(POST_TITLE_MAX),
+    body: z.string().trim().min(1).max(POST_BODY_MAX),
+  })
+  .strict();
+export type CreatePostRequest = z.infer<typeof createPostRequestSchema>;
+
+export const editPostRequestSchema = createPostRequestSchema
+  .partial()
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, 'Send at least one field.');
+export type EditPostRequest = z.infer<typeof editPostRequestSchema>;
+
+export const postSchema = z.object({
+  id: z.string().uuid(),
+  topic: topicSchema,
+  title: z.string(),
+  body: z.string(),
+  authorName: publicNameSchema.nullable(),
+  createdAt: z.string(),
+  editedAt: z.string().nullable(),
+  lastActivityAt: z.string(),
+  mine: z.boolean().describe('True when the caller wrote the post. It never names the author.'),
+});
+export type Post = z.infer<typeof postSchema>;
+
+export const feedResponseSchema = z.object({
+  place: z.object({ label: z.string(), postCount: z.number().int() }),
+  postingOpen: z.boolean(),
+  posts: z.array(postSchema).describe('Empty for a signed-out caller.'),
+  nextCursor: z.string().nullable(),
+});
+export type FeedResponse = z.infer<typeof feedResponseSchema>;
