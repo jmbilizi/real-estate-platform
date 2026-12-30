@@ -156,7 +156,11 @@ test('AC: with every dev service enabled, all ten workloads are in scope', () =>
 
   assert.deepEqual(describeProblems(result, { mode: 'deploy' }), []);
   assert.equal(result.inScope.length, 10);
-  assert.deepEqual(result.outOfScope, []);
+  // social-service is switched off in every environment (#1146).
+  assert.deepEqual(
+    result.outOfScope.map((workload) => workload.name),
+    ['social-service'],
+  );
 
   const names = result.inScope.map((workload) => `${workload.kind}/${workload.name}`).sort();
   assert.deepEqual(names, [
@@ -191,9 +195,10 @@ test('AC: opting property-service out removes exactly that workload — nothing 
   assert.deepEqual(describeProblems(optedOut, { mode: 'deploy' }), []);
 
   assert.equal(optedOut.inScope.length, 9);
-  assert.equal(optedOut.outOfScope.length, 1);
-  assert.equal(optedOut.outOfScope[0].name, 'property-service');
-  assert.equal(optedOut.outOfScope[0].service, 'property-service');
+  assert.deepEqual(optedOut.outOfScope.map((workload) => workload.name).sort(), [
+    'property-service',
+    'social-service',
+  ]);
 
   const before = new Set(allEnabled.inScope.map((w) => `${w.kind}/${w.namespace}/${w.name}`));
   const after = new Set(optedOut.inScope.map((w) => `${w.kind}/${w.namespace}/${w.name}`));
@@ -235,7 +240,7 @@ test('a targeted single-service deploy (workflow_dispatch) resolves, it does not
   assert.deepEqual(describeProblems(result, { mode: 'deploy' }), []);
   assert.equal(result.inScope.length, 1);
   assert.equal(result.inScope[0].name, 'postgres');
-  assert.equal(result.outOfScope.length, 9);
+  assert.equal(result.outOfScope.length, 10);
 });
 
 // ── Selectors, phases, restarts ─────────────────────────────────────────────────────────

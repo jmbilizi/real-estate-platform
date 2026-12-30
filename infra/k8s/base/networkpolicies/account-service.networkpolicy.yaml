@@ -1,5 +1,5 @@
-# #269: only api-gateway and property-service may reach account-service. The recovery rate limit
-# (#143) keys on X-Real-IP, which only the gateway sets. property-service calls
+# #269: only api-gateway, property-service and social-service may reach account-service. The
+# recovery rate limit (#143) keys on X-Real-IP, which only the gateway sets. The two services call
 # /internal/account/* (credential introspection and contacts). Kubelet probes come from the node
 # and the policy allows them.
 apiVersion: networking.k8s.io/v1
@@ -22,6 +22,9 @@ spec:
         - podSelector:
             matchLabels:
               app: property-service
+        - podSelector:
+            matchLabels:
+              app: social-service
       ports:
         - protocol: TCP
           port: 8080
