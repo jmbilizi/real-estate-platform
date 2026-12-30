@@ -7,8 +7,10 @@ import {
   credentialInputSchema,
   decisionReasonSchema,
   errorBodySchema,
+  listingInputSchema,
   ownerCredentialListSchema,
   ownerCredentialSchema,
+  ownerListingSchema,
   ownerProviderSchema,
   providerInputSchema,
   publicCategoryListSchema,
@@ -256,6 +258,30 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/services/listings/me': {
+        post: {
+          summary: 'Write a new service with its offerings. The category is one of the provider.',
+          requestBody: { required: true, content: { 'application/json': ref('ListingInput') } },
+          responses: {
+            '201': json('OwnerListing'),
+            '400': error(
+              'The service is not valid, the category is not on the profile, an offering lacks a duration, or the limit of 25 is reached.',
+            ),
+            '404': error('No profile yet.'),
+            ...SIGNED_IN_ERRORS,
+          },
+        },
+      },
+      '/services/listings/me/{id}': {
+        get: {
+          summary: 'One service of the signed-in provider, with its offerings.',
+          responses: {
+            '200': json('OwnerListing'),
+            '404': error('The service is not yours or does not exist.'),
+            ...SIGNED_IN_ERRORS,
+          },
+        },
+      },
     },
     components: {
       schemas: {
@@ -275,6 +301,8 @@ export function toOpenApiDocument(): OpenApiDocument {
         ApproveBody: schema(approveBodySchema, 'input'),
         DecisionReason: schema(decisionReasonSchema, 'input'),
         CredentialCheck: schema(credentialCheckBodySchema, 'input'),
+        ListingInput: schema(listingInputSchema, 'input'),
+        OwnerListing: schema(ownerListingSchema),
         OwnerCredentialList: schema(ownerCredentialListSchema),
       },
     },
