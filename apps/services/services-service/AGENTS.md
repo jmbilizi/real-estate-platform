@@ -34,6 +34,8 @@ the image and the deploy wiring, switched off.
   idempotent.
 - **Add each public route to `src/openapi/openapi.ts`.** `openapi.spec.ts` compares the document
   with the live router.
+- **An account-service outage is 503, never "signed out".** Handle `kind: 'unavailable'` in each use
+  of the introspection client. `requireRole` does this for staff routes.
 - Wrap an async handler in `asyncRoute`. Express 4 does not await it.
 
 ## Database
