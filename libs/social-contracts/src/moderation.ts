@@ -26,7 +26,12 @@ export type ReportResponse = z.infer<typeof reportResponseSchema>;
 export const reviewSchema = z
   .object({
     state: z.enum(['under_review', 'restored', 'removed']),
-    reason: z.string().nullable().describe('The reason of staff. Null while under review.'),
+    reason: z
+      .string()
+      .nullable()
+      .describe(
+        'Under review: why, in plain words, when a text check held the text. Otherwise null. After a decision: the reason of staff.',
+      ),
   })
   .nullable();
 export type Review = z.infer<typeof reviewSchema>;
@@ -61,7 +66,12 @@ export const queueItemSchema = z.object({
   reviewAt: z.string(),
   reportCount: z.number().int(),
   reasons: z.record(z.string(), z.number().int()).describe('Reports by reason.'),
-  housing: z.boolean().describe('True when a report names housing discrimination.'),
+  holdClasses: z.array(z.string()).describe('Classes that the text check matched. Empty if none.'),
+  housing: z
+    .boolean()
+    .describe(
+      'True when a report names housing discrimination, or the text check matched a housing class.',
+    ),
   authorHistory: z.object({ removed: z.number().int(), restored: z.number().int() }),
 });
 export type QueueItem = z.infer<typeof queueItemSchema>;

@@ -1,5 +1,6 @@
 import type { Reply } from '@social/contracts';
 import { decodeCursor } from '../posts/store';
+import { checkText } from '../moderation/phrase-check';
 import { REVIEW_COLUMNS, toReview, visibleTo } from '../moderation/visibility';
 import { type Queryable, transaction } from '../shared/db';
 
@@ -131,27 +132,56 @@ export function createRepliesStore(pool: Queryable): RepliesStore {
           [accountId],
         );
         if ((used.rows[0] as { n: number }).n >= dailyLimit) return { kind: 'limit' } as const;
+        // A text that matches the phrase list is held for staff. The text stays as written.
+        const hold = checkText(body);
         const inserted = await client.query(
-          `INSERT INTO connect.replies (post_id, author_id, posted_by, body)
-           VALUES ($1, $2, $2, $3) RETURNING id`,
-          [postId, accountId, body],
+          `INSERT INTO connect.replies (post_id, author_id, posted_by, body,
+                                        review_state, review_reason, hold_classes, review_at)
+           VALUES ($1, $2, $2, $3, $4, $5, $6, CASE WHEN $4::text IS NULL THEN NULL ELSE now() END)
+           RETURNING id`,
+          [
+            postId,
+            accountId,
+            body,
+            hold.held ? 'under_review' : null,
+            hold.notice,
+            hold.held ? hold.classes : null,
+          ],
         );
-        // A reply moves the post up in the feed.
-        await client.query('UPDATE connect.posts SET last_activity_at = now() WHERE id = $1', [
-          postId,
-        ]);
+        // A reply moves the post up in the feed. A held reply does not.
+        if (!hold.held) {
+          await client.query('UPDATE connect.posts SET last_activity_at = now() WHERE id = $1', [
+            postId,
+          ]);
+        }
         const id = (inserted.rows[0] as { id: string }).id;
         return { kind: 'created', reply: await byId(client, accountId, id) } as const;
       });
     },
 
     async edit(accountId, replyId, body, windowMinutes) {
+      const hold = checkText(body);
       const { rows } = await pool.query(
-        `UPDATE connect.replies SET body = $3, edited_at = now()
+        `UPDATE connect.replies SET body = $3, edited_at = now(),
+            review_state = CASE WHEN $5::boolean THEN 'under_review' ELSE review_state END,
+            review_reason = CASE WHEN $5::boolean THEN $6
+                                 WHEN review_state = 'under_review' THEN NULL ELSE review_reason END,
+            hold_classes = CASE WHEN $5::boolean THEN $7::text[]
+                                WHEN review_state = 'under_review' THEN NULL ELSE hold_classes END,
+            review_at = CASE WHEN $5::boolean AND review_state IS DISTINCT FROM 'under_review'
+                             THEN now() ELSE review_at END
           WHERE id = $2 AND author_id = $1 AND deleted_at IS NULL
             AND created_at > now() - make_interval(mins => $4)
         RETURNING id`,
-        [accountId, replyId, body, windowMinutes],
+        [
+          accountId,
+          replyId,
+          body,
+          windowMinutes,
+          hold.held,
+          hold.notice,
+          hold.held ? hold.classes : null,
+        ],
       );
       if (rows.length > 0) return { kind: 'edited', reply: await byId(pool, accountId, replyId) };
       const own = await pool.query(

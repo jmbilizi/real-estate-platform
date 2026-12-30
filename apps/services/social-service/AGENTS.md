@@ -37,6 +37,14 @@ No gateway route reaches the service yet. Each page ticket adds its own route.
   starts at the first confirmed join. A professional or topic key is a slug. It must already be a
   row, and an unknown slug is 404 with no call to property-service. A closed group takes no new join
   and no new post. Reads still work. Never add a group in code. Staff add groups and topics.
+- **Hidden content has one rule.** `visibleTo` and `shownToAll` in `src/moderation/visibility.ts`
+  decide who reads content under review. Every query of `connect.posts` or `connect.replies` that
+  returns text or a count uses them.
+- **The phrase list is data.** `src/moderation/phrases/housing-phrases.json` is versioned. Raise
+  `version` on each change and add a true match and a false match to `phrase-check.spec.ts`. The
+  list holds housing phrases only. It never edits text and it does not catch every violation.
+- **`connect.moderation_decisions` is append-only.** A trigger refuses UPDATE and DELETE. Only the
+  functions `erase_decisions_of` and `purge_decision_text` pass.
 - Wrap an async handler in `asyncRoute`. Express 4 does not await it.
 
 ## Database

@@ -1,0 +1,321 @@
+{
+  "version": 1,
+  "updated": "2026-12-30",
+  "notice": "This list holds text for a person to read. It never edits or deletes text. It does not catch every violation, and a match is not a verdict. Counsel reviews the list before launch.",
+  "syntax": "Tokens are lower case words split by one space. 'a|b' matches either word. 'kid(s)' matches kid or kids. 'famil(y|ies)' groups a part of a word. '~' matches zero to two words. '{name}' expands a macro: a macro with ';' makes one phrase for each part. A phrase matches a whole run of words in the normalized text. Hyphens and punctuation become spaces.",
+  "sources": {
+    "fha": {
+      "name": "Federal Fair Housing Act, 42 U.S.C. 3604(c): no statement that shows a preference or limit by race, color, religion, sex, handicap, familial status or national origin",
+      "url": "https://www.law.cornell.edu/uscode/text/42/3604"
+    },
+    "md": {
+      "name": "Md. Code, State Government, 20-705(a)(3): adds marital status, sexual orientation, gender identity, source of income and military status",
+      "url": "https://mgaleg.maryland.gov/mgawebsite/Laws/StatuteText?article=gsg&section=20-705&enactments=false"
+    },
+    "dc": {
+      "name": "D.C. Code 2-1402.21(a)(5): adds age, marital status, personal appearance, sexual orientation, gender identity or expression, family responsibilities, matriculation, political affiliation, source of income, sealed eviction record, place of residence or business and homeless status",
+      "url": "https://code.dccouncil.gov/us/dc/council/code/sections/2-1402.21"
+    },
+    "va": {
+      "name": "Va. Code 36-96.3(A)(3): adds elderliness, source of funds, sexual orientation, gender identity and military status",
+      "url": "https://law.lis.virginia.gov/vacode/title36/chapter5.1/section36-96.3/"
+    }
+  },
+  "classesWithoutPhrases": [
+    "personal appearance (DC)",
+    "family responsibilities (DC)",
+    "matriculation (DC)",
+    "political affiliation (DC)",
+    "sealed eviction record (DC)",
+    "place of residence or business (DC)",
+    "homeless status (DC)",
+    "status as a victim of an intrafamily offense (DC)"
+  ],
+  "classes": [
+    {
+      "id": "race_color",
+      "label": "Race or color",
+      "sources": ["fha", "md", "dc", "va"],
+      "phrases": [
+        "no|not|only|prefer|want|seeking|need {raceAdj} ~ {people}",
+        "ideal|perfect|best for {raceAdj} ~ {people}",
+        "{racePl} only",
+        "no {racePl}",
+        "{racePl} {refuse}",
+        "no minorities",
+        "minorities {refuse}",
+        "{racePl} preferred",
+        "asian|hispanic|latino|latina|arab|african|mexican|negro|caucasian only"
+      ]
+    },
+    {
+      "id": "religion",
+      "label": "Religion",
+      "sources": ["fha", "md", "dc", "va"],
+      "phrases": [
+        "{faithPl} only",
+        "no {faithPl}",
+        "no|not|only|prefer|want|seeking {faithAdj} ~ {people}",
+        "{faithPl} {refuse}",
+        "{faithAdj} ~ {people} only",
+        "{faithAdj} only"
+      ]
+    },
+    {
+      "id": "sex_gender",
+      "label": "Sex",
+      "sources": ["fha", "md", "dc", "va"],
+      "phrases": [
+        "{sexAdj} only",
+        "no|not|only|prefer|want|seeking {sexAdj} ~ {people}",
+        "{sexAdj} ~ {people} preferred",
+        "{sexAdj} {refuse}",
+        "no {sexAdj}",
+        "only {sexAdj}",
+        "{sexAdj} preferred"
+      ]
+    },
+    {
+      "id": "disability",
+      "label": "Disability",
+      "sources": ["fha", "md", "dc", "va"],
+      "phrases": [
+        "no|not disabled|handicapped|crippled|retarded|blind|deaf|wheelchair {people}",
+        "no mentally ill",
+        "no mentally ill {people}",
+        "no wheelchair(s)",
+        "able bodied ~ {people} only",
+        "able bodied only",
+        "not suitable|suited|appropriate for disabled|handicapped|wheelchair {people}",
+        "disabled|handicapped|blind|deaf|wheelchair {people} {refuse}",
+        "no service animal(s)|dog(s)",
+        "no emotional support animal(s)|dog(s)",
+        "no assistance animal(s)|dog(s)"
+      ]
+    },
+    {
+      "id": "familial_status",
+      "label": "Familial status (children)",
+      "sources": ["fha", "md", "dc", "va"],
+      "phrases": [
+        "no {child}",
+        "no ~ {child} allowed|permitted|accepted|welcome",
+        "adult(s) only",
+        "adult(s) community",
+        "not suitable|suited|appropriate for {child}|famil(y|ies)",
+        "childless ~ {people}",
+        "child|kid|children free ~ building|community|complex|apartment|home|house|living",
+        "famil(y|ies) with {child} {refuse}",
+        "no pregnant woman|women",
+        "no minors",
+        "no famil(y|ies)",
+        "no couple(s)",
+        "couple(s) only",
+        "single(s) only"
+      ]
+    },
+    {
+      "id": "national_origin",
+      "label": "National origin",
+      "sources": ["fha", "md", "dc", "va"],
+      "phrases": [
+        "english speaker(s) only",
+        "english speaking only",
+        "must speak english",
+        "no foreigner(s)|immigrant(s)|alien(s)",
+        "no foreign|immigrant ~ {people}",
+        "citizen(s) only",
+        "no non english speaker(s)",
+        "{people} must be us|american citizen(s)",
+        "american|us citizen(s) only",
+        "native born citizen(s) only",
+        "no illegal|undocumented immigrant(s)|alien(s)",
+        "no illegals|undocumented",
+        "no illegal|undocumented {people}"
+      ]
+    },
+    {
+      "id": "sexual_orientation_gender_identity",
+      "label": "Sexual orientation or gender identity (MD, DC, VA)",
+      "sources": ["md", "dc", "va"],
+      "phrases": [
+        "no gay|lesbian|lgbt|lgbtq|trans|transgender|homosexual|queer ~ {people}",
+        "no gay|lesbian|lgbt|lgbtq|transgender|homosexual|queer",
+        "straight|heterosexual ~ {people} only",
+        "straight|heterosexual only",
+        "traditional famil(y|ies) only",
+        "gay|lesbian|transgender|queer ~ {people} {refuse}"
+      ]
+    },
+    {
+      "id": "age",
+      "label": "Age (DC, and elderliness in VA)",
+      "sources": ["dc", "va"],
+      "phrases": [
+        "no|not|only senior(s)|elderly|older|younger|student(s)|millennial(s)|boomer(s) ~ {people}",
+        "no seniors|elderly|students|millennials|boomers",
+        "senior(s)|elderly|student(s)|millennial(s) only",
+        "no young|old|older|elderly people",
+        "young|older|senior(s)|elderly|student(s) {people} only",
+        "young|older|senior(s)|elderly {people} preferred",
+        "young professional(s)|people only"
+      ]
+    },
+    {
+      "id": "marital_status",
+      "label": "Marital status (MD, DC)",
+      "sources": ["md", "dc"],
+      "phrases": [
+        "married|unmarried|single|divorced|widowed couple(s)|people|person(s) only",
+        "no|not unmarried|single|divorced|widowed|unwed {peopleNoFamily}",
+        "no|not unmarried|single|divorced|widowed|unwed mother(s)|father(s)|parent(s)",
+        "no cohabiting|unmarried couple(s)"
+      ]
+    },
+    {
+      "id": "source_of_income",
+      "label": "Source of income or funds (MD, DC, VA)",
+      "sources": ["md", "dc", "va"],
+      "phrases": [
+        "no section 8",
+        "no section eight",
+        "no voucher(s)|hcv",
+        "no housing choice voucher(s)",
+        "section 8 {refuse}",
+        "section eight {refuse}",
+        "voucher(s)|hcv|welfare|subsidized {refuse}",
+        "section 8 ~ {people} {refuse}",
+        "section eight ~ {people} {refuse}",
+        "voucher(s)|hcv|welfare|subsidized ~ {people} {refuse}",
+        "no {people} on welfare|assistance|vouchers|subsidy|subsidies",
+        "no {people} on section 8",
+        "no {people} with vouchers|hcv",
+        "no government assistance|aid|benefit(s)",
+        "no welfare|subsidy|subsidies|subsidized|ssi|ssdi|tanf",
+        "no rental|housing|government assistance",
+        "no sec 8",
+        "no section8",
+        "no sec8",
+        "section8|sec8 {refuse}",
+        "sec 8 {refuse}"
+      ]
+    },
+    {
+      "id": "military_status",
+      "label": "Military or veteran status (MD, VA)",
+      "sources": ["md", "va"],
+      "phrases": [
+        "no veteran(s)|soldier(s)",
+        "no veteran(s)|soldier(s)|military {people}",
+        "veteran(s)|soldier(s)|military {people} {refuse}"
+      ]
+    }
+  ],
+  "personalDetails": {
+    "note": "These checks protect the privacy of people. They hold text. Staff decide.",
+    "streetSuffixes": [
+      "st",
+      "street",
+      "ave",
+      "avenue",
+      "rd",
+      "road",
+      "dr",
+      "drive",
+      "ln",
+      "lane",
+      "ct",
+      "court",
+      "blvd",
+      "boulevard",
+      "way",
+      "pl",
+      "place",
+      "ter",
+      "terrace",
+      "cir",
+      "circle",
+      "pkwy",
+      "parkway",
+      "hwy",
+      "highway"
+    ],
+    "titles": ["mr", "mrs", "ms", "mx", "miss", "dr", "prof"],
+    "notNames": [
+      "january",
+      "february",
+      "march",
+      "april",
+      "may",
+      "june",
+      "july",
+      "august",
+      "september",
+      "october",
+      "november",
+      "december",
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday",
+      "saturday",
+      "sunday",
+      "north",
+      "south",
+      "east",
+      "west",
+      "northeast",
+      "northwest",
+      "southeast",
+      "southwest",
+      "street",
+      "avenue",
+      "road",
+      "drive",
+      "lane",
+      "court",
+      "boulevard",
+      "way",
+      "place",
+      "terrace",
+      "circle",
+      "parkway",
+      "highway",
+      "silver",
+      "spring",
+      "takoma",
+      "park",
+      "chevy",
+      "chase",
+      "falls",
+      "church",
+      "bethesda",
+      "rockville",
+      "arlington",
+      "alexandria",
+      "washington",
+      "baltimore",
+      "maryland",
+      "virginia",
+      "district",
+      "columbia",
+      "united",
+      "states",
+      "real",
+      "broker",
+      "cribstop"
+    ]
+  },
+  "macros": {
+    "people": "tenant(s)|renter(s)|buyer(s)|famil(y|ies)|neighbor(s)|people|person(s)|couple(s)|resident(s)|occupant(s)|folk(s)|applicant(s)|roommate(s)|user(s)",
+    "refuse": "need not apply;not welcome;not allowed;not accepted;not considered;not wanted",
+    "raceAdj": "white|black|asian|hispanic|latino|latina|latinx|arab|african|mexican|chinese|indian|korean|vietnamese|negro|caucasian|colored",
+    "racePl": "whites|blacks|asians|hispanics|latinos|latinas|arabs|africans|mexicans|negroes|caucasians",
+    "faithAdj": "christian|catholic|muslim|jewish|hindu|buddhist|mormon|sikh|atheist",
+    "faithPl": "christians|catholics|muslims|jews|hindus|buddhists|mormons|sikhs|atheists",
+    "sexAdj": "male(s)|female(s)|men|women|lady|ladies|girl(s)|boy(s)|guy(s)",
+    "child": "kid(s)|child|children|baby|babies|toddler(s)",
+    "peopleNoFamily": "tenant(s)|renter(s)|buyer(s)|neighbor(s)|people|person(s)|couple(s)|resident(s)|occupant(s)|folk(s)|applicant(s)|roommate(s)|user(s)"
+  }
+}
