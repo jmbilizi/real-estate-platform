@@ -30,7 +30,7 @@ export function createPublicRouter(deps: { pool: Queryable; today?: () => string
     asyncRoute(async (req, res) => {
       const profile = await findPublic(deps.pool, req.params['id'] ?? '');
       if (!profile) return res.status(404).json(NOT_FOUND_BODY);
-      return res.set('Cache-Control', 'public, max-age=60').status(200).json(profile);
+      return res.set('Cache-Control', 'no-cache').status(200).json(profile);
     }),
   );
 
