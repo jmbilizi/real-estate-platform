@@ -24,12 +24,7 @@ import {
   LISTING_VISIBILITY_SQL,
   PROPERTY_RECORD_SELECT,
 } from './columns';
-import {
-  collapseCondition,
-  DISABLE_JIT_SQL,
-  LISTINGS_SUBJECT,
-  mergedRecordsLateral,
-} from './collapse';
+import { DISABLE_JIT_SQL, mergedRecordsLateral } from './collapse';
 import { COUNT_SOURCE_SQL, countSource } from './count-source';
 import { resolvedSearchRequest } from './on-demand';
 import { priceChangeLateral } from './price-change';
