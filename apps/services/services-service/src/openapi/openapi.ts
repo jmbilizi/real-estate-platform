@@ -7,9 +7,11 @@ import {
   credentialInputSchema,
   decisionReasonSchema,
   errorBodySchema,
+  listingContentSchema,
   listingInputSchema,
   ownerCredentialListSchema,
   ownerCredentialSchema,
+  ownerListingListSchema,
   ownerListingSchema,
   ownerProviderSchema,
   providerInputSchema,
@@ -259,6 +261,10 @@ export function toOpenApiDocument(): OpenApiDocument {
         },
       },
       '/services/listings/me': {
+        get: {
+          summary: 'The services of the signed-in provider.',
+          responses: { '200': json('OwnerListingList'), ...SIGNED_IN_ERRORS },
+        },
         post: {
           summary: 'Write a new service with its offerings. The category is one of the provider.',
           requestBody: { required: true, content: { 'application/json': ref('ListingInput') } },
@@ -278,6 +284,52 @@ export function toOpenApiDocument(): OpenApiDocument {
           responses: {
             '200': json('OwnerListing'),
             '404': error('The service is not yours or does not exist.'),
+            ...SIGNED_IN_ERRORS,
+          },
+        },
+        put: {
+          summary: 'Edit a service. An approved service that changes goes back to pending_review.',
+          requestBody: { required: true, content: { 'application/json': ref('ListingContent') } },
+          responses: {
+            '200': json('OwnerListing'),
+            '400': error('The service is not valid, or an offering lacks a duration.'),
+            '404': error('The service is not yours or does not exist.'),
+            '409': error('The service waits for staff.'),
+            ...SIGNED_IN_ERRORS,
+          },
+        },
+      },
+      '/services/listings/me/{id}/submit': {
+        post: {
+          summary: 'Send a service to staff. The provider must be approved and hold the category.',
+          responses: {
+            '200': json('OwnerListing'),
+            '404': error('The service is not yours or does not exist.'),
+            '409': error(
+              'The service is in another status, or the provider or category is not approved.',
+            ),
+            ...SIGNED_IN_ERRORS,
+          },
+        },
+      },
+      '/services/listings/me/{id}/copy': {
+        post: {
+          summary: 'A new draft with the content of this service.',
+          responses: {
+            '201': json('OwnerListing'),
+            '400': error('The limit of 25 is reached.'),
+            '404': error('The service is not yours or does not exist.'),
+            ...SIGNED_IN_ERRORS,
+          },
+        },
+      },
+      '/services/listings/me/{id}/close': {
+        post: {
+          summary: 'Close an approved or rejected service. Submit it again to open it.',
+          responses: {
+            '200': json('OwnerListing'),
+            '404': error('The service is not yours or does not exist.'),
+            '409': error('The service is in another status.'),
             ...SIGNED_IN_ERRORS,
           },
         },
@@ -302,7 +354,9 @@ export function toOpenApiDocument(): OpenApiDocument {
         DecisionReason: schema(decisionReasonSchema, 'input'),
         CredentialCheck: schema(credentialCheckBodySchema, 'input'),
         ListingInput: schema(listingInputSchema, 'input'),
+        ListingContent: schema(listingContentSchema, 'input'),
         OwnerListing: schema(ownerListingSchema),
+        OwnerListingList: schema(ownerListingListSchema),
         OwnerCredentialList: schema(ownerCredentialListSchema),
       },
     },

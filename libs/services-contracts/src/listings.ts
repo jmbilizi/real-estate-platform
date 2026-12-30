@@ -94,3 +94,17 @@ export const ownerListingSchema = z.object({
   updatedAt: z.iso.datetime(),
 });
 export type OwnerListing = z.infer<typeof ownerListingSchema>;
+
+export const ownerListingListSchema = z.object({
+  listings: z.array(
+    z.object({
+      id: z.uuid(),
+      categoryId: z.uuid(),
+      title: z.string(),
+      status: listingStatusSchema,
+      live: z.boolean(),
+      updatedAt: z.iso.datetime(),
+    }),
+  ),
+});
+export type OwnerListingList = z.infer<typeof ownerListingListSchema>;
