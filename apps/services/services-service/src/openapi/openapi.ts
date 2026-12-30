@@ -7,6 +7,8 @@ import {
   profileInputSchema,
   publicListSchema,
   publicProfileSchema,
+  requestCreatedSchema,
+  requestInputSchema,
   staffProfileSchema,
   staffQueueSchema,
 } from '@services/contracts';
@@ -113,6 +115,21 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/requests': {
+        post: {
+          summary: 'Send one brief to one published professional.',
+          requestBody: jsonBody('RequestInput'),
+          responses: {
+            '201': { description: 'Sent.', ...(json('RequestCreated') as object) },
+            '400': error('The brief or the consent version is not valid.'),
+            '403': error("Email not confirmed, or the profile is the caller's own."),
+            '404': error('The professional is not published.'),
+            '409': error('An open request to this professional for this job and home exists.'),
+            '429': error('A daily limit holds. See Retry-After.'),
+            ...SIGNED_IN,
+          },
+        },
+      },
       '/staff/profiles/submitted': {
         get: {
           summary: 'Staff: submitted profiles, oldest first, with the time waiting.',
@@ -176,6 +193,8 @@ export function toOpenApiDocument(): OpenApiDocument {
         StaffProfile: schema(staffProfileSchema),
         DecisionInput: schema(decisionInputSchema),
         LicenseCheckInput: schema(licenseCheckInputSchema),
+        RequestInput: schema(requestInputSchema),
+        RequestCreated: schema(requestCreatedSchema),
       },
     },
   };

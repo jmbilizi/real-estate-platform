@@ -2,6 +2,8 @@ import { type Database, inTransaction } from './shared/db';
 
 /**
  * Removes the rows of one account from the `services` schema and returns the row count.
+ * A consumer's requests and their events go with the account: the request holds a name, an email,
+ * an address and text. A request to an erased professional stays, because it belongs to the consumer.
  * Profile versions go with the profile (ON DELETE CASCADE). The audit table is append-only, so this
  * transaction sets `services.erasing` for itself: it deletes the audit rows of the account's profile
  * and clears the actor id on the rows that the account decided as staff.
@@ -20,10 +22,27 @@ export function eraseAccount(db: Database, accountId: string): Promise<number> {
         WHERE actor_account_id = $1 RETURNING id`,
       [accountId],
     );
+    // Events hold no personal text, but they name the request. They go before the request.
+    const events = await tx.query(
+      `DELETE FROM services.service_request_events
+        WHERE request_id IN
+          (SELECT id FROM services.service_requests WHERE consumer_account_id = $1) RETURNING id`,
+      [accountId],
+    );
+    const requests = await tx.query(
+      'DELETE FROM services.service_requests WHERE consumer_account_id = $1 RETURNING id',
+      [accountId],
+    );
     const profiles = await tx.query(
       'DELETE FROM services.profiles WHERE account_id = $1 RETURNING id',
       [accountId],
     );
-    return count(audit.rows) + count(actor.rows) + count(profiles.rows);
+    return (
+      count(audit.rows) +
+      count(actor.rows) +
+      count(events.rows) +
+      count(requests.rows) +
+      count(profiles.rows)
+    );
   });
 }
