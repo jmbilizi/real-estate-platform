@@ -70,13 +70,21 @@ const toPost = (row: PostRow): Post => ({
 const encodeCursor = (row: PostRow): string =>
   Buffer.from(JSON.stringify([row.activity, row.id])).toString('base64url');
 
-function decodeCursor(cursor: string | null): [string, string] | null {
-  if (cursor === null) return null;
+const CURSOR_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+const CURSOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Null for a cursor that this store did not issue. */
+export function decodeCursor(cursor: string): [string, string] | null {
   try {
     const [activity, id] = JSON.parse(
       Buffer.from(cursor, 'base64url').toString('utf8'),
     ) as unknown[];
-    return typeof activity === 'string' && typeof id === 'string' ? [activity, id] : null;
+    return typeof activity === 'string' &&
+      typeof id === 'string' &&
+      CURSOR_TIME.test(activity) &&
+      CURSOR_ID.test(id)
+      ? [activity, id]
+      : null;
   } catch {
     return null;
   }
@@ -108,7 +116,7 @@ export function createPostsStore(pool: Queryable): PostsStore {
     },
 
     async feed(placeKey, viewer, cursor, limit) {
-      const at = decodeCursor(cursor);
+      const at = cursor === null ? null : decodeCursor(cursor);
       const { rows } = await pool.query(
         `SELECT ${COLUMNS}
            FROM connect.posts p LEFT JOIN connect.members m ON m.account_id = p.author_id
@@ -150,13 +158,13 @@ export function createPostsStore(pool: Queryable): PostsStore {
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [accountId]);
         const used = await client.query(
           `SELECT count(*)::int AS n FROM connect.posts
-            WHERE author_id = $1 AND created_at > now() - interval '1 day'`,
+            WHERE posted_by = $1 AND created_at > now() - interval '1 day'`,
           [accountId],
         );
         if ((used.rows[0] as { n: number }).n >= dailyLimit) return { kind: 'limit' } as const;
         const inserted = await client.query(
-          `INSERT INTO connect.posts (place_key, author_id, topic, title, body)
-           VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+          `INSERT INTO connect.posts (place_key, author_id, posted_by, topic, title, body)
+           VALUES ($1, $2, $2, $3, $4, $5) RETURNING id`,
           [placeKey, accountId, input.topic, input.title, input.body],
         );
         const id = (inserted.rows[0] as { id: string }).id;

@@ -91,6 +91,20 @@ describe('posts routes', () => {
       expect(response.body.postingOpen).toBe(false);
     });
 
+    it.each(['garbage', Buffer.from(JSON.stringify(['x', 'y'])).toString('base64url')])(
+      'answers 400 for the cursor %s',
+      async (cursor) => {
+        const { app, store } = setup();
+        expect((await app.get(`/connect/places/${KEY}/posts?cursor=${cursor}`)).status).toBe(400);
+        expect(store.feed).not.toHaveBeenCalled();
+      },
+    );
+
+    it('lets a signed-in caller who has not joined the place read it', async () => {
+      const { app } = setup({ member: false });
+      expect((await app.get(`/connect/places/${KEY}/posts`)).body.posts).toHaveLength(1);
+    });
+
     it('answers 503 when account-service does not answer', async () => {
       const { app } = setup({ outcome: { kind: 'unavailable' } });
       expect((await app.get(`/connect/places/${KEY}/posts`)).status).toBe(503);

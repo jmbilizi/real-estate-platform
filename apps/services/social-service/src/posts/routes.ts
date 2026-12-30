@@ -17,7 +17,7 @@ import { credentialsOf, type IntrospectionClient } from '../shared/account-intro
 import { callerOf, requireAccount } from '../shared/caller';
 import { envInt } from '../shared/env';
 import { asyncRoute } from '../shared/error-boundary';
-import type { PostsStore } from './store';
+import { decodeCursor, type PostsStore } from './store';
 
 export interface PostsDeps {
   store: PostsStore;
@@ -81,6 +81,9 @@ export function createPostsRouter(deps: PostsDeps): Router {
       if (outcome.kind === 'account') {
         const limit = Math.min(envIntFrom(req.query['limit'], FEED_LIMIT_DEFAULT), FEED_LIMIT_MAX);
         const cursor = typeof req.query['cursor'] === 'string' ? req.query['cursor'] : null;
+        if (cursor !== null && decodeCursor(cursor) === null) {
+          return res.status(400).json(INVALID_REQUEST_BODY);
+        }
         Object.assign(body, await deps.store.feed(placeKey, outcome.accountId, cursor, limit));
       }
       return res.status(200).json(body);

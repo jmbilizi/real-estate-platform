@@ -11,6 +11,8 @@ exports.up = (pgm) => {
       },
       // Null after an erasure or a deletion.
       author_id: { type: 'uuid' },
+      // Who wrote the post, for the daily limit. A deletion keeps it. Only an erasure clears it.
+      posted_by: { type: 'uuid' },
       topic: { type: 'text', notNull: true },
       title: { type: 'text' },
       body: { type: 'text' },
@@ -21,7 +23,7 @@ exports.up = (pgm) => {
     },
   );
   pgm.createIndex({ schema: 'connect', name: 'posts' }, ['place_key', 'last_activity_at', 'id']);
-  pgm.createIndex({ schema: 'connect', name: 'posts' }, ['author_id', 'created_at']);
+  pgm.createIndex({ schema: 'connect', name: 'posts' }, ['posted_by', 'created_at']);
 };
 
 exports.down = (pgm) => {

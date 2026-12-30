@@ -113,6 +113,21 @@ describe('posts', () => {
     expect(sixth.status).toBe(429);
   });
 
+  it('counts a deleted post toward the daily limit', async () => {
+    const { rows } = await pool.query('SELECT id FROM connect.posts WHERE place_key = $1 LIMIT 1', [
+      PLACE,
+    ]);
+    expect((await app.delete(`/connect/posts/${(rows[0] as { id: string }).id}`)).status).toBe(204);
+    const again = await app
+      .post(`${url}/posts`)
+      .send({ topic: 'local-notices', title: 'P7', body: 'x' });
+    expect(again.status).toBe(429);
+  });
+
+  it('answers 400 for a cursor that the service did not issue', async () => {
+    expect((await app.get(`${url}/posts?cursor=garbage`)).status).toBe(400);
+  });
+
   it('erasure removes the author and the text from posts', async () => {
     const erase = await app
       .delete(`/internal/account/${AUTHOR}/data`)
