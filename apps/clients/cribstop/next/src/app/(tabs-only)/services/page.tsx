@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { Check, ClipboardList } from 'lucide-react';
 import Link from 'next/link';
 import { BRAND } from '@/lib/brand';

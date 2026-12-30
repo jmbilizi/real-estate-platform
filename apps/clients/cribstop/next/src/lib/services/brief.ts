@@ -220,8 +220,9 @@ export function buildBriefText({ category, draft, source }: BriefView): string {
 }
 
 /** The brief page of a category. `proId` names the professional who gets the send (#1127). */
-export function briefHref(categoryId: string, proId?: string): string {
+export function briefHref(categoryId: string, proId?: string, homeId?: string): string {
   const query = new URLSearchParams({ category: categoryId });
   if (proId) query.set('pro', proId);
+  if (homeId) query.set('home', homeId);
   return `/services/brief?${query.toString()}`;
 }

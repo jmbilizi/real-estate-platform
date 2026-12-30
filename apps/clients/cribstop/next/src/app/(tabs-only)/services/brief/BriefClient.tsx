@@ -14,6 +14,7 @@ import { getCategory, NOTES_MAX, SERVICE_CATEGORIES } from '@/lib/services/categ
 import {
   type BriefDraft,
   type BriefFact,
+  briefHref,
   buildBriefText,
   clearDraft,
   EMPTY_DRAFT,
@@ -23,6 +24,7 @@ import {
   NO_HOME,
   saveDraft,
 } from '@/lib/services/brief';
+import SendBrief from '@/components/services/SendBrief';
 import HomePicker from './HomePicker';
 
 // Keeps only the brief and its ancestors in the layout. A hidden page still takes space, and then the
@@ -67,6 +69,7 @@ function Brief({ categoryId }: { categoryId: string }) {
   const router = useRouter();
   const params = useSearchParams();
   const urlHome = params.get('home');
+  const proId = params.get('pro');
 
   const [draft, setDraft] = useState<BriefDraft>(EMPTY_DRAFT);
   const [loaded, setLoaded] = useState(false);
@@ -124,25 +127,25 @@ function Brief({ categoryId }: { categoryId: string }) {
   const pickHome = useCallback(
     (id: string) => {
       setDraft((d) => ({ ...d, homeId: id, address: '', facts: null }));
-      router.replace(`/services/brief?category=${categoryId}&home=${encodeURIComponent(id)}`, {
+      router.replace(briefHref(categoryId, proId ?? undefined, id), {
         scroll: false,
       });
     },
-    [router, categoryId],
+    [router, categoryId, proId],
   );
 
   const leaveHome = useCallback(
     (next: string | null) => {
       setDraft((d) => ({ ...d, homeId: next, address: '', facts: null }));
-      router.replace(`/services/brief?category=${categoryId}`, { scroll: false });
+      router.replace(briefHref(categoryId, proId ?? undefined), { scroll: false });
     },
-    [router, categoryId],
+    [router, categoryId, proId],
   );
 
   const startOver = () => {
     clearDraft(categoryId);
     setDraft(EMPTY_DRAFT);
-    router.replace(`/services/brief?category=${categoryId}`, { scroll: false });
+    router.replace(briefHref(categoryId, proId ?? undefined), { scroll: false });
     titleRef.current?.focus();
   };
 
@@ -200,7 +203,7 @@ function Brief({ categoryId }: { categoryId: string }) {
       </h1>
       <p className="mt-2 text-ink-muted">
         Fill in a short brief about your home and the job. Copy it or print it, then send it to any
-        professional you choose. Nothing is saved on our servers.
+        professional you choose. Nothing is saved on our servers until you send it.
       </p>
     </div>
   );
@@ -459,9 +462,10 @@ function Brief({ categoryId }: { categoryId: string }) {
             {copyState === 'failed' && 'Copy did not work. Select the text above and copy it.'}
           </p>
           <p className="text-xs text-ink-muted">
-            The brief stays in this browser tab until you close it. No professionals are listed yet.
+            The brief stays in this browser tab until you close it.
           </p>
         </section>
+        {proId && <SendBrief category={category} draft={draft} proId={proId} />}
       </form>
     );
   }

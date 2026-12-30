@@ -33,10 +33,10 @@ describe('ProfessionalPage', () => {
     await show();
     expect(screen.getByRole('heading', { level: 1, name: 'Sample Movers' })).toBeInTheDocument();
     expect(screen.getByText('Sample text about the work.')).toBeInTheDocument();
-    const movers = screen.getByRole('link', { name: 'Home brief for movers' });
-    const cleaning = screen.getByRole('link', { name: 'Home brief for cleaning' });
-    expect(movers).toHaveAttribute('href', '/services?category=movers');
-    expect(cleaning).toHaveAttribute('href', '/services?category=cleaning');
+    const movers = screen.getByRole('link', { name: 'Send a home brief for movers' });
+    const cleaning = screen.getByRole('link', { name: 'Send a home brief for cleaning' });
+    expect(movers).toHaveAttribute('href', `/services/brief?category=movers&pro=${ID}`);
+    expect(cleaning).toHaveAttribute('href', `/services/brief?category=cleaning&pro=${ID}`);
   });
 
   it('shows the check date only when staff recorded one', async () => {

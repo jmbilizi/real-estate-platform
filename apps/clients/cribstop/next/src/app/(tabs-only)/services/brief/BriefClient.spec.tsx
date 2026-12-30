@@ -15,6 +15,10 @@ jest.mock('@/lib/api/listings', () => ({
 import { listAllSavedHomes } from '@/lib/api/saved-homes';
 
 jest.mock('@/lib/api/saved-homes', () => ({ listAllSavedHomes: jest.fn().mockResolvedValue([]) }));
+jest.mock('@/components/services/SendBrief', () => ({
+  __esModule: true,
+  default: ({ proId }: { proId: string }) => <div data-testid="send">{proId}</div>,
+}));
 let mockUser: { email: string } | null = null;
 jest.mock('@/lib/context', () => ({
   useApp: () => ({ user: mockUser, sessionLoading: false, savedHomes: [] }),
@@ -61,6 +65,24 @@ describe('BriefClient', () => {
     expect(await screen.findByLabelText('Address')).toHaveValue('');
     expect(screen.queryByText('Home facts')).not.toBeInTheDocument();
     expect(screen.getByLabelText('What is the problem?')).toBeInTheDocument();
+  });
+
+  it('shows the send panel only when the URL names a professional', async () => {
+    const user = userEvent.setup();
+    mockQuery = 'category=plumbing&pro=0190a000-0000-7000-8000-0000000000c1';
+    renderWithClient(<BriefClient />);
+    await user.click(await screen.findByRole('button', { name: 'Continue with no home' }));
+    expect(await screen.findByTestId('send')).toHaveTextContent(
+      '0190a000-0000-7000-8000-0000000000c1',
+    );
+  });
+
+  it('shows no send panel without a professional', async () => {
+    const user = userEvent.setup();
+    renderWithClient(<BriefClient />);
+    await user.click(await screen.findByRole('button', { name: 'Continue with no home' }));
+    await screen.findByLabelText('Address');
+    expect(screen.queryByTestId('send')).not.toBeInTheDocument();
   });
 
   it('lists the saved homes of a signed-in visitor and picks one', async () => {
