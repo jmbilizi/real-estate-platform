@@ -1,0 +1,32 @@
+# yaml-language-server: disable
+# Services Service Deployment Patch for Podman Local Environment
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: services-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: services-service
+  template:
+    spec:
+      initContainers:
+        - name: migrate
+          image: services-service
+          imagePullPolicy: IfNotPresent
+      containers:
+        - name: api
+          image: services-service
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: "96Mi"
+              cpu: "25m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          env:
+            - name: NODE_ENV
+              value: "development"

@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: services-service-svc
+  labels:
+    app: services-service
+spec:
+  type: ClusterIP
+  selector:
+    app: services-service
+  ports:
+    - name: http
+      protocol: TCP
+      port: 3004
+      targetPort: 3004
+  sessionAffinity: None

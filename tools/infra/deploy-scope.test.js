@@ -7,6 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const yaml = require('js-yaml');
+const { findPinnableImages } = require('./pin-image-digests');
 
 const {
   IDENTITY_LABELS,
@@ -147,7 +148,7 @@ test('a registered key matching no rendered resource is caught (reverse check)',
 
 // ── Acceptance criteria: opting one service out ─────────────────────────────────────────
 
-test('AC: with every dev service enabled, all ten workloads are in scope', () => {
+test('AC: with every enabled dev service, ten workloads are in scope and services-service is out', () => {
   const result = resolveDeployScope({
     documents: devDocuments(),
     registeredKeys: registeredKeys('dev'),
@@ -156,7 +157,11 @@ test('AC: with every dev service enabled, all ten workloads are in scope', () =>
 
   assert.deepEqual(describeProblems(result, { mode: 'deploy' }), []);
   assert.equal(result.inScope.length, 10);
-  assert.deepEqual(result.outOfScope, []);
+  // services-service is switched off in deploy-control.yaml (#1121).
+  assert.deepEqual(
+    result.outOfScope.map((workload) => workload.name),
+    ['services-service'],
+  );
 
   const names = result.inScope.map((workload) => `${workload.kind}/${workload.name}`).sort();
   assert.deepEqual(names, [
@@ -191,9 +196,10 @@ test('AC: opting property-service out removes exactly that workload — nothing 
   assert.deepEqual(describeProblems(optedOut, { mode: 'deploy' }), []);
 
   assert.equal(optedOut.inScope.length, 9);
-  assert.equal(optedOut.outOfScope.length, 1);
-  assert.equal(optedOut.outOfScope[0].name, 'property-service');
-  assert.equal(optedOut.outOfScope[0].service, 'property-service');
+  assert.deepEqual(optedOut.outOfScope.map((workload) => workload.name).sort(), [
+    'property-service',
+    'services-service',
+  ]);
 
   const before = new Set(allEnabled.inScope.map((w) => `${w.kind}/${w.namespace}/${w.name}`));
   const after = new Set(optedOut.inScope.map((w) => `${w.kind}/${w.namespace}/${w.name}`));
@@ -235,7 +241,7 @@ test('a targeted single-service deploy (workflow_dispatch) resolves, it does not
   assert.deepEqual(describeProblems(result, { mode: 'deploy' }), []);
   assert.equal(result.inScope.length, 1);
   assert.equal(result.inScope[0].name, 'postgres');
-  assert.equal(result.outOfScope.length, 9);
+  assert.equal(result.outOfScope.length, 10);
 });
 
 // ── Selectors, phases, restarts ─────────────────────────────────────────────────────────
@@ -506,4 +512,43 @@ test('#141: a registered CronJob is in scope with a selector, not a rollout work
   assert.deepEqual(result.inScopeServices[0].workloads, []);
   assert.deepEqual(result.inScope, []);
   assert.deepEqual(result.restartDeployments, []);
+});
+
+// ── services-service is switched off (#1121) ────────────────────────────────────────────
+
+test('services-service is off in every environment', () => {
+  for (const environment of ['dev', 'test', 'prod']) {
+    const config = deployControl().environments[environment].services['services-service'];
+    assert.equal(config.enabled, false, `${environment} enabled`);
+    assert.equal(config.auto_deploy, false, `${environment} auto_deploy`);
+  }
+});
+
+test('a switched-off services-service is not in scope and its image is not pinned', () => {
+  const documents = devDocuments();
+  const run = (extra) =>
+    resolveDeployScope({
+      documents,
+      registeredKeys: registeredKeys('dev'),
+      requestedServices: allowedServices('dev', extra),
+    });
+  const off = run({});
+  const on = run({ 'services-service': { enabled: true, auto_deploy: true } });
+  assert.deepEqual(describeProblems(off, { mode: 'deploy' }), []);
+
+  const refs = (result) => new Set(result.inScope.map((w) => `${w.kind}|${w.namespace}|${w.name}`));
+  const offRefs = refs(off);
+  assert.ok(!offRefs.has('Deployment|default|services-service'));
+  // Switching it on adds exactly this workload. No other service moves.
+  assert.deepEqual(
+    [...refs(on)].filter((ref) => !offRefs.has(ref)),
+    ['Deployment|default|services-service'],
+  );
+
+  const prefix = 'ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/';
+  const text = fs.readFileSync(FIXTURE, 'utf-8');
+  const pinned = (scope) => findPinnableImages(text, { prefix, scope });
+  assert.ok(pinned(refs(on)).some((ref) => ref.includes('/services-service:')));
+  assert.ok(!pinned(offRefs).some((ref) => ref.includes('services-service')));
+  assert.ok(pinned(offRefs).some((ref) => ref.includes('/property-service:')));
 });

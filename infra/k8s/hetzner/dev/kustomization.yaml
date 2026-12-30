@@ -26,6 +26,7 @@ patches:
   - path: patches/deployments/inference.deployment.yaml
   - path: patches/deployments/account-service.deployment.yaml
   - path: patches/deployments/property-service.deployment.yaml
+  - path: patches/deployments/services-service.deployment.yaml
   - path: patches/deployments/bright-sync-worker.deployment.yaml
   - path: patches/deployments/cribstop-web.deployment.yaml
 
