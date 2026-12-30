@@ -129,16 +129,16 @@ export default async function ProfessionalPage({ params }: Props) {
             Start a home brief
           </h2>
           <p className="mt-1 text-sm text-ink-muted">
-            A brief tells professionals what the job is. Pick the kind of job.
+            A brief tells this professional what the job is. You read it before you send it.
           </p>
           <ul className="mt-3 flex flex-wrap gap-3">
             {categories.map((c) => (
               <li key={c.id}>
                 <Link
-                  href={briefHref(c.id)}
+                  href={briefHref(c.id, p.id)}
                   className="btn-secondary inline-flex min-h-11 items-center"
                 >
-                  Home brief for {c.label.toLowerCase()}
+                  Send a home brief for {c.label.toLowerCase()}
                 </Link>
               </li>
             ))}

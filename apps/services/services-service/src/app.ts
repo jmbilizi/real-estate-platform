@@ -5,6 +5,8 @@ import { toOpenApiDocument } from './openapi/openapi';
 import { createPublicRouter } from './public/routes';
 import { createStaffRouter } from './staff/routes';
 import { createProfileRouter } from './profiles/routes';
+import { limitsFromEnv, type RequestLimits } from './requests/limits';
+import { createRequestRouter } from './requests/routes';
 import {
   type IntrospectionClient,
   introspectionClientFromEnv,
@@ -20,6 +22,8 @@ export interface CreateAppOptions {
   /** The key for `/internal/*`. Defaults to `ACCOUNT_SERVICE_INTERNAL_KEY`. */
   internalKey?: () => string | undefined;
   readyTimeoutMs?: number;
+  /** Defaults to the environment, then to the safe numbers. */
+  requestLimits?: RequestLimits;
 }
 
 const OPEN_API_DOCUMENT = toOpenApiDocument();
@@ -67,6 +71,9 @@ export function createApp(options: CreateAppOptions): Express {
   const introspection = options.introspection ?? introspectionClientFromEnv();
   app.use(createProfileRouter({ pool, introspection }));
   app.use(createStaffRouter({ pool, introspection }));
+  app.use(
+    createRequestRouter({ pool, introspection, limits: options.requestLimits ?? limitsFromEnv() }),
+  );
   app.use(createPublicRouter({ pool }));
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
 

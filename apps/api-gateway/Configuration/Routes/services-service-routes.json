@@ -201,6 +201,31 @@
         "SamplingDuration": 45000,
         "BreakDuration": 5000
       }
+    },
+    {
+      "UpstreamPathTemplate": "/services/requests",
+      "UpstreamHttpMethod": ["POST"],
+      "DownstreamPathTemplate": "/requests",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [
+        {
+          "Host": "services-service-svc",
+          "Port": 3004
+        }
+      ],
+      "Priority": 1,
+      "RateLimitOptions": {
+        "EnableRateLimiting": true,
+        "Period": "1m",
+        "PeriodTimespan": 60,
+        "Limit": 10
+      },
+      "QoSOptions": {
+        "Timeout": 5000,
+        "MinimumThroughput": 5,
+        "SamplingDuration": 45000,
+        "BreakDuration": 5000
+      }
     }
   ],
   "SwaggerEndPoints": [

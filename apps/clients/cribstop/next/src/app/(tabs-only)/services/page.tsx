@@ -59,13 +59,15 @@ export default function ServicesPage() {
         <div className="page-gutter mx-auto max-w-6xl pb-2 pt-12 text-center sm:pt-16">
           <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-brand/20 bg-brand-50 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-700">
             <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
-            Coming Soon
+            Home brief
           </span>
           <h1 className="font-display text-3xl font-bold tracking-tight text-ink">
-            Ten kinds of home work.
+            Describe the job once. Begin with your home.
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-lg text-ink-muted">
-            {PILLAR} will cover these jobs. {PILLAR} is not open yet.
+            Pick a kind of work. {BRAND.siteName} fills in the facts it holds about your home, so
+            you do not type them again. Copy the brief or print it, then send it to any professional
+            you choose.
           </p>
         </div>
       </section>
@@ -80,13 +82,22 @@ export default function ServicesPage() {
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {SERVICE_CATEGORIES.map((c) => (
             <li key={c.id}>
-              <Link
-                href={`/services/${c.id}`}
-                className="flex h-full min-h-11 flex-col rounded-lg border border-surface-border bg-white p-5 hover:border-brand"
-              >
-                <span className="text-base font-semibold text-ink">{c.label}</span>
-                <span className="mt-1 text-sm text-ink-muted">{c.summary}</span>
-              </Link>
+              <div className="flex h-full flex-col rounded-lg border border-surface-border bg-white p-5">
+                <Link
+                  href={`/services/${c.id}`}
+                  className="flex min-h-11 flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                >
+                  <span className="text-base font-semibold text-ink">{c.label}</span>
+                  <span className="mt-1 text-sm text-ink-muted">{c.summary}</span>
+                </Link>
+                <Link
+                  href={`/services/brief?category=${c.id}`}
+                  aria-label={`Open a brief for ${c.label.toLowerCase()}`}
+                  className="mt-4 inline-flex min-h-11 items-center text-sm font-medium text-brand-700 hover:underline"
+                >
+                  Open a brief
+                </Link>
+              </div>
             </li>
           ))}
         </ul>
@@ -101,8 +112,8 @@ export default function ServicesPage() {
             Be the first to know
           </h2>
           <p className="mb-6 text-[15px] text-ink-muted">
-            Join the waitlist to hear when professionals open on {PILLAR}. You need a{' '}
-            {BRAND.siteName} account.
+            Join the waitlist to hear when professionals can answer your brief on {PILLAR}. You need
+            a {BRAND.siteName} account.
           </p>
           <WaitlistButton
             waitlist={waitlist}

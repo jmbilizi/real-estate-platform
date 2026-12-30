@@ -2,6 +2,12 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { SIGN_IN_REQUIRED_BODY, UNAVAILABLE_BODY } from '@services/contracts';
 import { credentialsOf, type IntrospectionClient } from './account-introspection';
 
+interface AccountLocals {
+  accountId?: string;
+  email?: string;
+  emailConfirmed?: boolean;
+}
+
 /** Allows any signed-in account. 401: no valid credential. 503: account-service did not answer. */
 export function requireAccount(introspection: IntrospectionClient): RequestHandler {
   return (req: Request, res: Response, next: NextFunction): void => {
@@ -14,7 +20,10 @@ export function requireAccount(introspection: IntrospectionClient): RequestHandl
         } else if (outcome.kind === 'signed-out') {
           res.status(401).json(SIGN_IN_REQUIRED_BODY);
         } else {
-          (res.locals as { accountId?: string }).accountId = outcome.accountId;
+          const locals = res.locals as AccountLocals;
+          locals.accountId = outcome.accountId;
+          locals.email = outcome.email;
+          locals.emailConfirmed = outcome.emailConfirmed === true;
           next();
         }
       })
@@ -26,4 +35,10 @@ export function accountIdOf(res: Response): string {
   const id = (res.locals as { accountId?: string }).accountId;
   if (id === undefined) throw new Error('requireAccount did not run before this handler.');
   return id;
+}
+
+/** The email of the token and whether the account confirmed it. An unknown value is "not confirmed". */
+export function emailOf(res: Response): { email: string | undefined; confirmed: boolean } {
+  const locals = res.locals as AccountLocals;
+  return { email: locals.email, confirmed: locals.emailConfirmed === true };
 }
