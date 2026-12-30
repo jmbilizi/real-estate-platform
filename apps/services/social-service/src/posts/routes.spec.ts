@@ -1,16 +1,25 @@
 import request from 'supertest';
-import type { Post } from '@social/contracts';
+import type { GroupKind, Post } from '@social/contracts';
 import { createApp } from '../app';
 import type { IntrospectionOutcome } from '../shared/account-introspection';
+import type { TopicsStore } from '../topics/store';
 import type { PostsStore } from './store';
 
 const ACCOUNT = '0190a000-0000-7000-8000-00000000000a';
 const POST_ID = '0190a000-0000-7000-8000-0000000000c1';
 const KEY = encodeURIComponent('md|bethesda|woodmont');
 const INPUT = { topic: 'local-notices', title: 'Road work', body: 'Paving on Elm St this week.' };
+const KEY_RAW = 'md|bethesda|woodmont';
+const GROUP = {
+  groupKey: KEY_RAW,
+  kind: 'neighborhood' as const,
+  name: 'Woodmont, Bethesda',
+  open: true,
+  postCount: 3,
+};
 const POST: Post = {
   id: POST_ID,
-  topic: 'local-notices',
+  topic: { slug: 'local-notices', name: 'Local notices' },
   title: 'Road work',
   body: 'Paving on Elm St this week.',
   authorName: 'Jane D.',
@@ -31,7 +40,10 @@ function setup(
   } = {},
 ) {
   const store: jest.Mocked<PostsStore> = {
-    place: jest.fn().mockResolvedValue({ label: 'Woodmont, Bethesda', postCount: 3 }),
+    group: jest.fn().mockResolvedValue(GROUP),
+    groupOfPost: jest
+      .fn()
+      .mockResolvedValue({ groupKey: KEY_RAW, kind: 'neighborhood', open: true }),
     feed: jest.fn().mockResolvedValue({ posts: [POST], nextCursor: 'next' }),
     isMember: jest.fn().mockResolvedValue(options.member ?? true),
     publicName: jest.fn().mockResolvedValue('name' in options ? options.name : 'Jane D.'),
@@ -39,9 +51,16 @@ function setup(
     edit: jest.fn().mockResolvedValue({ kind: 'edited', post: POST }),
     remove: jest.fn().mockResolvedValue(true),
   };
+  const topics: jest.Mocked<TopicsStore> = {
+    list: jest.fn().mockResolvedValue([]),
+    usable: jest.fn(async (slug: string, _kind: GroupKind) =>
+      slug === 'politics' ? null : { slug, name: 'A topic' },
+    ),
+  };
   const app = createApp({
     pool: { query: async () => ({ rows: [] }) },
     postsStore: store,
+    topicsStore: topics,
     places: { lookup: async () => ({ kind: 'unknown' }) },
     introspection: {
       introspect: async () =>
@@ -53,7 +72,7 @@ function setup(
         },
     },
   });
-  return { store, app: request(app) };
+  return { store, topics, app: request(app) };
 }
 
 describe('posts routes', () => {
@@ -67,12 +86,12 @@ describe('posts routes', () => {
   });
 
   describe('GET feed', () => {
-    it('gives a signed-out caller the place name and the count only', async () => {
+    it('gives a signed-out caller the group name and the count only', async () => {
       const { app, store } = setup({ outcome: { kind: 'signed-out' } });
-      const response = await app.get(`/connect/places/${KEY}/posts`);
+      const response = await app.get(`/connect/groups/${KEY}/posts`);
       expect(response.status).toBe(200);
       expect(response.body).toEqual({
-        place: { label: 'Woodmont, Bethesda', postCount: 3 },
+        group: GROUP,
         postingOpen: true,
         posts: [],
         nextCursor: null,
@@ -81,7 +100,7 @@ describe('posts routes', () => {
     });
 
     it('gives a signed-in caller the posts, with no email or account id', async () => {
-      const response = await setup().app.get(`/connect/places/${KEY}/posts?limit=5`);
+      const response = await setup().app.get(`/connect/groups/${KEY}/posts?limit=5`);
       expect(response.body.posts).toHaveLength(1);
       expect(response.body.nextCursor).toBe('next');
       expect(JSON.stringify(response.body)).not.toMatch(/@|0190a000-0000-7000-8000-00000000000a/);
@@ -89,7 +108,7 @@ describe('posts routes', () => {
 
     it('reports a closed setting', async () => {
       delete process.env['CONNECT_POSTING_ENABLED'];
-      const response = await setup().app.get(`/connect/places/${KEY}/posts`);
+      const response = await setup().app.get(`/connect/groups/${KEY}/posts`);
       expect(response.body.postingOpen).toBe(false);
     });
 
@@ -97,26 +116,26 @@ describe('posts routes', () => {
       'answers 400 for the cursor %s',
       async (cursor) => {
         const { app, store } = setup();
-        expect((await app.get(`/connect/places/${KEY}/posts?cursor=${cursor}`)).status).toBe(400);
+        expect((await app.get(`/connect/groups/${KEY}/posts?cursor=${cursor}`)).status).toBe(400);
         expect(store.feed).not.toHaveBeenCalled();
       },
     );
 
-    it('lets a signed-in caller who has not joined the place read it', async () => {
+    it('lets a signed-in caller who has not joined the group read it', async () => {
       const { app } = setup({ member: false });
-      expect((await app.get(`/connect/places/${KEY}/posts`)).body.posts).toHaveLength(1);
+      expect((await app.get(`/connect/groups/${KEY}/posts`)).body.posts).toHaveLength(1);
     });
 
     it('answers 503 when account-service does not answer', async () => {
       const { app } = setup({ outcome: { kind: 'unavailable' } });
-      expect((await app.get(`/connect/places/${KEY}/posts`)).status).toBe(503);
+      expect((await app.get(`/connect/groups/${KEY}/posts`)).status).toBe(503);
     });
   });
 
   describe('POST', () => {
     it('creates a post', async () => {
       const { app, store } = setup();
-      const response = await app.post(`/connect/places/${KEY}/posts`).send(INPUT);
+      const response = await app.post(`/connect/groups/${KEY}/posts`).send(INPUT);
       expect(response.status).toBe(201);
       expect(store.create).toHaveBeenCalledWith(ACCOUNT, 'md|bethesda|woodmont', INPUT, 5);
     });
@@ -125,7 +144,7 @@ describe('posts routes', () => {
       delete process.env['CONNECT_POSTING_ENABLED'];
       const { app } = setup();
       const responses = await Promise.all([
-        app.post(`/connect/places/${KEY}/posts`).send(INPUT),
+        app.post(`/connect/groups/${KEY}/posts`).send(INPUT),
         app.patch(`/connect/posts/${POST_ID}`).send({ title: 'x' }),
         app.delete(`/connect/posts/${POST_ID}`),
       ]);
@@ -142,35 +161,46 @@ describe('posts routes', () => {
       [{ ...INPUT, title: '   ' }],
       [{ ...INPUT, extra: 1 }],
     ])('answers 400 for %j', async (body) => {
-      expect((await setup().app.post(`/connect/places/${KEY}/posts`).send(body)).status).toBe(400);
+      expect((await setup().app.post(`/connect/groups/${KEY}/posts`).send(body)).status).toBe(400);
+    });
+
+    it('answers 409 in a closed group and 400 for a topic the group does not use', async () => {
+      const closed = setup();
+      closed.store.group.mockResolvedValue({ ...GROUP, open: false });
+      expect((await closed.app.post(`/connect/groups/${KEY}/posts`).send(INPUT)).status).toBe(409);
+      expect(closed.store.create).not.toHaveBeenCalled();
+      const topic = setup();
+      topic.topics.usable.mockResolvedValue(null);
+      expect((await topic.app.post(`/connect/groups/${KEY}/posts`).send(INPUT)).status).toBe(400);
+      expect(topic.topics.usable).toHaveBeenCalledWith('local-notices', 'neighborhood');
     });
 
     it('answers 403 without a membership or a confirmed email', async () => {
       expect(
-        (await setup({ member: false }).app.post(`/connect/places/${KEY}/posts`).send(INPUT))
+        (await setup({ member: false }).app.post(`/connect/groups/${KEY}/posts`).send(INPUT))
           .status,
       ).toBe(403);
       const unconfirmed = setup({
         outcome: { kind: 'account', accountId: ACCOUNT, roles: [], emailConfirmed: false },
       });
-      expect((await unconfirmed.app.post(`/connect/places/${KEY}/posts`).send(INPUT)).status).toBe(
+      expect((await unconfirmed.app.post(`/connect/groups/${KEY}/posts`).send(INPUT)).status).toBe(
         403,
       );
     });
 
     it.each([null, undefined])('answers 409 when the public name is %s', async (name) => {
-      const response = await setup({ name }).app.post(`/connect/places/${KEY}/posts`).send(INPUT);
+      const response = await setup({ name }).app.post(`/connect/groups/${KEY}/posts`).send(INPUT);
       expect(response.status).toBe(409);
     });
 
     it('answers 429 at the daily limit', async () => {
       const { app } = setup({ create: { kind: 'limit' } });
-      expect((await app.post(`/connect/places/${KEY}/posts`).send(INPUT)).status).toBe(429);
+      expect((await app.post(`/connect/groups/${KEY}/posts`).send(INPUT)).status).toBe(429);
     });
 
     it('answers 401 when signed out', async () => {
       const { app } = setup({ outcome: { kind: 'signed-out' } });
-      expect((await app.post(`/connect/places/${KEY}/posts`).send(INPUT)).status).toBe(401);
+      expect((await app.post(`/connect/groups/${KEY}/posts`).send(INPUT)).status).toBe(401);
     });
   });
 

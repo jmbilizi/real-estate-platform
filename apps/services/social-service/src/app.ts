@@ -5,6 +5,10 @@ import { createRepliesRouter } from './replies/routes';
 import { createRepliesStore, type RepliesStore } from './replies/store';
 import { createPostsRouter } from './posts/routes';
 import { createPostsStore, type PostsStore } from './posts/store';
+import { createGroupsRouter } from './groups/routes';
+import { createGroupsStore, type GroupsStore } from './groups/store';
+import { createTopicsRouter } from './topics/routes';
+import { createTopicsStore, type TopicsStore } from './topics/store';
 import { createMembersRouter } from './members/routes';
 import { createMembersStore, type MembersStore } from './members/store';
 import { toOpenApiDocument } from './openapi/openapi';
@@ -30,6 +34,8 @@ export interface CreateAppOptions {
   membersStore?: MembersStore;
   postsStore?: PostsStore;
   repliesStore?: RepliesStore;
+  groupsStore?: GroupsStore;
+  topicsStore?: TopicsStore;
 }
 
 const OPEN_API_DOCUMENT = toOpenApiDocument();
@@ -76,9 +82,12 @@ export function createApp(options: CreateAppOptions): Express {
 
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
 
+  const groupsStore = options.groupsStore ?? createGroupsStore(pool);
+  app.use(createGroupsRouter({ store: groupsStore }));
   app.use(
     createMembersRouter({
       store: options.membersStore ?? createMembersStore(pool),
+      groups: groupsStore,
       places: options.places ?? placeDirectoryFromEnv(),
       introspection: options.introspection ?? introspectionClientFromEnv(),
       contacts: options.contacts ?? contactsClientFromEnv(),
@@ -86,6 +95,8 @@ export function createApp(options: CreateAppOptions): Express {
   );
 
   const postsStore = options.postsStore ?? createPostsStore(pool);
+  const topicsStore = options.topicsStore ?? createTopicsStore(pool);
+  app.use(createTopicsRouter({ store: topicsStore }));
   app.use(
     createRepliesRouter({
       store: options.repliesStore ?? createRepliesStore(pool),
@@ -96,6 +107,7 @@ export function createApp(options: CreateAppOptions): Express {
   app.use(
     createPostsRouter({
       store: postsStore,
+      topics: topicsStore,
       places: options.places ?? placeDirectoryFromEnv(),
       introspection: options.introspection ?? introspectionClientFromEnv(),
     }),

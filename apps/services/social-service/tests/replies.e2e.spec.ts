@@ -26,14 +26,14 @@ describe('replies', () => {
       internalKey: () => 'k'.repeat(40),
     }),
   );
-  const url = `/connect/places/${encodeURIComponent(PLACE)}`;
+  const url = `/connect/groups/${encodeURIComponent(PLACE)}`;
   const clean = async (): Promise<void> => {
-    await pool.query('DELETE FROM connect.posts WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.posts WHERE group_key = $1', [PLACE]);
     await pool.query('DELETE FROM connect.members WHERE account_id IN ($1, $2)', [
       AUTHOR,
       NEIGHBOR,
     ]);
-    await pool.query('DELETE FROM connect.places WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.groups WHERE group_key = $1', [PLACE]);
   };
 
   beforeAll(async () => {

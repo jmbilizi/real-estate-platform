@@ -21,7 +21,7 @@ const REPLY: Reply = {
 function setup(
   options: {
     outcome?: IntrospectionOutcome;
-    post?: { placeKey: string; open: boolean } | null;
+    post?: { groupKey: string; open: boolean } | null;
     member?: boolean;
     name?: string | null;
     create?: Awaited<ReturnType<RepliesStore['create']>>;
@@ -30,7 +30,7 @@ function setup(
   const store: jest.Mocked<RepliesStore> = {
     post: jest
       .fn()
-      .mockResolvedValue('post' in options ? options.post : { placeKey: 'md|x', open: true }),
+      .mockResolvedValue('post' in options ? options.post : { groupKey: 'md|x', open: true }),
     list: jest.fn().mockResolvedValue({ replies: [REPLY], nextCursor: null }),
     create: jest.fn().mockResolvedValue(options.create ?? { kind: 'created', reply: REPLY }),
     edit: jest.fn().mockResolvedValue({ kind: 'edited', reply: REPLY }),
@@ -115,7 +115,7 @@ describe('replies routes', () => {
 
   it('answers 404 for a removed post, 403 without a membership, 409 without a name', async () => {
     const send = { body: 'x' };
-    const removed = setup({ post: { placeKey: 'md|x', open: false } });
+    const removed = setup({ post: { groupKey: 'md|x', open: false } });
     expect((await removed.app.post(`/connect/posts/${POST_ID}/replies`).send(send)).status).toBe(
       404,
     );

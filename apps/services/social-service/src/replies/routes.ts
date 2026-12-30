@@ -83,7 +83,7 @@ export function createRepliesRouter(deps: RepliesDeps): Router {
       if (!parsed.success) return res.status(400).json(INVALID_REQUEST_BODY);
 
       const caller = callerOf(res);
-      if (!(await deps.posts.isMember(caller.accountId, post.placeKey))) {
+      if (!(await deps.posts.isMember(caller.accountId, post.groupKey))) {
         return res.status(403).json(NOT_MEMBER);
       }
       if (!caller.emailConfirmed) return res.status(403).json(EMAIL_FIRST);

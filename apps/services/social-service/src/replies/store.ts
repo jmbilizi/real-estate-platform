@@ -15,7 +15,7 @@ export type ReplyEditResult =
 
 export interface RepliesStore {
   /** The place of a post that takes replies. Null for an unknown post. `open` is false for a removed one. */
-  post(postId: string): Promise<{ placeKey: string; open: boolean } | null>;
+  post(postId: string): Promise<{ groupKey: string; open: boolean } | null>;
   list(postId: string, viewer: string, cursor: string | null, limit: number): Promise<RepliesPage>;
   create(
     accountId: string,
@@ -70,11 +70,11 @@ export function createRepliesStore(pool: Queryable): RepliesStore {
   return {
     async post(postId) {
       const { rows } = await pool.query(
-        'SELECT place_key, deleted_at IS NULL AS open FROM connect.posts WHERE id = $1',
+        'SELECT group_key, deleted_at IS NULL AS open FROM connect.posts WHERE id = $1',
         [postId],
       );
-      const row = rows[0] as { place_key: string; open: boolean } | undefined;
-      return row === undefined ? null : { placeKey: row.place_key, open: row.open };
+      const row = rows[0] as { group_key: string; open: boolean } | undefined;
+      return row === undefined ? null : { groupKey: row.group_key, open: row.open };
     },
 
     async list(postId, viewer, cursor, limit) {
