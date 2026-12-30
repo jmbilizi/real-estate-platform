@@ -5,6 +5,7 @@ import {
   type ProviderStatus,
 } from '@services/contracts';
 import { type Database, inTransaction, type Queryable } from '../shared/db';
+import { categoriesWithoutLicence } from './credentials-repository';
 
 /** The text fields of one copy. The categories are rows of their own table. */
 export type ProviderProfile = Omit<ProviderInput, 'categoryIds'>;
@@ -228,9 +229,13 @@ export async function findProvider(
 export type SubmitResult =
   | { kind: 'submitted'; provider: OwnerProvider }
   | { kind: 'not_found' }
-  | { kind: 'wrong_status' };
+  | { kind: 'wrong_status' }
+  | { kind: 'missing_licence'; categories: string[] };
 
-/** Sends a draft, rejected or unpublished provider to staff. */
+/**
+ * Sends a draft, rejected or unpublished provider to staff. A category whose licence rule is
+ * `required` needs a licence of that category first.
+ */
 export function submitProvider(db: Database, accountId: string): Promise<SubmitResult> {
   return inTransaction(db, async (tx): Promise<SubmitResult> => {
     const row = (
@@ -243,6 +248,8 @@ export function submitProvider(db: Database, accountId: string): Promise<SubmitR
     )[0];
     if (row === undefined) return { kind: 'not_found' };
     if (!['draft', 'rejected', 'unpublished'].includes(row.status)) return { kind: 'wrong_status' };
+    const missing = await categoriesWithoutLicence(tx, row.id);
+    if (missing.length > 0) return { kind: 'missing_licence', categories: missing };
     const updated = (
       (
         await tx.query(
