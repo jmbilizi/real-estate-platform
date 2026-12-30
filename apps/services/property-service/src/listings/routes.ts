@@ -467,7 +467,7 @@ export function createListingsRouter(
       const envelope = await shared(`cities:${JSON.stringify(request)}`, () =>
         getCities(pool, request),
       );
-      res.set('Cache-Control', META_CACHE_CONTROL).status(200).json(envelope);
+      res.set('Cache-Control', LISTINGS_CACHE_CONTROL).status(200).json(envelope);
     }),
   );
 
