@@ -24,6 +24,7 @@ const RACE = errorBody('conflict', 'The profile was saved at the same time. Try 
 const WRONG_STATUS = errorBody('conflict', 'This profile cannot be submitted in its status.');
 const UNKNOWN_CATEGORY = errorBody('invalid_request', 'A category is not known.');
 const CLOSED_CATEGORY = errorBody('invalid_request', 'A category is closed for providers.');
+const TOO_MANY = errorBody('invalid_request', 'A provider holds at most 50 credentials.');
 const NO_CREDENTIAL = errorBody('not_found', 'The credential does not exist.');
 const NOT_ON_PROFILE = errorBody('invalid_request', 'The category is not on the profile.');
 const INVALID_CREDENTIAL = errorBody('invalid_request', 'The credential is not valid.');
@@ -106,9 +107,9 @@ export function createProviderRouter({ pool, introspection }: ProviderRouterDeps
       if (!parsed.success) return res.status(400).json(INVALID_CREDENTIAL);
       const result = await addCredential(pool, accountIdOf(res), parsed.data);
       if (result.kind === 'ok') return res.status(201).json(result.credential);
-      return result.kind === 'no_provider'
-        ? res.status(404).json(NO_PROVIDER)
-        : res.status(400).json(NOT_ON_PROFILE);
+      if (result.kind === 'no_provider') return res.status(404).json(NO_PROVIDER);
+      if (result.kind === 'locked') return res.status(409).json(LOCKED);
+      return res.status(400).json(result.kind === 'limit' ? TOO_MANY : NOT_ON_PROFILE);
     }),
   );
 
@@ -121,8 +122,9 @@ export function createProviderRouter({ pool, introspection }: ProviderRouterDeps
       const parsed = credentialChangeSchema.safeParse(req.body);
       if (!parsed.success) return res.status(400).json(INVALID_CREDENTIAL);
       const result = await changeCredential(pool, accountIdOf(res), id.data, parsed.data);
-      return result.kind === 'ok'
-        ? res.status(200).json(result.credential)
+      if (result.kind === 'ok') return res.status(200).json(result.credential);
+      return result.kind === 'locked'
+        ? res.status(409).json(LOCKED)
         : res.status(404).json(NO_CREDENTIAL);
     }),
   );
@@ -134,7 +136,10 @@ export function createProviderRouter({ pool, introspection }: ProviderRouterDeps
       const id = z.uuid().safeParse(req.params.id);
       if (!id.success) return res.status(404).json(NO_CREDENTIAL);
       const result = await removeCredential(pool, accountIdOf(res), id.data);
-      return result === 'removed' ? res.status(204).end() : res.status(404).json(NO_CREDENTIAL);
+      if (result === 'removed') return res.status(204).end();
+      return result === 'locked'
+        ? res.status(409).json(LOCKED)
+        : res.status(404).json(NO_CREDENTIAL);
     }),
   );
 
