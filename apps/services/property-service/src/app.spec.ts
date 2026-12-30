@@ -1013,6 +1013,7 @@ describe('GET /openapi.json', () => {
       '/listings/batch',
       '/listings/brokers',
       '/listings/by-ids',
+      '/listings/cities',
       '/listings/city-stats',
       '/listings/map',
       '/listings/meta',
