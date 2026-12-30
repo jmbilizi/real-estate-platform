@@ -4,12 +4,15 @@ import {
   type ListingsEnvelope,
   listingsMetaSchema,
   type ListingSource,
+  type NeighborhoodRow,
+  neighborhoodsResponseSchema,
   slugify,
   suggestResponseSchema,
 } from '@cribstop/property-contracts';
 import { clientIpOf, proxyListingsRead } from '@/app/api/_lib/listings-gateway';
 import {
   cityPlace,
+  neighborhoodPlace,
   type Place,
   type PlaceSegments,
   ROW_FILTERS,
@@ -25,7 +28,8 @@ import {
 /**
  * Server reads for Connect places (#1076). Every read goes through the shared web read cache, so a
  * page costs the Property API one query per distinct request in a minute or five. A read returns
- * `null` when it fails. A failure never reads as "no match".
+ * `null` when it fails. A failure never reads as "no match". Each read stands alone, so one failed
+ * row leaves the others on the page.
  *
  * **Server modules only.** It reads `API_GATEWAY_URL`.
  */
@@ -111,20 +115,46 @@ export async function resolvePlace(
   const city = await resolveCity(read, segments.cityWords, segments.state);
   if (city === null) return { status: 'error' };
   if (city === undefined) return { status: 'not-found' };
+
+  if (segments.kind === 'city') {
+    const body = await read(
+      '/',
+      new URLSearchParams({
+        city,
+        state: segments.state,
+        status: 'Active',
+        page: '1',
+        pageSize: '1',
+      }),
+    );
+    return {
+      status: 'found',
+      place: cityPlace(city, segments.state),
+      activeCount: asEnvelope(body)?.total ?? null,
+    };
+  }
+
   const body = await read(
-    '/',
+    '/neighborhoods',
     new URLSearchParams({
+      slug: segments.slug,
       city,
       state: segments.state,
       status: 'Active',
-      page: '1',
-      pageSize: '1',
+      minCount: '1',
+      limit: '5',
     }),
   );
+  const parsed = neighborhoodsResponseSchema.safeParse(body);
+  if (!parsed.success) return { status: 'error' };
+  const row = parsed.data.results.find(
+    (r) => r.state === segments.state && sameWords(r.city, city) && r.slug === segments.slug,
+  );
+  if (!row) return { status: 'not-found' };
   return {
     status: 'found',
-    place: cityPlace(city, segments.state),
-    activeCount: asEnvelope(body)?.total ?? null,
+    place: neighborhoodPlace(row.name, row.city, row.state),
+    activeCount: row.total,
   };
 }
 
@@ -145,6 +175,12 @@ export type PlaceRow =
       readonly status: 'failed';
     };
 
+function placeQuery(place: Place): URLSearchParams {
+  const query = new URLSearchParams({ city: place.city, state: place.state, status: 'Active' });
+  if (place.kind === 'neighborhood') query.set('neighborhood', place.name);
+  return query;
+}
+
 /**
  * The six rows of a place: three kinds for each of sale and rent. Reads run in parallel. Each
  * reads a short page with `skipTotal`, because a row never shows a total.
@@ -153,11 +189,7 @@ export async function loadPlaceRows(place: Place, read: Read = gatewayRead): Pro
   const jobs = ROW_KINDS.flatMap((kind) => ROW_TYPES.map((type) => ({ kind, type })));
   return Promise.all(
     jobs.map(async ({ kind, type }): Promise<PlaceRow> => {
-      const query = new URLSearchParams({
-        city: place.city,
-        state: place.state,
-        status: 'Active',
-      });
+      const query = placeQuery(place);
       query.set('listingType', type);
       for (const [key, value] of Object.entries(ROW_FILTERS[kind])) query.set(key, value);
       query.set('sort', 'newest');
@@ -171,4 +203,54 @@ export async function loadPlaceRows(place: Place, read: Read = gatewayRead): Pro
         : { ...base, status: 'failed' };
     }),
   );
+}
+
+export interface PlaceLink {
+  readonly name: string;
+  readonly detail: string | null;
+  readonly count: number | null;
+  readonly path: string;
+  readonly key: string;
+}
+
+export type PlaceLinks =
+  | { readonly status: 'ok'; readonly links: PlaceLink[] }
+  | { readonly status: 'failed' };
+
+const toNeighborhoodLink = (row: NeighborhoodRow, withCity: boolean): PlaceLink => {
+  const place = neighborhoodPlace(row.name, row.city, row.state);
+  return {
+    name: row.name,
+    detail: withCity ? `${row.city}, ${row.state}` : null,
+    count: row.total,
+    path: place.path,
+    key: place.key,
+  };
+};
+
+async function readNeighborhoods(
+  read: Read,
+  query: URLSearchParams,
+): Promise<NeighborhoodRow[] | null> {
+  query.set('minCount', '1');
+  query.set('status', 'Active');
+  query.set('order', 'count');
+  const parsed = neighborhoodsResponseSchema.safeParse(await read('/neighborhoods', query));
+  return parsed.success ? parsed.data.results : null;
+}
+
+/** The neighborhoods of a city, by active listing count and then by name. */
+export async function loadCityNeighborhoods(
+  place: Place,
+  read: Read = gatewayRead,
+): Promise<PlaceLinks> {
+  const rows = await readNeighborhoods(
+    read,
+    new URLSearchParams({ city: place.city, state: place.state, limit: '100' }),
+  );
+  if (!rows) return { status: 'failed' };
+  const links = rows
+    .map((row) => toNeighborhoodLink(row, false))
+    .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.name.localeCompare(b.name));
+  return { status: 'ok', links };
 }
