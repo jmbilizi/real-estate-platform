@@ -18,6 +18,10 @@ goes to the wrong place.
 - Try to disprove each finding before you report it. Drop it if you cannot name the failure.
 - Report a class of bug once, and list every place that has it.
 - Check that the change does what its ticket asks. A missing acceptance criterion is `important`.
+- A list of business objects in client code is `important`: the owner service holds it, and the
+  client reads it. So is a page whose API does not exist. See
+  `.agents/skills/build-feature/SKILL.md`.
+- A departure from the product spec with no ruling in the ticket is `important`.
 - If there is nothing to fix, say so.
 
 ## Do not report

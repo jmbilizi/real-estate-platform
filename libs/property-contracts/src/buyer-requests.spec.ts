@@ -22,6 +22,7 @@ describe('buyer requests contract (#1077)', () => {
       'message',
       'sentAt',
       'status',
+      'unreadMessages',
     ]);
     expect(Object.keys(buyerRequestSchema.shape.agent.unwrap().shape).sort()).toEqual([
       'brokerage',
