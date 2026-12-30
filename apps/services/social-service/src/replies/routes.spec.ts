@@ -144,6 +144,13 @@ describe('replies routes', () => {
     expect(closed.store.create).not.toHaveBeenCalled();
   });
 
+  it('answers 403 when the account left or was erased while the reply was written', async () => {
+    const { app } = setup({ create: { kind: 'not-member' } });
+    expect((await app.post(`/connect/posts/${POST_ID}/replies`).send({ body: 'x' })).status).toBe(
+      403,
+    );
+  });
+
   it('answers 429 at the daily limit', async () => {
     const { app } = setup({ create: { kind: 'limit' } });
     expect((await app.post(`/connect/posts/${POST_ID}/replies`).send({ body: 'x' })).status).toBe(
