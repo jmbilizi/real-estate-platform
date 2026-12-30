@@ -2,6 +2,7 @@ import {
   type CreatePostRequest,
   type EditPostRequest,
   type Post,
+  REMOVED_BY_STAFF_TITLE,
   REMOVED_POST_TITLE,
 } from '@social/contracts';
 import { REVIEW_COLUMNS, shownToAll, toReview, visibleTo } from '../moderation/visibility';
@@ -54,6 +55,7 @@ interface PostRow {
   reply_count: number;
   removed: boolean;
   review_state: string | null;
+  staff_removed: boolean;
   review_reason: string | null;
 }
 
@@ -66,14 +68,18 @@ const COLUMNS = `p.id, p.topic, p.title, p.body, m.public_name AS author_name,
   ${TS('p.last_activity_at')} AS activity, (p.author_id = $1) AS mine, p.deleted_at IS NOT NULL AS removed,
   (SELECT count(*)::int FROM connect.replies r
     WHERE r.post_id = p.id AND r.deleted_at IS NULL AND ${shownToAll('r')}) AS reply_count,
-  ${REVIEW_COLUMNS('p')}`;
+  p.review_state = 'removed' AS staff_removed, ${REVIEW_COLUMNS('p')}`;
 
 const toPost = (row: PostRow): Post => ({
   id: row.id,
   topic: row.topic,
-  title: row.removed ? REMOVED_POST_TITLE : row.title,
+  title: row.removed
+    ? row.staff_removed
+      ? REMOVED_BY_STAFF_TITLE
+      : REMOVED_POST_TITLE
+    : row.title,
   body: row.removed ? '' : row.body,
-  authorName: row.author_name,
+  authorName: row.removed ? null : row.author_name,
   createdAt: row.created_at,
   editedAt: row.edited_at,
   lastActivityAt: row.activity,
@@ -137,7 +143,8 @@ export function createPostsStore(pool: Queryable): PostsStore {
         `SELECT ${COLUMNS}
            FROM connect.posts p LEFT JOIN connect.members m ON m.account_id = p.author_id
           WHERE p.place_key = $2 AND ${visibleTo('p', '$1')}
-            AND (p.deleted_at IS NULL OR EXISTS (
+            AND (p.deleted_at IS NULL
+                 OR (p.review_state = 'removed' AND p.author_id = $1) OR EXISTS (
                   SELECT 1 FROM connect.replies r
                    WHERE r.post_id = p.id AND r.deleted_at IS NULL AND ${shownToAll('r')}))
             AND ($3::timestamptz IS NULL
