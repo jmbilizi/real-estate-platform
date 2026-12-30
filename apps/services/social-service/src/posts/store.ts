@@ -4,6 +4,7 @@ import {
   type Post,
   REMOVED_POST_TITLE,
 } from '@social/contracts';
+import { REVIEW_COLUMNS, shownToAll, toReview, visibleTo } from '../moderation/visibility';
 import { type Queryable, transaction } from '../shared/db';
 
 export interface FeedPage {
@@ -52,6 +53,8 @@ interface PostRow {
   mine: boolean;
   reply_count: number;
   removed: boolean;
+  review_state: string | null;
+  review_reason: string | null;
 }
 
 /** UTC text with microseconds, so a cursor compares equal to the stored value. */
@@ -62,7 +65,8 @@ const COLUMNS = `p.id, p.topic, p.title, p.body, m.public_name AS author_name,
   ${TS('p.created_at')} AS created_at, ${TS('p.edited_at')} AS edited_at,
   ${TS('p.last_activity_at')} AS activity, (p.author_id = $1) AS mine, p.deleted_at IS NOT NULL AS removed,
   (SELECT count(*)::int FROM connect.replies r
-    WHERE r.post_id = p.id AND r.deleted_at IS NULL) AS reply_count`;
+    WHERE r.post_id = p.id AND r.deleted_at IS NULL AND ${shownToAll('r')}) AS reply_count,
+  ${REVIEW_COLUMNS('p')}`;
 
 const toPost = (row: PostRow): Post => ({
   id: row.id,
@@ -75,6 +79,7 @@ const toPost = (row: PostRow): Post => ({
   lastActivityAt: row.activity,
   mine: row.mine,
   replyCount: row.reply_count,
+  review: toReview(row),
   removed: row.removed,
 });
 
@@ -118,7 +123,7 @@ export function createPostsStore(pool: Queryable): PostsStore {
     async place(placeKey) {
       const { rows } = await pool.query(
         `SELECT p.label, (SELECT count(*)::int FROM connect.posts x
-                           WHERE x.place_key = p.place_key AND x.deleted_at IS NULL) AS post_count
+                           WHERE x.place_key = p.place_key AND x.deleted_at IS NULL AND ${shownToAll('x')}) AS post_count
            FROM connect.places p WHERE p.place_key = $1`,
         [placeKey],
       );
@@ -131,10 +136,10 @@ export function createPostsStore(pool: Queryable): PostsStore {
       const { rows } = await pool.query(
         `SELECT ${COLUMNS}
            FROM connect.posts p LEFT JOIN connect.members m ON m.account_id = p.author_id
-          WHERE p.place_key = $2
+          WHERE p.place_key = $2 AND ${visibleTo('p', '$1')}
             AND (p.deleted_at IS NULL OR EXISTS (
                   SELECT 1 FROM connect.replies r
-                   WHERE r.post_id = p.id AND r.deleted_at IS NULL))
+                   WHERE r.post_id = p.id AND r.deleted_at IS NULL AND ${shownToAll('r')}))
             AND ($3::timestamptz IS NULL
                  OR (p.last_activity_at, p.id) < ($3::timestamptz, $4::uuid))
           ORDER BY p.last_activity_at DESC, p.id DESC
@@ -221,7 +226,8 @@ export function createPostsStore(pool: Queryable): PostsStore {
 
     async remove(accountId, postId) {
       const { rows } = await pool.query(
-        `UPDATE connect.posts SET deleted_at = now(), author_id = NULL, title = NULL, body = NULL
+        `UPDATE connect.posts SET deleted_at = now(), author_id = NULL, title = NULL, body = NULL,
+                review_state = NULLIF(review_state, 'under_review')
           WHERE id = $2 AND author_id = $1 AND deleted_at IS NULL RETURNING id`,
         [accountId, postId],
       );

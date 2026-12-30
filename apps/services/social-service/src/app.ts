@@ -5,6 +5,8 @@ import { createRepliesRouter } from './replies/routes';
 import { createRepliesStore, type RepliesStore } from './replies/store';
 import { createPostsRouter } from './posts/routes';
 import { createPostsStore, type PostsStore } from './posts/store';
+import { createModerationRouter } from './moderation/routes';
+import { createReportsStore, type ReportsStore } from './moderation/reports';
 import { createMembersRouter } from './members/routes';
 import { createMembersStore, type MembersStore } from './members/store';
 import { toOpenApiDocument } from './openapi/openapi';
@@ -30,6 +32,7 @@ export interface CreateAppOptions {
   membersStore?: MembersStore;
   postsStore?: PostsStore;
   repliesStore?: RepliesStore;
+  reportsStore?: ReportsStore;
 }
 
 const OPEN_API_DOCUMENT = toOpenApiDocument();
@@ -97,6 +100,13 @@ export function createApp(options: CreateAppOptions): Express {
     createPostsRouter({
       store: postsStore,
       places: options.places ?? placeDirectoryFromEnv(),
+      introspection: options.introspection ?? introspectionClientFromEnv(),
+    }),
+  );
+
+  app.use(
+    createModerationRouter({
+      reports: options.reportsStore ?? createReportsStore(pool),
       introspection: options.introspection ?? introspectionClientFromEnv(),
     }),
   );

@@ -16,6 +16,7 @@ const REPLY: Reply = {
   createdAt: '2026-12-30T10:00:00.000000Z',
   editedAt: null,
   mine: true,
+  review: null,
 };
 
 function setup(

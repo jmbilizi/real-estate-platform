@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { publicNameSchema } from './members';
+import { reviewSchema } from './moderation';
 
 export const REPLY_BODY_MAX = 1000;
 
@@ -16,6 +17,7 @@ export const replySchema = z.object({
   createdAt: z.string(),
   editedAt: z.string().nullable(),
   mine: z.boolean().describe('True when the caller wrote the reply. It never names the author.'),
+  review: reviewSchema.describe('Only the author sees it.'),
 });
 export type Reply = z.infer<typeof replySchema>;
 

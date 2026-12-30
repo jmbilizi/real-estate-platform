@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { publicNameSchema } from './members';
+import { reviewSchema } from './moderation';
 
 export const POST_TOPICS = [
   'home-upkeep',
@@ -45,6 +46,7 @@ export const postSchema = z.object({
   lastActivityAt: z.string(),
   mine: z.boolean().describe('True when the caller wrote the post. It never names the author.'),
   replyCount: z.number().int(),
+  review: reviewSchema.describe('Only the author sees it.'),
   removed: z
     .boolean()
     .describe('True for a deleted post that still has replies. The title says it was removed.'),
