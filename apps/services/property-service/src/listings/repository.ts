@@ -24,23 +24,13 @@ import {
   LISTING_VISIBILITY_SQL,
   PROPERTY_RECORD_SELECT,
 } from './columns';
-import {
-  collapseCondition,
-  DISABLE_JIT_SQL,
-  LISTINGS_SUBJECT,
-  mergedRecordsLateral,
-  VIEW_SUBJECT,
-} from './collapse';
-import { COUNT_SOURCE_SQL, countSource, TEXT_VIEW_SQL } from './count-source';
+import { DISABLE_JIT_SQL, mergedRecordsLateral } from './collapse';
+import { COUNT_SOURCE_SQL, countSource } from './count-source';
 import { resolvedSearchRequest } from './on-demand';
 import { priceChangeLateral } from './price-change';
-import {
-  buildSearchQuery,
-  isScopeOnlyRequest,
-  LISTINGS_SCOPE_COLUMNS,
-  scopeConditions,
-} from './search-query';
+import { buildSearchQuery } from './search-query';
 import { visibleListingTypesFor } from './sold-gate';
+import { fenced, FENCED_COLLAPSE, isLiveTextSearch, listTextCards } from './text-match';
 import {
   type ListingCardDbRow,
   type ListingsMetaDbRow,
@@ -147,23 +137,15 @@ const PRIMARY_MEDIA_JOIN = `
 export const CARD_UNIT_NUMBER = `CASE WHEN v.address IS NULL THEN NULL
          ELSE (SELECT u.unit_number FROM units u WHERE u.id = v.unit_id) END AS unit_number`;
 
-/** #1050. The collapse of a fenced scope. A `property_type` in the fence would be read for every row. */
-const FENCED_COLLAPSE = collapseCondition({
-  ...VIEW_SUBJECT,
-  propertyType: LISTINGS_SUBJECT.propertyType,
-});
-
 /**
  * #1050. The cards of a search, for the count and for the page.
  *
- * `idx_listings_live_place` holds every column a live-status scope reads. `OFFSET 0` fences the scope,
+ * `idx_listings_live_cards` holds every column a live-status scope reads. `OFFSET 0` fences the scope,
  * so the planner prices its scan without the collapse. Unfenced, the high collapse cost makes it read
  * the city's rows from the heap. The page sorts a place inside the fence, then runs the collapse row
  * by row until the page is full. A wide search has no fence: it walks a sort index and stops.
  *
- * #1065. A text search of live records reads `listing_text_v`. The first fence applies the other
- * filters, so the planner prices the scan without the address lookups and stays on
- * `idx_listings_live_text`. The text match runs on the rows that leave it.
+ * #1065. A text search of live records reads `listing_text_v` (`text-match.ts`).
  *
  * #1068. A sold search has no collapse. `listing_type` is `sold` only when the status is `Sold`, and
  * `collapseCondition` keeps every record whose own status is not live. A sold search of one place
@@ -171,13 +153,11 @@ const FENCED_COLLAPSE = collapseCondition({
  */
 function cardSources(
   request: SearchRequest,
-  plan: { where: string; scope: string; text: string | null; filters: string; orderBy: string },
+  plan: ReturnType<typeof buildSearchQuery>,
 ): { count: string; page: string } {
   const source = countSource(request);
   const onePlace = Boolean(request.state || request.city || request.zip);
   const live = request.status.length > 0;
-  const fenced = (from: string, scope: string, order: string): string =>
-    `(SELECT v.* FROM ${from} WHERE ${scope}${order} OFFSET 0) v`;
   const cards = (from: string, scope: string, order = ''): string =>
     `${fenced(from, scope, order)} WHERE ${FENCED_COLLAPSE}`;
   const sorted = ` ORDER BY ${plan.orderBy}`;
@@ -192,9 +172,8 @@ function cardSources(
     };
   }
 
-  if (live && plan.text !== null && !request.boundary && !request.area) {
-    const rows = fenced(TEXT_VIEW_SQL, plan.filters, '');
-    return { count: cards(rows, plan.text), page: cards(rows, plan.text, sorted) };
+  if (isLiveTextSearch(request, plan)) {
+    return { count: listTextCards(request, plan), page: listTextCards(request, plan, sorted) };
   }
   const light = live && source === COUNT_SOURCE_SQL;
   return {
@@ -492,11 +471,9 @@ const NEIGHBORHOOD_OUTLIER_DEGREES = 0.25;
  * `GET /listings` returns for the same filters, grouped by `(lower(state), lower(neighborhood),
  * lower(city))`.
  *
- * Two sources, one result. A request with no filter beyond listing type, status, city, state and
- * `place` reads `listings` directly with `LISTING_VISIBILITY_SQL` (`columns.ts`): the view's
- * joins measured 1-3 seconds for a populous state. Any other filter reads `listing_search_v`
- * through `buildSearchQuery`, the one filter builder. Both use the scope conditions of
- * `search-query.ts`, so the group set is the search's group set on either path.
+ * #1102. The query reads the cards once, from the source that the search count uses
+ * (`cardSources`), and computes the groups, the centroids and the photos from them. So the group set
+ * is the search's group set, and a live-status search reads `idx_listings_live_cards`.
  *
  * `listingType` `sale` or `rent` filters `total` only. The WHERE keeps both types so `sale` and
  * `rent` stay reported. `minCount` applies to `total`.
@@ -505,10 +482,8 @@ const NEIGHBORHOOD_OUTLIER_DEGREES = 0.25;
  * `name` is title-cased and `slug` is derived in the app code below. `key` comes from the lower
  * case group columns, never from the display variant.
  *
- * The centroid and bounds come from a per-row lateral over the page's groups only, so the count
- * aggregate stays an index-only scan. They read only coordinates with address display allowed:
- * `listing_search_v` masks `latitude` and `longitude` on that flag, and the direct path tests the
- * flag itself. A masked row is in no centroid and no bounds.
+ * The centroid and bounds read only coordinates with address display allowed. Each source masks
+ * `latitude` and `longitude` on that flag. A masked row is in no centroid and no bounds.
  */
 export async function getNeighborhoods(
   pool: ReadPool,
@@ -527,76 +502,52 @@ export async function getNeighborhoods(
       ? { ...search, listingType: 'all' }
       : search;
 
-  // The view path takes its params from the shared builder. The direct path starts empty.
-  const direct = isScopeOnlyRequest(matched);
-  const params: unknown[] = [];
+  const plan = buildSearchQuery(matched, (bindFilter) => [
+    neighborhoodNotNoiseSql('v.neighborhood'),
+    'lower(v.neighborhood) <> lower(v.city)',
+    // #488. The pairs arrive as two bound arrays and join through unnest.
+    ...(place && place.length > 0
+      ? [
+          `(lower(v.state), lower(v.city)) IN (
+             SELECT lower(p.state), lower(p.city)
+               FROM unnest(${bindFilter(place.map((p) => p.state))}::text[],
+                           ${bindFilter(place.map((p) => p.city))}::text[]) AS p(state, city))`,
+        ]
+      : []),
+  ]);
+  const params: unknown[] = [...plan.params];
   const bind = (value: unknown): string => {
     params.push(value);
     return `$${params.length}`;
   };
-  let sourceSql: string;
-  let filterSql: string;
-  let geoSql: string;
-  if (direct) {
-    sourceSql = 'listings v';
-    filterSql = [
-      LISTING_VISIBILITY_SQL.replace(/\bl\./g, 'v.'),
-      ...scopeConditions(matched, bind, LISTINGS_SCOPE_COLUMNS),
-      // #716. The same one-card-per-home rule as search, so the counts equal the cards.
-      collapseCondition(LISTINGS_SUBJECT),
-    ].join('\n         AND ');
-    geoSql = `v.address_display_allowed AND ${VALID_COORDINATE_SQL}`;
-  } else {
-    const built = buildSearchQuery(matched);
-    params.push(...built.params);
-    sourceSql = 'listing_search_v v';
-    filterSql = built.where;
-    geoSql = VALID_COORDINATE_SQL;
-  }
-
-  // #488. The pairs arrive as two bound arrays and join through unnest.
-  const places = place ?? [];
-  const placeFilterSql =
-    places.length > 0
-      ? `AND (lower(v.state), lower(v.city)) IN (
-           SELECT lower(p.state), lower(p.city)
-             FROM unnest(${bind(places.map((p) => p.state))}::text[],
-                         ${bind(places.map((p) => p.city))}::text[]) AS p(state, city))`
-      : '';
   const typeFilter = `v.listing_type = ANY(${bind(requestedTypes)})`;
   const minCountParam = bind(minCount);
   const slugParam = bind(slug ?? null);
   const limitParam = bind(limit);
   const offsetParam = bind(offset);
-  const inGroup = `lower(v.state) = page.k_state
-                AND lower(v.neighborhood) = page.k_name
-                AND lower(v.city) = page.k_city`;
-  const groupFilter = `${filterSql}
-         AND ${neighborhoodNotNoiseSql('v.neighborhood')}
-         AND lower(v.neighborhood) <> lower(v.city)
-         ${placeFilterSql}`;
-
-  const inlierSql = `abs(pts.la - med.lat) <= ${NEIGHBORHOOD_OUTLIER_DEGREES}
-                  AND abs(pts.ln - med.lng) <= ${NEIGHBORHOOD_OUTLIER_DEGREES}`;
+  const inlierSql = `abs(c.la - m.lat) <= ${NEIGHBORHOOD_OUTLIER_DEGREES}
+                  AND abs(c.ln - m.lng) <= ${NEIGHBORHOOD_OUTLIER_DEGREES}`;
 
   const result = await readWithoutJit(pool, (client) =>
     client.query<NeighborhoodDbRow>(
-      `WITH grouped AS (
+      `WITH cards AS MATERIALIZED (
+       SELECT v.id, v.listing_type, v.listed_at, v.state, v.city, v.neighborhood,
+              v.latitude, v.longitude,
+              lower(v.state) AS k_state, lower(v.neighborhood) AS k_name, lower(v.city) AS k_city
+         FROM ${cardSources(matched, plan).count}
+     ),
+     grouped AS (
        SELECT
          mode() WITHIN GROUP (ORDER BY v.neighborhood)                        AS name,
          mode() WITHIN GROUP (ORDER BY v.city)                                AS city,
-         -- mode(), not a bare v.state: GROUP BY below groups on lower(v.state).
+         -- mode(), not a bare v.state: the groups are on lower(v.state).
          mode() WITHIN GROUP (ORDER BY v.state)                               AS state,
-         lower(v.state)                                                       AS k_state,
-         lower(v.city)                                                        AS k_city,
-         lower(v.neighborhood)                                                AS k_name,
+         k_state, k_city, k_name,
          count(*) FILTER (WHERE ${typeFilter})::int                           AS total,
          count(*) FILTER (WHERE v.listing_type = 'sale')::int                 AS sale,
          count(*) FILTER (WHERE v.listing_type = 'rent')::int                 AS rent
-       FROM ${sourceSql}
-       WHERE ${groupFilter}
-       -- Ordered lower(state) first to match idx_listings_neighborhood_group_status's key order.
-       GROUP BY lower(v.state), lower(v.neighborhood), lower(v.city)
+       FROM cards v
+       GROUP BY k_state, k_name, k_city
      ),
      matching AS (
        SELECT * FROM grouped
@@ -609,61 +560,64 @@ export async function getNeighborhoods(
          FROM matching
         ORDER BY rn
         LIMIT ${limitParam} OFFSET ${offsetParam}
+     ),
+     -- #486, #501. Centroid, bounds and photos come AFTER the page LIMIT, from the cards of the
+     -- returned groups and of the requested type only. One join, not one scan of the cards per group.
+     page_cards AS MATERIALIZED (
+       SELECT page.rn, v.id, v.listed_at,
+              CASE WHEN ${VALID_COORDINATE_SQL} THEN v.latitude::float8 END  AS la,
+              CASE WHEN ${VALID_COORDINATE_SQL} THEN v.longitude::float8 END AS ln
+         FROM page
+         JOIN cards v USING (k_state, k_name, k_city)
+        WHERE ${typeFilter}
+     ),
+     medians AS (
+       SELECT rn,
+              percentile_cont(0.5) WITHIN GROUP (ORDER BY la) AS lat,
+              percentile_cont(0.5) WITHIN GROUP (ORDER BY ln) AS lng,
+              array_agg(la) AS las, array_agg(ln) AS lns,
+              array_agg(id ORDER BY listed_at DESC NULLS LAST, id DESC) AS ids
+         FROM page_cards
+        GROUP BY rn
      )
-     -- #486, #501. Centroid, bounds and photos join AFTER the page LIMIT: each lookup runs once per
-     -- returned group, and the aggregate above keeps its index-only scan. Both read the matching
-     -- listings of the requested type only. An empty page still returns one row, which carries
-     -- group_total (an offset past the end keeps the exact total).
+     -- An empty page still returns one row, which carries group_total (an offset past the end keeps
+     -- the exact total).
      SELECT totals.group_total, page.name, page.city, page.state,
             page.k_name, page.k_city, page.k_state, page.total, page.sale, page.rent,
-            geo.lat AS geo_lat, geo.lng AS geo_lng, geo.south AS geo_south, geo.west AS geo_west,
-            geo.north AS geo_north, geo.east AS geo_east,
+            m.lat AS geo_lat, m.lng AS geo_lng, b.south AS geo_south, b.west AS geo_west,
+            b.north AS geo_north, b.east AS geo_east,
             coalesce(pp.preview_photos, '[]'::jsonb) AS preview_photos
        FROM totals
        LEFT JOIN page ON true
+       LEFT JOIN medians m ON m.rn = page.rn
+       -- #512. Bounds span only the points near the median (see NEIGHBORHOOD_OUTLIER_DEGREES).
        LEFT JOIN LATERAL (
-         WITH pts AS (
-           SELECT v.latitude::float8 AS la, v.longitude::float8 AS ln
-             FROM ${sourceSql}
-            WHERE ${filterSql}
-              AND ${typeFilter}
-              AND ${geoSql}
-              AND ${inGroup}
-         ),
-         med AS (
-           SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY la) AS lat,
-                  percentile_cont(0.5) WITHIN GROUP (ORDER BY ln) AS lng
-             FROM pts
-         )
-         -- #512. Bounds span only the points near the median (see NEIGHBORHOOD_OUTLIER_DEGREES).
-         SELECT med.lat, med.lng,
-                min(pts.la) FILTER (WHERE ${inlierSql}) AS south,
-                min(pts.ln) FILTER (WHERE ${inlierSql}) AS west,
-                max(pts.la) FILTER (WHERE ${inlierSql}) AS north,
-                max(pts.ln) FILTER (WHERE ${inlierSql}) AS east
-           FROM med LEFT JOIN pts ON true
-          GROUP BY med.lat, med.lng
-       ) geo ON true
+         SELECT min(c.la) FILTER (WHERE ${inlierSql}) AS south,
+                min(c.ln) FILTER (WHERE ${inlierSql}) AS west,
+                max(c.la) FILTER (WHERE ${inlierSql}) AS north,
+                max(c.ln) FILTER (WHERE ${inlierSql}) AS east
+           FROM unnest(m.las, m.lns) AS c(la, ln)
+       ) b ON true
        LEFT JOIN LATERAL (
          SELECT coalesce(
-                  jsonb_agg(jsonb_build_object('url', c.url, 'listingId', c.id)
-                            ORDER BY c.listed_at DESC NULLS LAST, c.id DESC),
+                  jsonb_agg(jsonb_build_object('url', c.url, 'listingId', c.id) ORDER BY c.ord),
                   '[]'::jsonb) AS preview_photos
            FROM (
-             SELECT v.id, v.listed_at, pm.url
-               FROM ${sourceSql}
+             SELECT card.id, card.ord, pm.url
+               FROM (
+                 -- Sorted before the join, so the media lookups stop at the last photo needed.
+                 SELECT u.id, u.ord FROM unnest(m.ids) WITH ORDINALITY AS u(id, ord)
+                  ORDER BY u.ord OFFSET 0
+               ) card
                JOIN LATERAL (
                  SELECT m.source_url AS url
-                   FROM listing_media m
-                  WHERE m.listing_id = v.id AND m.source_url IS NOT NULL
-                    AND ${mediaVisibleSql('v')}
+                   FROM listings l JOIN listing_media m ON m.listing_id = l.id
+                  WHERE l.id = card.id AND m.source_url IS NOT NULL
+                    AND ${mediaVisibleSql('l')}
                   ORDER BY ${PRIMARY_MEDIA_ORDER}
                   LIMIT 1
                ) pm ON true
-              WHERE ${filterSql}
-                AND ${typeFilter}
-                AND ${inGroup}
-              ORDER BY v.listed_at DESC NULLS LAST, v.id DESC
+              ORDER BY card.ord
               LIMIT ${NEIGHBORHOOD_PREVIEW_PHOTOS_MAX}
            ) c
        ) pp ON true

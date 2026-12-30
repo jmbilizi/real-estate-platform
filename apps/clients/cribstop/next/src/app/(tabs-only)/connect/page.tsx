@@ -1,8 +1,6 @@
-'use client';
-
-import { Check, MapPin, MessageCircle, Users } from 'lucide-react';
+import { MapPin, MessageCircle, Users } from 'lucide-react';
 import { BRAND } from '@/lib/brand';
-import { useWaitlist } from '@/lib/useWaitlist';
+import ConnectWaitlist from '@/components/connect/ConnectWaitlist';
 
 const PILLAR = BRAND.pillars.connect;
 
@@ -26,10 +24,6 @@ const WILL_HAVE = [
 ];
 
 export default function ConnectPage() {
-  const { ready, isJoined, isBusy, toggle } = useWaitlist();
-  const joined = isJoined('connect');
-  const busy = isBusy('connect');
-
   return (
     <div className="min-h-screen bg-white">
       <section className="bg-gradient-to-b from-surface-soft to-white">
@@ -69,31 +63,11 @@ export default function ConnectPage() {
         <div className="page-gutter mx-auto max-w-3xl py-12 text-center sm:py-14">
           <h2 className="mb-2 text-2xl font-bold text-ink">Be the first to know</h2>
           <p className="mb-6 text-[15px] text-ink-muted">
-            Join the waitlist for early access to {PILLAR}. You need a {BRAND.siteName} account.
+            Join the waitlist for early access to {PILLAR}.
           </p>
-          <button
-            type="button"
-            className={`${joined ? 'btn-secondary' : 'btn-primary'} min-h-11 w-full sm:w-auto`}
-            disabled={!ready || busy}
-            aria-pressed={joined}
-            onClick={() => toggle('connect')}
-          >
-            {joined ? (
-              <>
-                <Check className="mr-2 h-4 w-4" aria-hidden="true" />
-                You&apos;re on the list
-              </>
-            ) : (
-              'Join the Waitlist'
-            )}
-          </button>
-          {joined && (
-            <p className="mt-3 text-sm text-ink-muted">Tap the button again to leave the list.</p>
-          )}
-          <p className="mx-auto mt-4 max-w-md text-xs text-ink-muted">
-            We use your account email only to tell you when {PILLAR} opens. You can leave the list
-            at any time.
-          </p>
+          <div className="flex justify-center">
+            <ConnectWaitlist />
+          </div>
         </div>
       </section>
     </div>

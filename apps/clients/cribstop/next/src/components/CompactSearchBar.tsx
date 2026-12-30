@@ -3,7 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 import DismissButton from '@/components/DismissButton';
 import { usePathname, useRouter } from 'next/navigation';
-import { parseSearchPath } from '@cribstop/property-contracts';
+import { isStreetName, parseSearchPath } from '@cribstop/property-contracts';
 import { motion } from 'motion/react';
 import { useApp } from '@/lib/context';
 import { enrichNearbyLocal } from '@/lib/nearby-enrich';
@@ -13,7 +13,12 @@ import {
   highlightMatch,
 } from '@/lib/search-utils';
 import { fetchWhereSuggestions, SUGGESTIONS_UNAVAILABLE_MESSAGE } from '@/lib/where-suggest';
-import { searchableSuggestions, searchTargetFor, searchTargetUrl } from '@/lib/search-place';
+import {
+  searchableSuggestions,
+  type SearchTarget,
+  searchTargetFor,
+  searchTargetUrl,
+} from '@/lib/search-place';
 import { useBodyScrollLock } from '@/lib/useBodyScrollLock';
 import { useOverlayOpen } from '@/lib/overlay';
 import { SearchPanel } from '@/lib/store/types';
@@ -1465,6 +1470,22 @@ export default function CompactSearchBar({
     }
   }
 
+  /**
+   * #1070. A typed street name ("Main St") searches the listing text, as the API does. The geocoder
+   * would pick one road in one town. A city with the same name ("Kennett Square") stays a place.
+   */
+  async function typedStreetTarget(): Promise<SearchTarget | null> {
+    const typed = (location || '').trim();
+    if (selectedSuggestion || !isStreetName(typed)) return null;
+    const result = await fetchWhereSuggestions(typed);
+    const isCity =
+      result.status === 'ok' &&
+      result.suggestions.some(
+        (s) => s.type === 'city' && s.name.toLowerCase() === typed.toLowerCase(),
+      );
+    return isCity ? null : { kind: 'area', params: new URLSearchParams({ q: typed }) };
+  }
+
   // Enhanced search: if location is empty, use geolocation; else require valid suggestion
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1480,6 +1501,15 @@ export default function CompactSearchBar({
     if (loadingSuggestions) {
       setActivePanel('where');
       setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 50);
+      return;
+    }
+    const street = await typedStreetTarget();
+    if (street) {
+      setLocationNotFound(false);
+      pushUrl(searchTargetUrl(street, searchListingType));
+      setIsDropdownOpen(false);
+      setActivePanel(null);
+      if (mode === 'expanded') setHeaderExpanded(false);
       return;
     }
     // If user hasn't selected a suggestion, but suggestions exist, auto-select the first
@@ -1640,6 +1670,13 @@ export default function CompactSearchBar({
     };
 
     const handleSheetSearch = async () => {
+      const street = await typedStreetTarget();
+      if (street) {
+        setLocationNotFound(false);
+        pushUrl(searchTargetUrl(street, searchListingType));
+        onClose?.();
+        return;
+      }
       // Same fallback as the desktop path (handleSearch, #369): a suggestion picked from the
       // dropdown wins, else the typed text is geocoded directly, never searched unfiltered.
       let finalSuggestion = selectedSuggestion;
