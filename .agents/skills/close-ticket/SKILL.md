@@ -26,7 +26,9 @@ Standard"): the outcome, then the evidence, nothing else.
    pnpm run gh:ticket:update-status -- --issue <number> --status "In Review"
    ```
 
-2. **When that PR merges**:
+   Then follow the `review-pr` skill at once.
+
+2. **When that PR merges**, by a person or by the `PR Review Level` workflow:
 
    ```bash
    pnpm run gh:ticket:update-status -- --issue <number> --status "Done" --comment "Shipped in PR #<pr-number>"

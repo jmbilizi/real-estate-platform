@@ -386,6 +386,10 @@ export default function BuyerAgentRequestDialog({ listingId, kind, onClose }: Pr
             >
               Done
             </button>
+            {/* A full navigation. A client one leaves the listing panel open over the new page. */}
+            <a href="/account/requests" className="btn-secondary mt-2 min-h-11 w-full">
+              See my requests
+            </a>
           </div>
         ) : (
           <form onSubmit={handleSubmit} noValidate className="space-y-4">

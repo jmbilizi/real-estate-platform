@@ -1,0 +1,61 @@
+{
+  "docs": ["PRD.md"],
+  "low": ["next/src/app/**", "next/src/components/**"],
+  "high": [
+    "next/**/*agent*",
+    "next/**/*lead*",
+    "next/**/*inquir*",
+    "next/**/*contact*",
+    "next/**/*waitlist*",
+    "next/**/*saved*",
+    "next/**/*looking*for*",
+    "next/**/*recently*viewed*",
+    "next/**/*notification*",
+    "next/**/*anon*id*",
+    "next/**/*onboarding*",
+    "next/**/*device*",
+    "next/**/*google*",
+    "next/**/*analytics*",
+    "next/**/*funnel*",
+    "next/**/*events*",
+    "next/**/*feed*profile*",
+    "next/**/*introspect*",
+    "next/**/*identif*",
+    "next/src/lib/store/**",
+    "next/src/components/HomePageContent.tsx",
+    "next/src/components/NavBar.tsx",
+    "next/src/components/PersonaliseSwitch.tsx",
+    "next/src/components/SettingsSheet.tsx",
+    "next/src/lib/api/home-feed.ts",
+    "next/src/lib/context.tsx",
+    "next/src/lib/home-feed.ts",
+    "next/src/lib/query/query-client.ts",
+    "next/src/lib/useHomeFeed.ts",
+    "next/src/lib/useHomeTarget.ts",
+    "next/**/*terms*",
+    "next/**/*fair-housing*",
+    "next/**/*accessibility*",
+    "next/**/*licensed-markets*",
+    "next/**/*attribution*",
+    "next/**/*provenance*",
+    "next/**/*disclos*",
+    "next/**/*sponsor*",
+    "next/**/*mortgage*",
+    "next/**/*brand*",
+    "next/**/*footer*",
+    "next/**/about/**",
+    "next/**/business/**",
+    "next/**/*llms.txt*"
+  ],
+  "checklists": [
+    {
+      "paths": [
+        "next/src/app/**",
+        "next/src/components/**",
+        "next/src/content/**",
+        "next/src/lib/brand.ts"
+      ],
+      "read": ".agents/agents/cribstop-compliance-reviewer.md"
+    }
+  ]
+}

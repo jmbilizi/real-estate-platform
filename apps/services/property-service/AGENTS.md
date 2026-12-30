@@ -609,6 +609,12 @@ database, which is why nearly all of the logic lives in them:
   `COALESCE(neighborhood, city)` either: it would make the neighborhood filter match city names.
 - **`street` and free-text `query` match the MASKED `address`**, never `street_line`. Filtering on
   the raw line and getting a masked row back hands the caller the address the seller opted out of.
+- **A street suffix matches in all its forms, as a whole word** (#1070): "Main St" and "Main Street"
+  find the same homes. `street-match.ts` builds the pattern at query time, and nothing is stored.
+  The forms are in `street-suffix.ts` of `@cribstop/property-contracts`. Suffixes that are also city
+  words (Hill, Grove, Heights) stay out of it.
+- **Only a US state or DC code at the end of `query` is a state** (#1070, `on-demand.ts`). `CT` with
+  no comma is Court. `NE` with no comma after a street suffix is a direction.
 - **`query` never searches `description`.** It is third-party MLS remarks carrying a moderation
   state; making it searchable turns "great for families" into a matchable term (PRD §6.3). It is an
   explicit non-goal in the OpenAPI description _and_ an assertion, because it will look like an
@@ -798,6 +804,20 @@ the Property API document. Never publish a second document.
 - The read routes add `isSaved` and `isFavorited` only for a caller that resolves to an account.
   That response is `private, no-store`. An anonymous response stays public and byte-identical.
 
+## My requests (`src/inquiries/buyer-requests-*.ts`, #1077)
+
+`GET /requests` lists the requests of the calling account, newest first, with paging.
+
+- The account comes from the credential only. Each statement filters on `account_id`. Never match a
+  request by email or phone. There is no route by id, so an id of another account cannot be probed.
+- `buyer-request-status.ts` maps each lead status to a buyer status. A new lead status fails
+  type-check until it has an entry. The response never holds the lead status, a decline, a note, a
+  staff id, a phone or a consent record.
+- `agent` needs an open assignment with `accepted_at`, an active profile and an account email. It is
+  null in every other case, a failed contact lookup included.
+- `listing` is the card of `findListingCardsByIds`, so the view decides the masking. A listing the
+  view does not hold is null, with no id.
+
 ## Account erasure (`src/account-erasure/`, #803)
 
 `DELETE /internal/account/:accountId/data`. account-service calls it after an account delete. It
@@ -970,13 +990,15 @@ time.
 - `GET /listings/neighborhoods` reads the cards once, from `cardSources` (#1102). The groups, the
   centroids and the photos come from that one read. A live-status request needs only
   `idx_listings_live_cards` and the collapse probes. Do not add a lookup that scans the cards once
-  per group.
+  per group. A live text search here finds its cards in the text indexes, as the list does.
 - Not covered, so still slow on a cold cache: a neighborhoods read of sold records, sold with text,
   `amenities`, `bounds`, `boundary`, `area` and `officeKey`. They read the heap. A sold search with
   no place, or with a city and no state, reads the whole sold index. A search that matches most live
   records (no filter, or the text "in") is slow in the count, because the collapse probes every
-  card. The map and the group endpoints still read text through `listing_search_v`, and #1068 does
-  not change them.
+  card.
+- The map, the ZIP and broker groups, and a list with a wide viewport find the ids of a live text
+  search in the text indexes first (#1070, `viewWhere` in `text-match.ts`). Only the matches read
+  `listing_search_v`.
 
 ## One card per home (#716)
 

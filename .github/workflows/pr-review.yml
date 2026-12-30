@@ -1,0 +1,70 @@
+# Labels each open PR with its review level (#1088). When the variable REVIEW_AUTO_MERGE is `low`,
+# it also merges the PRs that need no person. Any other value only reports what would merge.
+# Rules: tools/github/lib/review-level.js. Process: .agents/skills/review-pr/SKILL.md.
+#
+# This workflow holds write tokens, so it runs only code from the default branch. It reads a PR as
+# git objects and API data. It never checks out, installs or runs PR content, and no event field
+# reaches a shell.
+#
+# Each run reads every open PR. A run that a newer one replaces in the queue loses nothing.
+name: PR Review Level
+
+on:
+  # One run for each push to a PR, when its CI ends. CI also runs after a merge, and no PR is there
+  # to judge, so the maintained branches are left out.
+  # Not pull_request_target: GitHub blocks it on public repositories by default.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches-ignore: [dev, test, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  statuses: read
+  issues: read
+  pull-requests: write # Labels only. The merge uses INFRA_DEPLOY_TOKEN.
+
+# One run at a time, and one merge for each run, so two PRs cannot merge against the same dev.
+concurrency:
+  group: pr-review
+  cancel-in-progress: false
+
+jobs:
+  # The name must match OWN_CHECK in review-level.js.
+  pr-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.19.5"
+
+      - name: Label the PRs and find one to merge
+        id: sweep
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEW_AUTO_MERGE: ${{ vars.REVIEW_AUTO_MERGE }}
+        run: node tools/github/pr-review.js sweep
+
+      # A merge by GITHUB_TOKEN starts no push workflow, so dev would not build or deploy.
+      # `sha` makes GitHub refuse the merge if the head moved after the decision.
+      - name: Merge
+        # An error on another PR fails the sweep. That does not hold back a PR that qualified.
+        if: ${{ !cancelled() && steps.sweep.outputs.pr != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.INFRA_DEPLOY_TOKEN }}
+          PR: ${{ steps.sweep.outputs.pr }}
+          SHA: ${{ steps.sweep.outputs.sha }}
+        run: |
+          gh api --method PUT "repos/${GITHUB_REPOSITORY}/pulls/${PR}/merge" \
+            -f sha="${SHA}" -f merge_method=merge --jq .message

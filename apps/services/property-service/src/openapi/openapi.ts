@@ -12,6 +12,8 @@ import {
   analyticsEventRequestSchema,
   brokersRequestSchema,
   brokersResponseSchema,
+  buyerRequestsEnvelopeSchema,
+  buyerRequestsRequestSchema,
   cityStatsRequestSchema,
   cityStatsSchema,
   createAgentProfileRequestSchema,
@@ -143,6 +145,7 @@ function componentSchemas() {
   registry.add(listingsBatchResponseSchema, { id: 'ListingsBatchResponse' });
   registry.add(listingInquiryResponseSchema, { id: 'ListingInquiryResponse' });
   registry.add(savedHomesEnvelopeSchema, { id: 'SavedHomesEnvelope' });
+  registry.add(buyerRequestsEnvelopeSchema, { id: 'BuyerRequestsEnvelope' });
   registry.add(savedStateSchema, { id: 'SavedState' });
   registry.add(lookingForRequestSchema, { id: 'LookingForRequest' });
   registry.add(lookingForSchema, { id: 'LookingFor' });
@@ -292,7 +295,8 @@ export function toOpenApiDocument() {
         'withheld on detail, so the address cannot be reconstructed; such rows remain in `total` ' +
         'and simply have no map coordinates — never substitute a city or ZIP centroid for them. ' +
         'Free-text `query` matches title, address, ' +
-        'city, neighborhood and zip — never the description, which is third-party MLS remarks ' +
+        'city, neighborhood and zip. A street suffix and its USPS abbreviation match the same ' +
+        'homes (`Main Street`, `Main St`). `query` never matches the description, which is third-party MLS remarks ' +
         'carrying a moderation state; making it searchable would allow keyword-based steering on ' +
         'protected-class language (PRD §6.3). A seller may also suppress price, photos, days on ' +
         'market or price history individually (#53) while the listing stays syndicated; a field ' +
@@ -1144,6 +1148,38 @@ export function toOpenApiDocument() {
                 'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } },
               },
             },
+            '500': serverErrorResponse,
+          },
+        },
+      },
+      '/requests': {
+        get: {
+          operationId: 'listMyRequests',
+          summary: 'The requests of the signed-in account',
+          description:
+            'Requires sign-in. Returns only the tour requests and messages the calling account sent, ' +
+            'newest first. The account comes from the credential, never from a parameter. `listing` ' +
+            'carries the same masking as search, and is null when the listing no longer displays. ' +
+            '`agent` is null until an agent accepts, and when the contact lookup fails. The ' +
+            'response is `private, no-store`.',
+          parameters: searchParameters(buyerRequestsRequestSchema),
+          responses: {
+            '200': {
+              description: 'A page of requests with an exact total.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/BuyerRequestsEnvelope' },
+                },
+              },
+            },
+            '400': {
+              description: 'Unknown or invalid query parameter (`invalid_request`).',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } },
+              },
+            },
+            '401': unauthenticatedResponse,
+            '503': unavailableResponse,
             '500': serverErrorResponse,
           },
         },

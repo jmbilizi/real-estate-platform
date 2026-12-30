@@ -1027,6 +1027,7 @@ describe('GET /openapi.json', () => {
       '/looking-for/{id}',
       '/properties/lookup',
       '/properties/{id}/page',
+      '/requests',
       '/saved-homes',
       '/saved-homes/{id}',
       '/staff/agents',

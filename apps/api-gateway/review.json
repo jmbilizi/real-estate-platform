@@ -1,0 +1,9 @@
+{
+  "high": ["**"],
+  "checklists": [
+    {
+      "paths": ["**"],
+      "read": ".agents/skills/review-pr/checklists/security.md"
+    }
+  ]
+}

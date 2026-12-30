@@ -126,3 +126,12 @@ describe('account page coming-soon notifications', () => {
     expect(sent).not.toHaveProperty('smsNotificationsEnabled');
   });
 });
+
+it('links to My requests from the activity list', () => {
+  currentUser = { ...USER };
+  renderWithClient(<AccountPage />);
+  expect(screen.getByRole('link', { name: /My requests/ })).toHaveAttribute(
+    'href',
+    '/account/requests',
+  );
+});

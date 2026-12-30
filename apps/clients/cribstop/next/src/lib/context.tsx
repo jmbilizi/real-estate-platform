@@ -56,6 +56,7 @@ import {
   type SavedTabSync,
   startSavedTabSync,
 } from '@/lib/query/saved-tab-sync';
+import { startAuthTabSync } from '@/lib/auth-tab-sync';
 import { trackEvent } from '@/lib/analytics';
 import { recordFeedItem } from '@/lib/feed-profile';
 import { addToast } from '@/lib/store/slices/toastSlice';
@@ -151,6 +152,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
  * Keeps the Query cache in step with the signed-in account.
  * - A user switch or a sign-out clears the cache, so no query shows the previous user's data.
  * - An `AuthError` (401) from an account query signs the user out. Query does not retry it.
+ * - A sign-out or a switch in another tab clears the cache and reloads this tab.
  */
 function AccountQuerySync() {
   const dispatch = useAppDispatch();
@@ -172,6 +174,19 @@ function AccountQuerySync() {
         dispatch(logout());
       }),
     [queryClient, dispatch],
+  );
+
+  useEffect(
+    () =>
+      startAuthTabSync({
+        win: window,
+        currentEmail: () => store.getState().auth.user?.email ?? null,
+        onStale: () => {
+          queryClient.clear();
+          window.location.reload();
+        },
+      }),
+    [queryClient],
   );
 
   return null;

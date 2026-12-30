@@ -22,6 +22,26 @@ spec:
       labels:
         app: inference
     spec:
+      # #1038: spread replicas across nodes and move them off a dead node in 30 s, not the 300 s
+      # default. ScheduleAnyway keeps a one-node cluster schedulable.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: inference
+          matchLabelKeys:
+            - pod-template-hash
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
       # Longer than the preStop sleep, so the drain finishes before SIGKILL.
       terminationGracePeriodSeconds: 30
       containers:

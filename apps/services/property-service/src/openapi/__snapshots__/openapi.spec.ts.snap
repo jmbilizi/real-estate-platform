@@ -3201,6 +3201,134 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
         ],
         "type": "object",
       },
+      "BuyerRequestsEnvelope": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer",
+          },
+          "pageCount": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer",
+          },
+          "pageSize": {
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer",
+          },
+          "results": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "agent": {
+                  "additionalProperties": false,
+                  "nullable": true,
+                  "properties": {
+                    "brokerage": {
+                      "enum": [
+                        "Real Broker, LLC",
+                      ],
+                      "type": "string",
+                    },
+                    "email": {
+                      "type": "string",
+                    },
+                    "licenceNumber": {
+                      "type": "string",
+                    },
+                    "licenceStates": {
+                      "items": {
+                        "pattern": "^[A-Z]{2}$",
+                        "type": "string",
+                      },
+                      "type": "array",
+                    },
+                    "name": {
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "name",
+                    "licenceNumber",
+                    "licenceStates",
+                    "brokerage",
+                    "email",
+                  ],
+                  "type": "object",
+                },
+                "id": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string",
+                },
+                "kind": {
+                  "enum": [
+                    "message",
+                    "tour_request",
+                  ],
+                  "type": "string",
+                },
+                "listing": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ListingCardRow",
+                    },
+                  ],
+                  "nullable": true,
+                },
+                "message": {
+                  "nullable": true,
+                  "type": "string",
+                },
+                "sentAt": {
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+                  "type": "string",
+                },
+                "status": {
+                  "enum": [
+                    "received",
+                    "finding_agent",
+                    "agent_accepted",
+                    "under_contract",
+                    "closed",
+                  ],
+                  "type": "string",
+                },
+              },
+              "required": [
+                "id",
+                "kind",
+                "sentAt",
+                "message",
+                "listing",
+                "status",
+                "agent",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "total": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer",
+          },
+        },
+        "required": [
+          "results",
+          "total",
+          "page",
+          "pageSize",
+          "pageCount",
+        ],
+        "type": "object",
+      },
       "CityStats": {
         "additionalProperties": false,
         "properties": {
@@ -6836,7 +6964,7 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
     },
   },
   "info": {
-    "description": "\`property-service\`'s HTTP API. The service owns the Communities → Properties → Units → Listings hierarchy; \`listings\` is the resource this version of the document exposes, and a later resource extends THIS document rather than publishing a second one — the aggregation key is part of the docs URL, so splitting would break every bookmark. Every response carries the full broker/office attribution block (NAR 7.58, PRD §6.2), there is no field-selection parameter, and unknown query parameters are rejected with 400 — so no caller can omit it. Results are read through a compliance-enforcing view that applies two distinct seller opt-outs. A listing withheld from internet display is absent entirely: omitted from search results and from \`total\`, and indistinguishable from an unknown id on detail (the same 404, byte for byte). A listing whose street address is withheld is still returned, with \`address\`, \`latitude\` and \`longitude\` null together and \`unit.unitNumber\` withheld on detail, so the address cannot be reconstructed; such rows remain in \`total\` and simply have no map coordinates — never substitute a city or ZIP centroid for them. Free-text \`query\` matches title, address, city, neighborhood and zip — never the description, which is third-party MLS remarks carrying a moderation state; making it searchable would allow keyword-based steering on protected-class language (PRD §6.3). A seller may also suppress price, photos, days on market or price history individually (#53) while the listing stays syndicated; a field withheld this way is null (or, for photos, reduced to at most one image), and the listing remains in results and in \`total\`. See the \`minPrice\`/\`maxPrice\`/\`sort\` parameter descriptions for how a seller-suppressed price interacts with range filters and ordering.",
+    "description": "\`property-service\`'s HTTP API. The service owns the Communities → Properties → Units → Listings hierarchy; \`listings\` is the resource this version of the document exposes, and a later resource extends THIS document rather than publishing a second one — the aggregation key is part of the docs URL, so splitting would break every bookmark. Every response carries the full broker/office attribution block (NAR 7.58, PRD §6.2), there is no field-selection parameter, and unknown query parameters are rejected with 400 — so no caller can omit it. Results are read through a compliance-enforcing view that applies two distinct seller opt-outs. A listing withheld from internet display is absent entirely: omitted from search results and from \`total\`, and indistinguishable from an unknown id on detail (the same 404, byte for byte). A listing whose street address is withheld is still returned, with \`address\`, \`latitude\` and \`longitude\` null together and \`unit.unitNumber\` withheld on detail, so the address cannot be reconstructed; such rows remain in \`total\` and simply have no map coordinates — never substitute a city or ZIP centroid for them. Free-text \`query\` matches title, address, city, neighborhood and zip. A street suffix and its USPS abbreviation match the same homes (\`Main Street\`, \`Main St\`). \`query\` never matches the description, which is third-party MLS remarks carrying a moderation state; making it searchable would allow keyword-based steering on protected-class language (PRD §6.3). A seller may also suppress price, photos, days on market or price history individually (#53) while the listing stays syndicated; a field withheld this way is null (or, for photos, reduced to at most one image), and the listing remains in results and in \`total\`. See the \`minPrice\`/\`maxPrice\`/\`sort\` parameter descriptions for how a seller-suppressed price interacts with range filters and ordering.",
     "title": "Property Service",
     "version": "1.0.0",
   },
@@ -10384,6 +10512,87 @@ Rate-limited per client and per listing; a request over either limit gets 429 wi
           },
         },
         "summary": "Everything the property page renders, in any market status",
+      },
+    },
+    "/requests": {
+      "get": {
+        "description": "Requires sign-in. Returns only the tour requests and messages the calling account sent, newest first. The account comes from the credential, never from a parameter. \`listing\` carries the same masking as search, and is null when the listing no longer displays. \`agent\` is null until an agent accepts, and when the contact lookup fails. The response is \`private, no-store\`.",
+        "operationId": "listMyRequests",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "description": "Whole number from 1 to 9999999. Default 1.",
+              "pattern": "^[1-9]\\d{0,6}$",
+              "type": "string",
+            },
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "required": false,
+            "schema": {
+              "description": "Whole number from 1 to 100. Default 20.",
+              "pattern": "^([1-9][0-9]?|100)$",
+              "type": "string",
+            },
+          },
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuyerRequestsEnvelope",
+                },
+              },
+            },
+            "description": "A page of requests with an exact total.",
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unknown or invalid query parameter (\`invalid_request\`).",
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No valid credential. The body gives no reason.",
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unexpected server error. The body carries no detail by design.",
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "account-service did not answer, so the session is unknown. Retry. This is not a sign-out.",
+          },
+        },
+        "summary": "The requests of the signed-in account",
       },
     },
     "/saved-homes": {

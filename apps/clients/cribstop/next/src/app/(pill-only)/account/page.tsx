@@ -14,6 +14,7 @@ import {
   Heart,
   Home,
   LogOut,
+  MessageSquare,
   Search,
   User as UserIcon,
 } from 'lucide-react';
@@ -502,6 +503,12 @@ function ComingSoonToggle({ label }: { label: string }) {
 }
 
 const ACTIVITY_LINKS: { label: string; description: string; href: string; icon: LucideIcon }[] = [
+  {
+    label: 'My requests',
+    description: 'Your tour requests and messages, and the agent who accepted',
+    href: '/account/requests',
+    icon: MessageSquare,
+  },
   {
     label: 'Saved',
     description: 'What you saved with the heart',

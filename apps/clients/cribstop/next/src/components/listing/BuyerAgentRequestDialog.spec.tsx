@@ -74,6 +74,10 @@ describe('BuyerAgentRequestDialog (#132, #688)', () => {
     expect(screen.getByRole('status').textContent).not.toMatch(
       /confirmed|booked|scheduled|within|email you/i,
     );
+    expect(screen.getByRole('link', { name: 'See my requests' })).toHaveAttribute(
+      'href',
+      '/account/requests',
+    );
   });
 
   it('shows the no-charge line and the written-agreement notice on the confirmation', async () => {

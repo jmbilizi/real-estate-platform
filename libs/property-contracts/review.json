@@ -1,0 +1,12 @@
+{
+  "docs": ["PRD.md"],
+  "high": [
+    "src/*inquir*",
+    "src/*saved*",
+    "src/*lead*",
+    "src/*contact*",
+    "src/*analytics*",
+    "src/*looking-for*",
+    "src/*recently*"
+  ]
+}
