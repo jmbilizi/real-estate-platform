@@ -148,7 +148,7 @@ test('a registered key matching no rendered resource is caught (reverse check)',
 
 // ── Acceptance criteria: opting one service out ─────────────────────────────────────────
 
-test('AC: with every enabled dev service, ten workloads are in scope and services-service is out', () => {
+test('AC: with every enabled dev service, all eleven workloads are in scope', () => {
   const result = resolveDeployScope({
     documents: devDocuments(),
     registeredKeys: registeredKeys('dev'),
@@ -156,12 +156,8 @@ test('AC: with every enabled dev service, ten workloads are in scope and service
   });
 
   assert.deepEqual(describeProblems(result, { mode: 'deploy' }), []);
-  assert.equal(result.inScope.length, 10);
-  // services-service is switched off in deploy-control.yaml (#1121).
-  assert.deepEqual(
-    result.outOfScope.map((workload) => workload.name),
-    ['services-service'],
-  );
+  assert.equal(result.inScope.length, 11);
+  assert.deepEqual(result.outOfScope, []);
 
   const names = result.inScope.map((workload) => `${workload.kind}/${workload.name}`).sort();
   assert.deepEqual(names, [
@@ -172,6 +168,7 @@ test('AC: with every enabled dev service, ten workloads are in scope and service
     'Deployment/inference',
     'Deployment/ingress-nginx-controller',
     'Deployment/property-service',
+    'Deployment/services-service',
     'StatefulSet/jaeger',
     'StatefulSet/postgres',
     'StatefulSet/redis',
@@ -195,11 +192,11 @@ test('AC: opting property-service out removes exactly that workload — nothing 
   // drift, and must NOT stop the run.
   assert.deepEqual(describeProblems(optedOut, { mode: 'deploy' }), []);
 
-  assert.equal(optedOut.inScope.length, 9);
-  assert.deepEqual(optedOut.outOfScope.map((workload) => workload.name).sort(), [
-    'property-service',
-    'services-service',
-  ]);
+  assert.equal(optedOut.inScope.length, 10);
+  assert.deepEqual(
+    optedOut.outOfScope.map((workload) => workload.name),
+    ['property-service'],
+  );
 
   const before = new Set(allEnabled.inScope.map((w) => `${w.kind}/${w.namespace}/${w.name}`));
   const after = new Set(optedOut.inScope.map((w) => `${w.kind}/${w.namespace}/${w.name}`));
@@ -307,6 +304,7 @@ test('only first-party images are marked for rollout restart', () => {
     'cribstop-web',
     'inference',
     'property-service',
+    'services-service',
   ]);
   // The upstream controller image is digest-pinned; restarting it cannot pull anything new.
   assert.ok(!restarted.includes('ingress-nginx-controller'));
@@ -350,7 +348,7 @@ test('CLI writes scope.txt and a lane plan, and exits 0 with a service opted out
   assert.equal(code, 0);
 
   const scope = fs.readFileSync(path.join(dir, 'scope.txt'), 'utf-8').trim().split('\n');
-  assert.equal(scope.length, 9);
+  assert.equal(scope.length, 10);
   assert.ok(scope.includes('StatefulSet|default|jaeger'));
   assert.ok(scope.includes('Deployment|ingress-nginx|ingress-nginx-controller'));
   assert.ok(scope.includes('Deployment|default|bright-sync-worker'));
@@ -514,13 +512,17 @@ test('#141: a registered CronJob is in scope with a selector, not a rollout work
   assert.deepEqual(result.restartDeployments, []);
 });
 
-// ── services-service is switched off (#1121) ────────────────────────────────────────────
+// ── services-service runs in dev only (#1122) ────────────────────────────────────────────
 
-test('services-service is off in every environment', () => {
-  for (const environment of ['dev', 'test', 'prod']) {
+test('services-service is on in dev, and off in test and prod', () => {
+  for (const [environment, expected] of [
+    ['dev', true],
+    ['test', false],
+    ['prod', false],
+  ]) {
     const config = deployControl().environments[environment].services['services-service'];
-    assert.equal(config.enabled, false, `${environment} enabled`);
-    assert.equal(config.auto_deploy, false, `${environment} auto_deploy`);
+    assert.equal(config.enabled, expected, `${environment} enabled`);
+    assert.equal(config.auto_deploy, expected, `${environment} auto_deploy`);
   }
 });
 
@@ -532,8 +534,8 @@ test('a switched-off services-service is not in scope and its image is not pinne
       registeredKeys: registeredKeys('dev'),
       requestedServices: allowedServices('dev', extra),
     });
-  const off = run({});
-  const on = run({ 'services-service': { enabled: true, auto_deploy: true } });
+  const off = run({ 'services-service': { enabled: false, auto_deploy: false } });
+  const on = run({});
   assert.deepEqual(describeProblems(off, { mode: 'deploy' }), []);
 
   const refs = (result) => new Set(result.inScope.map((w) => `${w.kind}|${w.namespace}|${w.name}`));
