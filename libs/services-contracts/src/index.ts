@@ -3,3 +3,4 @@ export * from './categories';
 export * from './providers';
 export * from './credentials';
 export * from './staff-providers';
+export * from './listings';
