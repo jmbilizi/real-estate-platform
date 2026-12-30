@@ -3,6 +3,7 @@ import {
   createGroupRequestSchema,
   createPostRequestSchema,
   createReplyRequestSchema,
+  createTopicRequestSchema,
   decisionRequestSchema,
   decisionResponseSchema,
   editPostRequestSchema,
@@ -20,9 +21,12 @@ import {
   reportResponseSchema,
   staffGroupSchema,
   staffGroupsResponseSchema,
+  staffTopicSchema,
+  staffTopicsResponseSchema,
   topicsResponseSchema,
   updateGroupRequestSchema,
   updateMemberRequestSchema,
+  updateTopicRequestSchema,
 } from '@social/contracts';
 
 export interface OpenApiDocument {
@@ -307,6 +311,34 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/connect/staff/topics': {
+        get: {
+          summary: 'Every topic with its state and post count. Staff only.',
+          responses: { '200': json('StaffTopicsResponse'), ...ERRORS },
+        },
+        post: {
+          summary: 'Adds a topic. A duplicate slug gives 409. Staff only.',
+          requestBody: body('CreateTopicRequest'),
+          responses: {
+            '201': json('StaffTopic'),
+            '409': ERROR_RESPONSE('The slug exists.'),
+            ...ERRORS,
+          },
+        },
+      },
+      '/connect/staff/topics/{slug}': {
+        patch: {
+          summary:
+            'Changes name, order, group kinds or open state. A stale revision gives 409. Staff only.',
+          parameters: [{ name: 'slug', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: body('UpdateTopicRequest'),
+          responses: {
+            '200': json('StaffTopic'),
+            '409': ERROR_RESPONSE('Stale revision.'),
+            ...ERRORS,
+          },
+        },
+      },
       '/connect/moderation/queue': {
         get: {
           summary:
@@ -348,9 +380,13 @@ export function toOpenApiDocument(): OpenApiDocument {
         TopicsResponse: schema(topicsResponseSchema),
         GroupDetail: schema(groupDetailSchema),
         StaffGroup: schema(staffGroupSchema),
+        StaffTopic: schema(staffTopicSchema),
         StaffGroupsResponse: schema(staffGroupsResponseSchema),
+        StaffTopicsResponse: schema(staffTopicsResponseSchema),
         CreateGroupRequest: schema(createGroupRequestSchema),
         UpdateGroupRequest: schema(updateGroupRequestSchema),
+        CreateTopicRequest: schema(createTopicRequestSchema),
+        UpdateTopicRequest: schema(updateTopicRequestSchema),
         UpdateMemberRequest: schema(updateMemberRequestSchema),
         JoinGroupRequest: schema(joinGroupRequestSchema),
         Post: schema(postSchema),

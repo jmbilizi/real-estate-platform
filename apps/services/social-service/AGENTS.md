@@ -36,7 +36,7 @@ No gateway route reaches the service yet. Each page ticket adds its own route.
   `topic`. A city or neighborhood key is the place key of the listing data and holds `|`. Its row
   starts at the first confirmed join. A professional or topic key is a slug. It must already be a
   row, and an unknown slug is 404 with no call to property-service. A closed group takes no new join
-  and no new post. Reads still work. Never add a group in code. Staff add groups through
+  and no new post. Reads still work. Never add a group in code. Staff add groups and topics through
   `/connect/staff/*` (`src/catalog/`). Each change carries a `revision`, and a stale one gives 409.
   `connect.catalog_audit` is append-only.
 - **Hidden content has one rule.** `visibleTo` and `shownToAll` in `src/moderation/visibility.ts`
