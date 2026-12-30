@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import {
   errorBodySchema,
-  joinPlaceRequestSchema,
+  groupsResponseSchema,
+  joinGroupRequestSchema,
   memberResponseSchema,
   updateMemberRequestSchema,
 } from '@social/contracts';
@@ -16,11 +17,12 @@ export interface OpenApiDocument {
 /** `unrepresentable` keeps its default (throw), so a bad schema fails a test, not a reader. */
 const schema = (value: z.ZodType): unknown => z.toJSONSchema(value, { target: 'openapi-3.0' });
 
-const PLACE_KEY = {
-  name: 'placeKey',
+const GROUP_KEY = {
+  name: 'groupKey',
   in: 'path',
   required: true,
-  description: 'URL-encoded place key: `state|city` or `state|city|neighborhood`, lower case.',
+  description:
+    'URL-encoded group key. A city or neighborhood uses the place key `state|city` or `state|city|neighborhood`, lower case. A professional or topic group uses a slug.',
   schema: { type: 'string' },
 };
 const ref = (name: string): unknown => ({ $ref: `#/components/schemas/${name}` });
@@ -53,12 +55,12 @@ export function toOpenApiDocument(): OpenApiDocument {
     info: {
       title: 'Social Service',
       version: '1.0.0',
-      description: 'Community places, posts and replies.',
+      description: 'Community groups, posts and replies.',
     },
     paths: {
       '/connect/me': {
         get: {
-          summary: 'The caller as a Connect member, with the joined places.',
+          summary: 'The caller as a Connect member, with the joined groups.',
           responses: { '200': json('MemberResponse'), ...ERRORS },
         },
         patch: {
@@ -67,23 +69,32 @@ export function toOpenApiDocument(): OpenApiDocument {
           responses: { '200': { description: 'The public name is saved.' }, ...ERRORS },
         },
       },
-      '/connect/places/{placeKey}/membership': {
+      '/connect/groups': {
+        get: {
+          summary:
+            'The open professional and topic groups, with name and summary. No sign-in needed.',
+          responses: { '200': json('GroupsResponse') },
+        },
+      },
+      '/connect/groups/{groupKey}/membership': {
         put: {
           summary:
-            'Joins a place. The first join stores the place and confirms the public name. Up to 20 places.',
-          parameters: [PLACE_KEY],
-          requestBody: body('JoinPlaceRequest'),
+            'Joins a group. A city or neighborhood row starts at the first join. An unknown professional or topic slug gives 404. A closed group gives 409. Up to 20 groups.',
+          parameters: [GROUP_KEY],
+          requestBody: body('JoinGroupRequest'),
           responses: {
             '200': { description: 'The account had joined already.' },
-            '201': { description: 'The account joined the place.' },
-            '409': ERROR_RESPONSE('The account is at the limit of 20 places.'),
+            '201': { description: 'The account joined the group.' },
+            '409': ERROR_RESPONSE(
+              'The account is at the limit of 20 groups, or the group is closed.',
+            ),
             ...ERRORS,
           },
         },
         delete: {
-          summary: 'Leaves a place.',
-          parameters: [PLACE_KEY],
-          responses: { '204': { description: 'The account left the place.' }, ...ERRORS },
+          summary: 'Leaves a group.',
+          parameters: [GROUP_KEY],
+          responses: { '204': { description: 'The account left the group.' }, ...ERRORS },
         },
       },
     },
@@ -91,8 +102,9 @@ export function toOpenApiDocument(): OpenApiDocument {
       schemas: {
         ErrorBody: schema(errorBodySchema),
         MemberResponse: schema(memberResponseSchema),
+        GroupsResponse: schema(groupsResponseSchema),
         UpdateMemberRequest: schema(updateMemberRequestSchema),
-        JoinPlaceRequest: schema(joinPlaceRequestSchema),
+        JoinGroupRequest: schema(joinGroupRequestSchema),
       },
     },
   };
