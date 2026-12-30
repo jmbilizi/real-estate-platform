@@ -9,7 +9,8 @@ export const CONSENT_VERSION = '2026-12-v1';
 export const CONSENT_WORDINGS: Readonly<Record<string, string>> = {
   [CONSENT_VERSION]:
     'Cribstop sends this brief, your name and your email address to the professional you chose. ' +
-    'The professional can contact you about this job. Cribstop sends it to no other professional.',
+    'The professional can contact you about this job. Cribstop sends it to no other professional. ' +
+    'Cribstop does not sell it.',
 };
 
 /** Postgres text cannot hold U+0000. */
