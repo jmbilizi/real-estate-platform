@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  createGroupRequestSchema,
   createPostRequestSchema,
   createReplyRequestSchema,
   decisionRequestSchema,
@@ -17,7 +18,10 @@ import {
   replySchema,
   reportRequestSchema,
   reportResponseSchema,
+  staffGroupSchema,
+  staffGroupsResponseSchema,
   topicsResponseSchema,
+  updateGroupRequestSchema,
   updateMemberRequestSchema,
 } from '@social/contracts';
 
@@ -273,6 +277,36 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/connect/staff/groups': {
+        get: {
+          summary:
+            'Every group with its state, member count and post count. Staff only: Admin, SuperAdmin, Moderator.',
+          responses: { '200': json('StaffGroupsResponse'), ...ERRORS },
+        },
+        post: {
+          summary:
+            'Adds a professional or topic group. A city or neighborhood group starts at its first join. A duplicate key gives 409. Staff only.',
+          requestBody: body('CreateGroupRequest'),
+          responses: {
+            '201': json('StaffGroup'),
+            '409': ERROR_RESPONSE('The key exists.'),
+            ...ERRORS,
+          },
+        },
+      },
+      '/connect/staff/groups/{groupKey}': {
+        patch: {
+          summary:
+            'Changes name, summary, order or open state. A city or neighborhood group changes only its open state. Send the revision that you read: a stale revision gives 409. Staff only.',
+          parameters: [GROUP_KEY],
+          requestBody: body('UpdateGroupRequest'),
+          responses: {
+            '200': json('StaffGroup'),
+            '409': ERROR_RESPONSE('Stale revision.'),
+            ...ERRORS,
+          },
+        },
+      },
       '/connect/moderation/queue': {
         get: {
           summary:
@@ -313,6 +347,10 @@ export function toOpenApiDocument(): OpenApiDocument {
         GroupsResponse: schema(groupsResponseSchema),
         TopicsResponse: schema(topicsResponseSchema),
         GroupDetail: schema(groupDetailSchema),
+        StaffGroup: schema(staffGroupSchema),
+        StaffGroupsResponse: schema(staffGroupsResponseSchema),
+        CreateGroupRequest: schema(createGroupRequestSchema),
+        UpdateGroupRequest: schema(updateGroupRequestSchema),
         UpdateMemberRequest: schema(updateMemberRequestSchema),
         JoinGroupRequest: schema(joinGroupRequestSchema),
         Post: schema(postSchema),

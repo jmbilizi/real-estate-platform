@@ -29,6 +29,7 @@ export async function eraseAccount(pool: Queryable, accountId: string): Promise<
     ]);
     // The audit table is append-only. This function clears the person from it, and nothing else.
     await client.query('SELECT connect.erase_decisions_of($1)', [accountId]);
+    await client.query('SELECT connect.erase_catalog_audit_of($1)', [accountId]);
     const { rows } = await client.query(
       'DELETE FROM connect.members WHERE account_id = $1 RETURNING account_id',
       [accountId],
