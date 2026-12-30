@@ -36,3 +36,9 @@ export const SIGN_IN_REQUIRED_BODY = errorBody('unauthenticated', 'Sign in to co
 export const FORBIDDEN_BODY = errorBody('forbidden', 'This account cannot use this resource.');
 /** account-service did not answer, so the session is unknown. It is not a sign-out. */
 export const UNAVAILABLE_BODY = errorBody('unavailable', 'This is briefly unavailable. Try again.');
+/** No storage is configured, or account-service did not answer. The caller can retry later. */
+export const STORAGE_UNAVAILABLE_BODY = errorBody('unavailable', 'File storage is not available.');
+export const TOO_MANY_FILES_BODY = errorBody(
+  'rate_limited',
+  'This account reached its file limit.',
+);

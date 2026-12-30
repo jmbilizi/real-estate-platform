@@ -1,0 +1,69 @@
+import {
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+/** What the routes need from object storage. The S3 API only, so the provider is configuration. */
+export interface Storage {
+  /** A link for one PUT. The browser must send `contentType` and exactly `contentLength` bytes. */
+  uploadUrl(
+    key: string,
+    contentType: string,
+    contentLength: number,
+    ttlSeconds: number,
+  ): Promise<string>;
+  /** A short link to read one object. */
+  downloadUrl(key: string, ttlSeconds: number): Promise<string>;
+  /** The size of a stored object, or null if the key does not exist. */
+  size(key: string): Promise<number | null>;
+}
+
+/**
+ * Reads `MEDIA_S3_*`. Returns null when no storage is configured, so the service starts and answers
+ * 503 on upload routes. The repo holds no credential, bucket or account.
+ */
+export function storageFromEnv(env: NodeJS.ProcessEnv = process.env): Storage | null {
+  const bucket = env['MEDIA_S3_BUCKET'];
+  const accessKeyId = env['MEDIA_S3_ACCESS_KEY_ID'];
+  const secretAccessKey = env['MEDIA_S3_SECRET_ACCESS_KEY'];
+  if (!bucket || !accessKeyId || !secretAccessKey) return null;
+  const client = new S3Client({
+    region: env['MEDIA_S3_REGION'] ?? 'us-east-1',
+    endpoint: env['MEDIA_S3_ENDPOINT'] || undefined,
+    forcePathStyle: env['MEDIA_S3_FORCE_PATH_STYLE'] === 'true',
+    credentials: { accessKeyId, secretAccessKey },
+  });
+  return createS3Storage(client, bucket);
+}
+
+export function createS3Storage(client: S3Client, bucket: string): Storage {
+  return {
+    uploadUrl: (key, contentType, contentLength, ttlSeconds) =>
+      getSignedUrl(
+        client,
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          ContentType: contentType,
+          ContentLength: contentLength,
+        }),
+        { expiresIn: ttlSeconds },
+      ),
+    downloadUrl: (key, ttlSeconds) =>
+      getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), {
+        expiresIn: ttlSeconds,
+      }),
+    async size(key) {
+      try {
+        const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+        return head.ContentLength ?? null;
+      } catch (error) {
+        if ((error as { name?: string }).name === 'NotFound') return null;
+        throw error;
+      }
+    },
+  };
+}

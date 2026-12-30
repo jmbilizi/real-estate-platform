@@ -4,8 +4,18 @@ Node.js + Express + PostgreSQL backend of **media** (photos and other files for 
 Connect). Port **3005**. One `media.media_files` table serves every pillar. A purpose names the
 pillar. No other service reads this table.
 
-This skeleton has no storage client, no upload route, no Dockerfile and no gateway route. Later
-tickets add them (#1220, #1221).
+No Dockerfile and no gateway route exist. No upload route is reachable from outside until #1221 has
+its clean-up step and #1220 and the gateway ticket land.
+
+## Storage and caller
+
+- `storageFromEnv()` reads `MEDIA_S3_BUCKET`, `MEDIA_S3_ACCESS_KEY_ID`, `MEDIA_S3_SECRET_ACCESS_KEY`
+  and optional `MEDIA_S3_ENDPOINT`, `MEDIA_S3_REGION`, `MEDIA_S3_FORCE_PATH_STYLE`. With none set
+  the service starts, `/health` answers 200 and an upload request answers 503.
+- Limits are configuration: `MEDIA_MAX_UPLOAD_BYTES`, `MEDIA_UPLOAD_LINK_TTL_SECONDS`,
+  `MEDIA_MAX_OPEN_UPLOADS`, `MEDIA_MAX_FILES_PER_ACCOUNT`, `MEDIA_ALLOWED_PURPOSES`.
+- `requireAccount` asks account-service who the caller is. A file of another owner answers 404.
+- Tests use `tests/support/fake-s3.ts`, an in-memory S3 stand-in. It needs no container.
 
 ## Layout
 

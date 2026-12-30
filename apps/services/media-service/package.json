@@ -4,6 +4,8 @@
   "private": true,
   "description": "Media backend (uploads and file records)",
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1200.0",
+    "@aws-sdk/s3-request-presigner": "^3.1200.0",
     "@media/contracts": "workspace:*",
     "express": "^4.21.2",
     "node-pg-migrate": "^9.0.0",
