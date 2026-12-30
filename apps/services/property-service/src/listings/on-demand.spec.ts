@@ -46,6 +46,38 @@ describe('areaOf', () => {
     expect(areaOf(request({ query: 'New York' }))).toEqual({ city: 'New York' });
   });
 
+  it.each([
+    'Main St',
+    'Park Rd',
+    'oak dr',
+    'Main St 21701',
+    'Ashton Ct',
+    'Ashton Ct 20861',
+    'H St NE',
+    'Oak Ave ne',
+  ])('reads no state in the street name %s (#1070)', (query) => {
+    expect(areaOf(request({ query }))?.state).toBeUndefined();
+    const parsed = request({ query });
+    expect(resolvedSearchRequest(parsed)).toBe(parsed);
+  });
+
+  it.each([
+    ['Hartford, CT', 'Hartford', 'CT'],
+    ['Omaha NE', 'Omaha', 'NE'],
+    ['washington dc', 'Washington', 'DC'],
+    ['Kennett Square PA', 'Kennett Square', 'PA'],
+  ])('reads the state in %s (#1070)', (query, city, state) => {
+    expect(areaOf(request({ query }))).toEqual({ city, state });
+  });
+
+  it('reads CT with a Connecticut ZIP as the state (#1070)', () => {
+    expect(areaOf(request({ query: 'Hartford CT 06101' }))).toEqual({
+      city: 'Hartford',
+      state: 'CT',
+      zip: '06101',
+    });
+  });
+
   it('lets an explicit city/state win over query entirely', () => {
     expect(areaOf(request({ query: 'Frederick, MD', city: 'Rockville', state: 'VA' }))).toEqual({
       city: 'Rockville',
