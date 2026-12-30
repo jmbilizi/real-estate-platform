@@ -1,6 +1,10 @@
 import request from 'supertest';
 import { createApp } from '../app';
 
+const noConnect = (): never => {
+  throw new Error('This test opens no transaction.');
+};
+
 const ROW = {
   id: '0190a000-0000-7000-8000-00000000000b',
   slug: 'cleaning',
@@ -21,7 +25,7 @@ const CHILD = {
 
 describe('GET /services/categories', () => {
   const appWith = (rows: unknown[]): ReturnType<typeof request> =>
-    request(createApp({ pool: { query: async () => ({ rows }) } }));
+    request(createApp({ pool: { query: async () => ({ rows }), connect: noConnect } }));
 
   it('nests the children, sends a cache header and an ETag, and answers 304', async () => {
     const app = appWith([ROW, CHILD]);

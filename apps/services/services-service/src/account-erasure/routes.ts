@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { errorBody } from '@services/contracts';
 import { eraseAccount } from '../erase-account';
 import { ACCOUNT_ID_PATTERN } from '../shared/account-introspection';
-import type { Queryable } from '../shared/db';
+import type { Database } from '../shared/db';
 import { asyncRoute } from '../shared/error-boundary';
 
 const MINIMUM_KEY_LENGTH = 32;
@@ -19,7 +19,7 @@ function isKeyValid(presented: string | undefined, key: string | undefined): boo
 }
 
 export interface AccountErasureDeps {
-  pool: Queryable;
+  pool: Database;
   /** Defaults to reading `ACCOUNT_SERVICE_INTERNAL_KEY` per request. */
   internalKey?: () => string | undefined;
 }
