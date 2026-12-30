@@ -192,6 +192,24 @@ describe('providers on a real database', () => {
     expect(again.body.status).toBe('pending_review');
   });
 
+  it('moves updatedAt forward in milliseconds on every change, even from a later clock', async () => {
+    const first = await api.put('/services/providers/me').set(as(OWNER)).send(body());
+    await pool.query(
+      "UPDATE services.service_providers SET updated_at = now() + interval '1 hour' WHERE id = $1",
+      [first.body.id],
+    );
+    const before = (await api.get('/services/providers/me').set(as(OWNER))).body
+      .updatedAt as string;
+    const edited = await api
+      .put('/services/providers/me')
+      .set(as(OWNER))
+      .send(body({ about: 'Changed.' }));
+    const after = edited.body.updatedAt as string;
+    expect(after > before).toBe(true);
+    expect(after).toMatch(/\.\d{3}Z$/);
+    expect(new Date(after).getTime() - new Date(before).getTime()).toBe(1);
+  });
+
   it('keeps one provider when two first saves arrive together', async () => {
     const results = await Promise.all(
       Array.from({ length: 4 }, () =>

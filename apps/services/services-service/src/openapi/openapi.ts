@@ -109,7 +109,7 @@ export function toOpenApiDocument(): OpenApiDocument {
             '200': json('OwnerProvider'),
             '201': json('OwnerProvider'),
             '400': error('The profile is not valid, or a category is unknown or closed.'),
-            '409': error('The profile waits for staff.'),
+            '409': error('The profile waits for staff, or two first saves arrived together.'),
             ...SIGNED_IN_ERRORS,
           },
         },
