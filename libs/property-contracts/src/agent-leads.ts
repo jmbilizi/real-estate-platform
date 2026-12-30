@@ -47,6 +47,8 @@ export const agentLeadListItemSchema = z.object({
   acceptedAt: z.iso.datetime().nullable(),
   kind: inquiryKindSchema,
   status: leadStatusSchema,
+  /** Messages from the buyer on the open assignment that the agent has not read. */
+  unreadMessages: z.number().int().nonnegative(),
   listing: staffLeadListingSchema,
   /** Masked: first character, then `***`, then the domain. */
   emailMasked: z.string().nullable(),

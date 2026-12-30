@@ -5,6 +5,7 @@ import {
 } from '@cribstop/property-contracts';
 import { collapseCondition } from './collapse';
 import { visibleListingTypesFor } from './sold-gate';
+import { streetPattern } from './street-match';
 
 /**
  * Every sort is a total order: an `id` tiebreaker at the end, or paging repeats rows whenever two
@@ -165,15 +166,23 @@ export function isScopeOnlyRequest(request: SearchRequest): boolean {
  * Validated request -> `{ where, params, orderBy }`. One `if` per filter, one `bind()` per
  * placeholder. `where` defaults to `'TRUE'` when nothing is filtered (in practice the listing-type
  * condition below is always present, so that branch is a safety net rather than a reachable case).
+ *
+ * `extraConditions` adds the filters of one endpoint. They are part of `filters`, `scope` and `where`.
  */
-export function buildSearchQuery(request: SearchRequest): {
+export function buildSearchQuery(
+  request: SearchRequest,
+  extraConditions?: (bind: Bind) => string[],
+): {
   where: string;
   /** `where` without the collapse condition. */
   scope: string;
   /** #1065. The part of `scope` that reads the masked title or address, or null. */
   text: string | null;
+  /** #1070. The part of `scope` that tests `bounds`, or null. The text indexes hold no coordinates. */
+  viewport: string | null;
   /** The rest of `scope`. */
   filters: string;
+  filtersWithoutViewport: string;
   params: unknown[];
   orderBy: string;
 } {
@@ -185,6 +194,17 @@ export function buildSearchQuery(request: SearchRequest): {
 
   const conditions: string[] = [];
   const textConditions: string[] = [];
+  let viewport: string | null = null;
+
+  // #1070. A street suffix matches in all its forms, as a whole word. `regexp_like` and not `~*`,
+  // because the planner then keeps the row estimate that it has for `strpos`.
+  const textMatch = (text: string): ((column: string) => string) => {
+    const pattern = streetPattern(text);
+    const bound = bind(pattern ?? text);
+    return pattern === null
+      ? (column) => `strpos(lower(${column}), lower(${bound})) > 0`
+      : (column) => `regexp_like(${column}, ${bound}, 'i')`;
+  };
 
   // THE sold gate decides which listing types are visible (sold-gate.ts); this file only ever
   // binds its output, so tightening sold visibility is one edit there, never a second copy here.
@@ -227,7 +247,7 @@ export function buildSearchQuery(request: SearchRequest): {
   // and getting a masked row back would be a confirmation oracle for a seller's suppressed
   // address, defeating the point of masking it in the response.
   if (request.street) {
-    textConditions.push(`strpos(lower(v.address), lower(${bind(request.street)})) > 0`);
+    textConditions.push(textMatch(request.street)('v.address'));
   }
 
   // Case-insensitive EXACT equality, not substring — a place name, not a search term. Safe where
@@ -258,15 +278,11 @@ export function buildSearchQuery(request: SearchRequest): {
   // search would have returned sold listings under `listingType=all`. Any condition added here
   // that is internally a disjunction must be wrapped the same way.
   if (request.query) {
-    const q = bind(request.query);
+    const matches = textMatch(request.query);
     textConditions.push(
-      `(${[
-        `strpos(lower(v.title), lower(${q})) > 0`,
-        `strpos(lower(v.address), lower(${q})) > 0`,
-        `strpos(lower(v.city), lower(${q})) > 0`,
-        `strpos(lower(v.neighborhood), lower(${q})) > 0`,
-        `strpos(v.zip, ${q}) > 0`,
-      ].join('\n       OR ')})`,
+      `(${['v.title', 'v.address', 'v.city', 'v.neighborhood', 'v.zip']
+        .map(matches)
+        .join('\n       OR ')})`,
     );
   }
 
@@ -364,10 +380,8 @@ export function buildSearchQuery(request: SearchRequest): {
   // list, the map and the neighborhoods aggregate all read this one condition.
   if (request.bounds) {
     const { south, north, west, east } = request.bounds;
-    conditions.push(
-      `v.latitude BETWEEN ${bind(south)} AND ${bind(north)}
-       AND v.longitude BETWEEN ${bind(west)} AND ${bind(east)}`,
-    );
+    viewport = `v.latitude BETWEEN ${bind(south)} AND ${bind(north)}
+       AND v.longitude BETWEEN ${bind(west)} AND ${bind(east)}`;
   }
 
   // Booleans restrict only when true, matching filters.ts's `if (filters.openHouse)` guard.
@@ -402,10 +416,15 @@ export function buildSearchQuery(request: SearchRequest): {
   if (request.priceReduced === true) {
     conditions.push('v.price_reduced');
   }
+  if (extraConditions) {
+    conditions.push(...extraConditions(bind));
+  }
 
-  const filters = conditions.join('\n  AND ');
+  const filtersWithoutViewport = conditions.join('\n  AND ');
+  const filters =
+    viewport === null ? filtersWithoutViewport : `${filtersWithoutViewport}\n  AND ${viewport}`;
   const text = textConditions.length > 0 ? textConditions.join('\n  AND ') : null;
-  const scope = [...conditions, ...textConditions].join('\n  AND ');
+  const scope = text === null ? filters : `${filters}\n  AND ${text}`;
 
   // #716. One card per home. The count, the page and the map pins all read this `where`, so the
   // total always equals the card count.
@@ -413,7 +432,9 @@ export function buildSearchQuery(request: SearchRequest): {
     where: `${scope}\n  AND ${collapseCondition()}`,
     scope,
     text,
+    viewport,
     filters,
+    filtersWithoutViewport,
     params,
     orderBy: SORT_ORDERS[request.sort],
   };

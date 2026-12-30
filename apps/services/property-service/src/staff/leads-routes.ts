@@ -26,6 +26,7 @@ import type { Queryable } from '../inquiries/write';
 import { checkAgentForLead, hasOpenAssignment, openAssignment } from './agents-store';
 import { readLeadMetrics } from './metrics-store';
 import type { ContactsClient } from '../inquiries/account-contacts';
+import { readThreadForStaff } from '../inquiries/lead-messages-store';
 import { addLeadNote, decodeCursor, encodeCursor, listLeads, readLeadDetail } from './leads-store';
 import { hasAnyRole, requireRole, ROLE, staffCallerOf } from './roles';
 import { actingRole, asyncRoute, describeIssues, invalidRequest } from './route-helpers';
@@ -130,6 +131,27 @@ export function createStaffLeadsRouter(deps: StaffLeadsRouterDeps): Router {
         return;
       }
       res.status(200).json(detail);
+    }),
+  );
+
+  /** Staff read the thread. Each read writes a `lead_access_audit` row before any text leaves. */
+  router.get(
+    '/staff/leads/:id/messages',
+    guard,
+    asyncRoute(async (req, res) => {
+      const id = idSchema.safeParse(req.params.id);
+      const caller = staffCallerOf(res);
+      const thread = id.success
+        ? await readThreadForStaff(deps.pool, id.data, {
+            accountId: caller.accountId,
+            role: actingRole(caller.roles),
+          })
+        : null;
+      if (thread === null) {
+        res.status(404).json(LEAD_NOT_FOUND_BODY);
+        return;
+      }
+      res.status(200).json(thread);
     }),
   );
 

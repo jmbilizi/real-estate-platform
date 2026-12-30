@@ -19,6 +19,9 @@ import {
 } from '@/lib/listing-format';
 import type { ListingCardRow } from '@/lib/types';
 
+/** Statuses with an agent on the request. A closed request has no open assignment, so no link. */
+const TALK_STATUSES: readonly BuyerRequestStatus[] = ['agent_accepted', 'under_contract'];
+
 const KIND_LABEL: Record<InquiryKind, string> = {
   tour_request: 'Tour request',
   message: 'Message',
@@ -131,6 +134,17 @@ export default function RequestCard({ request }: { request: BuyerRequest }) {
 
       <p className="mt-3 text-sm text-ink">{statusText(request)}</p>
       {request.agent && <AgentBlock agent={request.agent} />}
+      {TALK_STATUSES.includes(request.status) && (
+        <Link
+          href={`/account/requests/${request.id}`}
+          className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-ink underline underline-offset-2"
+        >
+          Messages
+          {request.unreadMessages > 0 && (
+            <span className="badge bg-brand text-white">{request.unreadMessages} new</span>
+          )}
+        </Link>
+      )}
     </li>
   );
 }
