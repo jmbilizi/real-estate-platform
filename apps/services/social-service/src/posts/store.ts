@@ -1,4 +1,10 @@
-import type { CreatePostRequest, EditPostRequest, FeedResponse, Post } from '@social/contracts';
+import {
+  type CreatePostRequest,
+  type EditPostRequest,
+  type FeedResponse,
+  type Post,
+  REMOVED_POST_TITLE,
+} from '@social/contracts';
 import { type Queryable, transaction } from '../shared/db';
 
 export type FeedGroup = FeedResponse['group'];
@@ -57,6 +63,8 @@ interface PostRow {
   edited_at: string | null;
   activity: string;
   mine: boolean;
+  reply_count: number;
+  removed: boolean;
 }
 
 /** UTC text with microseconds, so a cursor compares equal to the stored value. */
@@ -65,18 +73,22 @@ const TS = (column: string): string =>
 
 const COLUMNS = `p.id, p.topic, t.name AS topic_name, p.title, p.body, m.public_name AS author_name,
   ${TS('p.created_at')} AS created_at, ${TS('p.edited_at')} AS edited_at,
-  ${TS('p.last_activity_at')} AS activity, (p.author_id = $1) AS mine`;
+  ${TS('p.last_activity_at')} AS activity, (p.author_id = $1) AS mine, p.deleted_at IS NOT NULL AS removed,
+  (SELECT count(*)::int FROM connect.replies r
+    WHERE r.post_id = p.id AND r.deleted_at IS NULL) AS reply_count`;
 
 const toPost = (row: PostRow): Post => ({
   id: row.id,
   topic: { slug: row.topic, name: row.topic_name },
-  title: row.title,
-  body: row.body,
+  title: row.removed ? REMOVED_POST_TITLE : row.title,
+  body: row.removed ? '' : row.body,
   authorName: row.author_name,
   createdAt: row.created_at,
   editedAt: row.edited_at,
   lastActivityAt: row.activity,
   mine: row.mine,
+  replyCount: row.reply_count,
+  removed: row.removed,
 });
 
 const encodeCursor = (row: PostRow): string =>
@@ -166,7 +178,10 @@ export function createPostsStore(pool: Queryable): PostsStore {
         `SELECT ${COLUMNS}
            FROM connect.posts p JOIN connect.topics t ON t.slug = p.topic
         LEFT JOIN connect.members m ON m.account_id = p.author_id
-          WHERE p.group_key = $2 AND p.deleted_at IS NULL
+          WHERE p.group_key = $2
+            AND (p.deleted_at IS NULL OR EXISTS (
+                  SELECT 1 FROM connect.replies r
+                   WHERE r.post_id = p.id AND r.deleted_at IS NULL))
             AND ($3::timestamptz IS NULL
                  OR (p.last_activity_at, p.id) < ($3::timestamptz, $4::uuid))
           ORDER BY p.last_activity_at DESC, p.id DESC

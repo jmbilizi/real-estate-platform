@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   createPostRequestSchema,
+  createReplyRequestSchema,
   editPostRequestSchema,
   errorBodySchema,
   feedResponseSchema,
@@ -9,6 +10,8 @@ import {
   joinGroupRequestSchema,
   memberResponseSchema,
   postSchema,
+  repliesResponseSchema,
+  replySchema,
   topicsResponseSchema,
   updateMemberRequestSchema,
 } from '@social/contracts';
@@ -33,6 +36,12 @@ const GROUP_KEY = {
 };
 const POST_ID = {
   name: 'postId',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+};
+const REPLY_ID = {
+  name: 'replyId',
   in: 'path',
   required: true,
   schema: { type: 'string', format: 'uuid' },
@@ -185,6 +194,52 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/connect/posts/{postId}/replies': {
+        get: {
+          summary: 'The replies to a post, oldest first. Needs a signed-in caller.',
+          parameters: [
+            POST_ID,
+            { name: 'cursor', in: 'query', schema: { type: 'string' } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100 } },
+          ],
+          responses: { '200': json('RepliesResponse'), ...ERRORS },
+        },
+        post: {
+          summary:
+            'Replies to a post. Needs CONNECT_POSTING_ENABLED, a joined place and a public name.',
+          parameters: [POST_ID],
+          requestBody: body('CreateReplyRequest'),
+          responses: {
+            '201': json('Reply'),
+            '403': ERROR_RESPONSE('Posting is closed, or the caller has not joined or confirmed.'),
+            '409': ERROR_RESPONSE('The member has no public name.'),
+            '429': ERROR_RESPONSE('The daily limit of replies.'),
+            ...ERRORS,
+          },
+        },
+      },
+      '/connect/replies/{replyId}': {
+        patch: {
+          summary: 'Edits a reply of the caller within 15 minutes of writing it.',
+          parameters: [REPLY_ID],
+          requestBody: body('CreateReplyRequest'),
+          responses: {
+            '200': json('Reply'),
+            '403': ERROR_RESPONSE('Posting is closed.'),
+            '409': ERROR_RESPONSE('The edit window is over.'),
+            ...ERRORS,
+          },
+        },
+        delete: {
+          summary: 'Deletes a reply of the caller.',
+          parameters: [REPLY_ID],
+          responses: {
+            '204': { description: 'The reply is deleted.' },
+            '403': ERROR_RESPONSE('Posting is closed.'),
+            ...ERRORS,
+          },
+        },
+      },
     },
     components: {
       schemas: {
@@ -196,6 +251,9 @@ export function toOpenApiDocument(): OpenApiDocument {
         UpdateMemberRequest: schema(updateMemberRequestSchema),
         JoinGroupRequest: schema(joinGroupRequestSchema),
         Post: schema(postSchema),
+        Reply: schema(replySchema),
+        RepliesResponse: schema(repliesResponseSchema),
+        CreateReplyRequest: schema(createReplyRequestSchema),
         FeedResponse: schema(feedResponseSchema),
         CreatePostRequest: schema(createPostRequestSchema),
         EditPostRequest: schema(editPostRequestSchema),

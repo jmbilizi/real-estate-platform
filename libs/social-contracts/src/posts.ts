@@ -3,6 +3,9 @@ import { groupKindSchema } from './groups';
 import { publicNameSchema } from './members';
 import { topicInfoSchema, topicSlugSchema } from './topics';
 
+/** The title of a removed post that still has replies. */
+export const REMOVED_POST_TITLE = 'Post removed by its author';
+
 export const POST_TITLE_MAX = 120;
 export const POST_BODY_MAX = 2000;
 /** The author can edit for this long. Deleting has no limit. */
@@ -33,6 +36,10 @@ export const postSchema = z.object({
   editedAt: z.string().nullable(),
   lastActivityAt: z.string(),
   mine: z.boolean().describe('True when the caller wrote the post. It never names the author.'),
+  replyCount: z.number().int(),
+  removed: z
+    .boolean()
+    .describe('True for a deleted post that still has replies. The title says it was removed.'),
 });
 export type Post = z.infer<typeof postSchema>;
 
