@@ -128,10 +128,10 @@ export function createRepliesRouter(deps: RepliesDeps): Router {
     }),
   );
 
+  // No `open` here: an author can always delete their own reply, also when posting is off.
   router.delete(
     '/connect/replies/:replyId',
     signedIn,
-    open,
     asyncRoute(async (req, res) => {
       const replyId = req.params['replyId'];
       if (!isId(replyId)) return res.status(404).json(NOT_FOUND_BODY);

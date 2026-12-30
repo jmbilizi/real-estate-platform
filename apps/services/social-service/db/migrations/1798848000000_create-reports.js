@@ -37,6 +37,8 @@ exports.up = (pgm) => {
       unique: true,
     },
   );
+  // Account erasure filters on the reporter.
+  pgm.createIndex({ schema: 'connect', name: 'reports' }, ['reporter_id']);
 };
 
 exports.down = (pgm) => {

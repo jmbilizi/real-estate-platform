@@ -94,18 +94,24 @@ describe('replies routes', () => {
     expect(store.create).toHaveBeenCalledWith(ACCOUNT, POST_ID, 'Thanks.', 30);
   });
 
-  it('follows the switch of posts for every write', async () => {
+  it('follows the switch of posts for a create and an edit', async () => {
     delete process.env['CONNECT_POSTING_ENABLED'];
     const { app } = setup();
     const responses = await Promise.all([
       app.post(`/connect/posts/${POST_ID}/replies`).send({ body: 'x' }),
       app.patch(`/connect/replies/${REPLY_ID}`).send({ body: 'x' }),
-      app.delete(`/connect/replies/${REPLY_ID}`),
     ]);
     for (const response of responses) {
       expect(response.status).toBe(403);
       expect(response.body.error.code).toBe('posting_closed');
     }
+  });
+
+  it('lets the author delete a reply when posting is off', async () => {
+    delete process.env['CONNECT_POSTING_ENABLED'];
+    const { app, store } = setup();
+    expect((await app.delete(`/connect/replies/${REPLY_ID}`)).status).toBe(204);
+    expect(store.remove).toHaveBeenCalledWith(ACCOUNT, REPLY_ID);
   });
 
   it.each([{ body: '' }, { body: 'x'.repeat(1001) }, { body: 'x', extra: 1 }])(
