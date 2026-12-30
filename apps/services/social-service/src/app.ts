@@ -81,7 +81,6 @@ export function createApp(options: CreateAppOptions): Express {
 
   const groupsStore = options.groupsStore ?? createGroupsStore(pool);
   app.use(createGroupsRouter({ store: groupsStore }));
-  app.use(createTopicsRouter({ store: options.topicsStore ?? createTopicsStore(pool) }));
   app.use(
     createMembersRouter({
       store: options.membersStore ?? createMembersStore(pool),
@@ -92,9 +91,12 @@ export function createApp(options: CreateAppOptions): Express {
     }),
   );
 
+  const topicsStore = options.topicsStore ?? createTopicsStore(pool);
+  app.use(createTopicsRouter({ store: topicsStore }));
   app.use(
     createPostsRouter({
       store: options.postsStore ?? createPostsStore(pool),
+      topics: topicsStore,
       places: options.places ?? placeDirectoryFromEnv(),
       introspection: options.introspection ?? introspectionClientFromEnv(),
     }),

@@ -125,12 +125,12 @@ export function toOpenApiDocument(): OpenApiDocument {
           responses: { '204': { description: 'The account left the group.' }, ...ERRORS },
         },
       },
-      '/connect/places/{placeKey}/posts': {
+      '/connect/groups/{groupKey}/posts': {
         get: {
           summary:
-            'The feed of a place, newest activity first. A signed-out caller gets the place name and the post count only.',
+            'The feed of a group, newest activity first. A signed-out caller gets the group name and the post count only.',
           parameters: [
-            PLACE_KEY,
+            GROUP_KEY,
             { name: 'cursor', in: 'query', schema: { type: 'string' } },
             { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } },
           ],
@@ -138,13 +138,13 @@ export function toOpenApiDocument(): OpenApiDocument {
         },
         post: {
           summary:
-            'Writes a post. Needs CONNECT_POSTING_ENABLED, a joined place and a public name.',
-          parameters: [PLACE_KEY],
+            'Writes a post with an open topic that the group kind uses. Needs CONNECT_POSTING_ENABLED, a joined and open group and a public name.',
+          parameters: [GROUP_KEY],
           requestBody: body('CreatePostRequest'),
           responses: {
             '201': json('Post'),
             '403': ERROR_RESPONSE('Posting is closed, or the caller has not joined or confirmed.'),
-            '409': ERROR_RESPONSE('The member has no public name.'),
+            '409': ERROR_RESPONSE('The member has no public name, or the group is closed.'),
             '429': ERROR_RESPONSE('The daily limit of posts.'),
             ...ERRORS,
           },
@@ -180,12 +180,11 @@ export function toOpenApiDocument(): OpenApiDocument {
         GroupsResponse: schema(groupsResponseSchema),
         TopicsResponse: schema(topicsResponseSchema),
         UpdateMemberRequest: schema(updateMemberRequestSchema),
-  feedResponseSchema,
-  groupsResponseSchema,
-  joinGroupRequestSchema,
-  memberResponseSchema,
-  postSchema,
-  topicsResponseSchema,
+        JoinGroupRequest: schema(joinGroupRequestSchema),
+        Post: schema(postSchema),
+        FeedResponse: schema(feedResponseSchema),
+        CreatePostRequest: schema(createPostRequestSchema),
+        EditPostRequest: schema(editPostRequestSchema),
       },
     },
   };
