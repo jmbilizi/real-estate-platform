@@ -1,4 +1,4 @@
-import { attributionLine, countLine, placeDescription } from './copy';
+import { attributionLine, countLine, noChangesText, placeDescription } from './copy';
 import { cityPlace } from './place';
 
 const place = cityPlace('Alexandria', 'VA');
@@ -14,6 +14,12 @@ describe('Connect place copy', () => {
   it('shows no figure without a count or a feed date', () => {
     expect(countLine(place, null, fresh)).toBeNull();
     expect(countLine(place, 5, null)).toBeNull();
+  });
+
+  it('names the place in the empty line', () => {
+    expect(noChangesText(place)).toBe(
+      'No new listings this week, price cuts or upcoming open houses are on record for Alexandria, VA.',
+    );
   });
 
   it('attributes Bright MLS', () => {

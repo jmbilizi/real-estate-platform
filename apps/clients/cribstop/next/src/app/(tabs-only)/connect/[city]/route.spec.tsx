@@ -12,6 +12,9 @@ jest.mock('@/lib/connect/page-data', () => ({
   resolveRoute: jest.fn(),
   freshness: jest.fn(async () => ({ asOf: '2026-12-29T15:00:00.000Z', sources: ['brightMLS'] })),
 }));
+jest.mock('@/lib/connect/load', () => ({
+  loadPlaceRows: jest.fn(async () => []),
+}));
 jest.mock('@/components/connect/PlaceView', () => ({
   __esModule: true,
   default: ({ place }: { place: { label: string } }) => <h1>{place.label}</h1>,

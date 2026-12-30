@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import {
+  type ListingCardRow,
   type ListingsEnvelope,
   listingsMetaSchema,
   type ListingSource,
@@ -7,7 +8,19 @@ import {
   suggestResponseSchema,
 } from '@cribstop/property-contracts';
 import { clientIpOf, proxyListingsRead } from '@/app/api/_lib/listings-gateway';
-import { cityPlace, type Place, type PlaceSegments } from './place';
+import {
+  cityPlace,
+  type Place,
+  type PlaceSegments,
+  ROW_FILTERS,
+  ROW_KINDS,
+  ROW_PAGE_SIZE,
+  ROW_TYPES,
+  rowId,
+  type RowKind,
+  rowTitle,
+  type RowType,
+} from './place';
 
 /**
  * Server reads for Connect places (#1076). Every read goes through the shared web read cache, so a
@@ -113,4 +126,49 @@ export async function resolvePlace(
     place: cityPlace(city, segments.state),
     activeCount: asEnvelope(body)?.total ?? null,
   };
+}
+
+export type PlaceRow =
+  | {
+      readonly id: string;
+      readonly kind: RowKind;
+      readonly type: RowType;
+      readonly title: string;
+      readonly status: 'ok';
+      readonly listings: ListingCardRow[];
+    }
+  | {
+      readonly id: string;
+      readonly kind: RowKind;
+      readonly type: RowType;
+      readonly title: string;
+      readonly status: 'failed';
+    };
+
+/**
+ * The six rows of a place: three kinds for each of sale and rent. Reads run in parallel. Each
+ * reads a short page with `skipTotal`, because a row never shows a total.
+ */
+export async function loadPlaceRows(place: Place, read: Read = gatewayRead): Promise<PlaceRow[]> {
+  const jobs = ROW_KINDS.flatMap((kind) => ROW_TYPES.map((type) => ({ kind, type })));
+  return Promise.all(
+    jobs.map(async ({ kind, type }): Promise<PlaceRow> => {
+      const query = new URLSearchParams({
+        city: place.city,
+        state: place.state,
+        status: 'Active',
+      });
+      query.set('listingType', type);
+      for (const [key, value] of Object.entries(ROW_FILTERS[kind])) query.set(key, value);
+      query.set('sort', 'newest');
+      query.set('page', '1');
+      query.set('pageSize', String(ROW_PAGE_SIZE));
+      query.set('skipTotal', 'true');
+      const envelope = asEnvelope(await read('/', query));
+      const base = { id: rowId(kind, type), kind, type, title: rowTitle(kind, type) };
+      return envelope
+        ? { ...base, status: 'ok', listings: envelope.results }
+        : { ...base, status: 'failed' };
+    }),
+  );
 }

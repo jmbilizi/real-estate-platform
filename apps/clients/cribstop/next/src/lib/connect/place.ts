@@ -1,4 +1,4 @@
-import { citySegment, isCitySegment } from '@cribstop/property-contracts';
+import { citySegment, isCitySegment, type ListingType } from '@cribstop/property-contracts';
 
 /**
  * Connect places (#1076). A place is a city that the listing data holds. Members cannot create
@@ -53,4 +53,37 @@ export function parsePlaceSegments(citySeg: string): PlaceSegments | null {
   const tokens = city.split('-');
   const state = (tokens[tokens.length - 1] as string).toUpperCase();
   return { kind: 'city', cityWords: tokens.slice(0, -1).join(' '), state };
+}
+
+/** The listing types a row covers. Each row title names its type. */
+export const ROW_TYPES = ['sale', 'rent'] as const satisfies readonly ListingType[];
+export type RowType = (typeof ROW_TYPES)[number];
+
+/** Cards a row holds. A row shows its own cards and never pages. */
+export const ROW_PAGE_SIZE = 12;
+
+export const ROW_KINDS = ['new', 'price-cuts', 'open-houses'] as const;
+export type RowKind = (typeof ROW_KINDS)[number];
+
+/** The listings filter each row kind adds. */
+export const ROW_FILTERS: Readonly<Record<RowKind, Readonly<Record<string, string>>>> = {
+  new: { listedWithinDays: '7' },
+  'price-cuts': { priceReduced: 'true' },
+  'open-houses': { openHouse: 'true' },
+};
+
+const KIND_LABEL: Record<RowKind, string> = {
+  new: 'New this week',
+  'price-cuts': 'Price cuts',
+  'open-houses': 'Upcoming open houses',
+};
+
+const TYPE_LABEL: Record<RowType, string> = { sale: 'homes for sale', rent: 'rentals' };
+
+export function rowTitle(kind: RowKind, type: RowType): string {
+  return `${KIND_LABEL[kind]}: ${TYPE_LABEL[type]}`;
+}
+
+export function rowId(kind: RowKind, type: RowType): string {
+  return `connect-${kind}-${type}`;
 }

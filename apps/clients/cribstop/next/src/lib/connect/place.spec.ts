@@ -1,4 +1,4 @@
-import { cityKey, cityPlace, parsePlaceSegments } from './place';
+import { cityKey, cityPlace, parsePlaceSegments, ROW_KINDS, ROW_TYPES, rowTitle } from './place';
 
 describe('place keys and paths (#1076)', () => {
   it('builds a two-part city key', () => {
@@ -29,5 +29,15 @@ describe('parsePlaceSegments', () => {
 
   it('rejects a bad shape', () => {
     expect(parsePlaceSegments('alexandria')).toBeNull();
+  });
+});
+
+describe('row titles', () => {
+  it('names the listing type in every title', () => {
+    for (const kind of ROW_KINDS) {
+      expect(rowTitle(kind, 'sale')).toMatch(/homes for sale/);
+      expect(rowTitle(kind, 'rent')).toMatch(/rentals/);
+    }
+    expect(ROW_TYPES).toEqual(['sale', 'rent']);
   });
 });
