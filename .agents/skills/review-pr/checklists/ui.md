@@ -1,5 +1,8 @@
 # Web UI
 
+- Business data comes from an API: categories, prices, plans, rules. An API failure shows an error,
+  not a built-in copy.
+- A test runs the real path. A spec that mocks the helper under question proves nothing.
 - Loading, empty, error and long-text states exist, and none of them claims something false. An
   error does not say "no results".
 - The page works at 360 px and has no sideways scroll.
