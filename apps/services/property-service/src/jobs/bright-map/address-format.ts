@@ -10,7 +10,7 @@
  */
 
 /** USPS Publication 28 standard suffix abbreviations, for the suffixes this feed writes in full. */
-const SUFFIX_ABBREVIATIONS: Readonly<Record<string, string>> = {
+export const SUFFIX_ABBREVIATIONS: Readonly<Record<string, string>> = {
   ALLEY: 'Aly',
   AVENUE: 'Ave',
   BOULEVARD: 'Blvd',

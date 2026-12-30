@@ -305,6 +305,27 @@ importers:
         specifier: ^4.4.3
         version: 4.4.3
 
+  apps/services/services-service:
+    dependencies:
+      '@services/contracts':
+        specifier: workspace:*
+        version: link:../../../libs/services-contracts
+      express:
+        specifier: ^4.21.2
+        version: 4.21.2
+      node-pg-migrate:
+        specifier: ^9.0.0
+        version: 9.0.0(@types/pg@8.20.4)(pg@8.22.0)
+      pg:
+        specifier: ^8.22.0
+        version: 8.22.0
+      tslib:
+        specifier: ^2.3.0
+        version: 2.8.1
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+
   apps/services/social-service:
     dependencies:
       '@social/contracts':
@@ -342,6 +363,12 @@ importers:
         version: 4.4.3
 
   libs/property-contracts:
+    dependencies:
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+
+  libs/services-contracts:
     dependencies:
       zod:
         specifier: ^4.4.3
