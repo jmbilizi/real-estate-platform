@@ -72,4 +72,23 @@ describe('/business/profile', () => {
     expect(locked.container.querySelector('fieldset')?.disabled).toBe(true);
     expect(screen.queryByText('Send to staff')).toBeNull();
   });
+
+  it('shows a decision that staff made while the form was open', () => {
+    const view = renderWithClient(
+      <ProfileForm account="a@b.co" initial={profile({ state: 'submitted' })} />,
+    );
+    expect(screen.getByText('Waiting for staff')).toBeTruthy();
+    view.rerender(
+      <ProfileForm
+        account="a@b.co"
+        initial={profile({
+          state: 'changes_requested',
+          staffReason: 'Add a license.',
+          updatedAt: '2026-12-02T00:00:00.000Z',
+        })}
+      />,
+    );
+    expect(screen.getByText('Add a license.')).toBeTruthy();
+    expect(view.container.querySelector('fieldset')?.disabled).toBe(false);
+  });
 });

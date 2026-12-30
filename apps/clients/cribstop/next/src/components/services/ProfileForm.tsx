@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type OwnerProfile, type ProfileInput, profileInputSchema } from '@services/contracts';
 import PlacePicker from '@/components/services/PlacePicker';
@@ -105,6 +105,15 @@ export default function ProfileForm({
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   const dirty = JSON.stringify(values) !== saved;
+
+  // Staff decide while the owner is away. A newer profile from the server replaces the form unless
+  // the owner has unsaved text. A save by this form sets the same `updatedAt`, so it never loops.
+  useEffect(() => {
+    if (initial === null || initial.updatedAt === profile?.updatedAt || dirty) return;
+    setProfile(initial);
+    setValues(valuesOf(initial.profile));
+    setSaved(JSON.stringify(valuesOf(initial.profile)));
+  }, [initial, profile?.updatedAt, dirty]);
   useUnsavedWarning(dirty);
   const state = profile?.state ?? null;
   const locked = state !== null && !isEditable(state);
