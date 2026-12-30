@@ -80,24 +80,25 @@ export function createApp(options: CreateAppOptions): Express {
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
 
   const groupsStore = options.groupsStore ?? createGroupsStore(pool);
-  app.use(createGroupsRouter({ store: groupsStore }));
+  const topicsStore = options.topicsStore ?? createTopicsStore(pool);
+  const places = options.places ?? placeDirectoryFromEnv();
+  app.use(createGroupsRouter({ store: groupsStore, topics: topicsStore, places }));
+  app.use(createTopicsRouter({ store: topicsStore }));
   app.use(
     createMembersRouter({
       store: options.membersStore ?? createMembersStore(pool),
       groups: groupsStore,
-      places: options.places ?? placeDirectoryFromEnv(),
+      places,
       introspection: options.introspection ?? introspectionClientFromEnv(),
       contacts: options.contacts ?? contactsClientFromEnv(),
     }),
   );
 
-  const topicsStore = options.topicsStore ?? createTopicsStore(pool);
-  app.use(createTopicsRouter({ store: topicsStore }));
   app.use(
     createPostsRouter({
       store: options.postsStore ?? createPostsStore(pool),
       topics: topicsStore,
-      places: options.places ?? placeDirectoryFromEnv(),
+      places,
       introspection: options.introspection ?? introspectionClientFromEnv(),
     }),
   );

@@ -14,6 +14,7 @@ const AGENTS: GroupRow = {
   groupKey: 'aspiring-agents-dmv',
   kind: 'professional',
   name: 'Aspiring Agents DMV',
+  summary: 'S.',
   open: true,
 };
 

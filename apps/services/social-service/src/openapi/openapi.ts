@@ -4,6 +4,7 @@ import {
   editPostRequestSchema,
   errorBodySchema,
   feedResponseSchema,
+  groupDetailSchema,
   groupsResponseSchema,
   joinGroupRequestSchema,
   memberResponseSchema,
@@ -85,6 +86,18 @@ export function toOpenApiDocument(): OpenApiDocument {
           summary:
             'The open professional and topic groups, with name and summary. No sign-in needed.',
           responses: { '200': json('GroupsResponse') },
+        },
+      },
+      '/connect/groups/{groupKey}': {
+        get: {
+          summary:
+            'One group with its name, kind, summary, state and open topics. A city or neighborhood of the listing data answers before anyone joins. No sign-in needed.',
+          parameters: [GROUP_KEY],
+          responses: {
+            '200': json('GroupDetail'),
+            '404': ERRORS['404'],
+            '503': ERRORS['503'],
+          },
         },
       },
       '/connect/topics': {
@@ -179,6 +192,7 @@ export function toOpenApiDocument(): OpenApiDocument {
         MemberResponse: schema(memberResponseSchema),
         GroupsResponse: schema(groupsResponseSchema),
         TopicsResponse: schema(topicsResponseSchema),
+        GroupDetail: schema(groupDetailSchema),
         UpdateMemberRequest: schema(updateMemberRequestSchema),
         JoinGroupRequest: schema(joinGroupRequestSchema),
         Post: schema(postSchema),

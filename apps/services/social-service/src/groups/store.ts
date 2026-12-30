@@ -5,6 +5,7 @@ export interface GroupRow {
   groupKey: string;
   kind: GroupKind;
   name: string;
+  summary: string;
   open: boolean;
 }
 
@@ -19,15 +20,21 @@ export function createGroupsStore(pool: Queryable): GroupsStore {
   return {
     async find(groupKey) {
       const { rows } = await pool.query(
-        'SELECT group_key, kind, name, is_open FROM connect.groups WHERE group_key = $1',
+        'SELECT group_key, kind, name, summary, is_open FROM connect.groups WHERE group_key = $1',
         [groupKey],
       );
       const row = rows[0] as
-        | { group_key: string; kind: GroupKind; name: string; is_open: boolean }
+        | { group_key: string; kind: GroupKind; name: string; summary: string; is_open: boolean }
         | undefined;
       return row === undefined
         ? null
-        : { groupKey: row.group_key, kind: row.kind, name: row.name, open: row.is_open };
+        : {
+            groupKey: row.group_key,
+            kind: row.kind,
+            name: row.name,
+            summary: row.summary,
+            open: row.is_open,
+          };
     },
 
     async listOpen() {
