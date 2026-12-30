@@ -166,8 +166,13 @@ export function isScopeOnlyRequest(request: SearchRequest): boolean {
  * Validated request -> `{ where, params, orderBy }`. One `if` per filter, one `bind()` per
  * placeholder. `where` defaults to `'TRUE'` when nothing is filtered (in practice the listing-type
  * condition below is always present, so that branch is a safety net rather than a reachable case).
+ *
+ * `extraConditions` adds the filters of one endpoint. They are part of `filters`, `scope` and `where`.
  */
-export function buildSearchQuery(request: SearchRequest): {
+export function buildSearchQuery(
+  request: SearchRequest,
+  extraConditions?: (bind: Bind) => string[],
+): {
   where: string;
   /** `where` without the collapse condition. */
   scope: string;
@@ -410,6 +415,9 @@ export function buildSearchQuery(request: SearchRequest): {
   }
   if (request.priceReduced === true) {
     conditions.push('v.price_reduced');
+  }
+  if (extraConditions) {
+    conditions.push(...extraConditions(bind));
   }
 
   const filtersWithoutViewport = conditions.join('\n  AND ');

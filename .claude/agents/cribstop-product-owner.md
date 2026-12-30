@@ -192,6 +192,10 @@ appropriate `human-action` or decision packet instead of silently changing the s
 - **A cross-lane note is a comment, not a body edit.** Use
   `pnpm run gh:comment -- --issue <n> --body-file <path>` (or `--pr <n>`) for a decision, an answer
   to an engineer's question, or a priority rationale. Keep the spec sections for the spec.
+- **Follow the PRD, or ask.** Before you ticket a feature, read its PRD section and its data model,
+  and use the `build-feature` skill. A ticket that drops, replaces or reorders a part of the PRD
+  needs a stakeholder ruling first: put it in the decision packet. Until then, ticket the part that
+  the PRD states. Never write a ticket for a page whose data has no owner service and no API.
 - **Split on deployability, never on artifact type.** Every ticket must leave the system in a
   working state; a slice whose output cannot run is a defect no matter how cleanly it reads. So when
   you split a body of work, the seam goes between "this is deployed and nothing depends on it yet"
