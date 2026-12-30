@@ -6,7 +6,7 @@ import {
 } from '@services/contracts';
 import { type Database, inTransaction, type Queryable } from '../shared/db';
 
-interface ProfileRow {
+export interface ProfileRow {
   id: string;
   state: ProfileState;
   draft: ProfileInput;
@@ -15,9 +15,28 @@ interface ProfileRow {
   staff_reason: string | null;
   submitted_at: Date | null;
   updated_at: Date;
+  license_checked_on: string | null;
+  license_register: string | null;
+  license_checked_for: string | null;
 }
 
-const COLUMNS = 'id, state, draft, published, is_public, staff_reason, submitted_at, updated_at';
+export const COLUMNS = `id, state, draft, published, is_public, staff_reason, submitted_at, updated_at,
+  to_char(license_checked_on, 'YYYY-MM-DD') AS license_checked_on, license_register,
+  license_checked_for`;
+
+/** The license as one string. A recorded check covers exactly this license. */
+export const licenseKeyOf = (p: ProfileInput): string =>
+  JSON.stringify([p.license?.type ?? null, p.license?.number ?? null, p.license?.state ?? null]);
+
+/** Staff recorded a check of the license that the profile holds now, or null. */
+export function licenseCheckedOf(
+  row: ProfileRow,
+  profile: ProfileInput,
+): OwnerProfile['licenseChecked'] {
+  if (!row.license_checked_on || !row.license_register) return null;
+  if (row.license_checked_for !== licenseKeyOf(profile)) return null;
+  return { checkedOn: row.license_checked_on, register: row.license_register };
+}
 
 export function toOwnerProfile(row: ProfileRow): OwnerProfile {
   return {
@@ -25,6 +44,7 @@ export function toOwnerProfile(row: ProfileRow): OwnerProfile {
     state: row.state,
     profile: row.draft,
     staffReason: row.staff_reason,
+    licenseChecked: licenseCheckedOf(row, row.draft),
     isPublic: row.is_public,
     submittedAt: row.submitted_at ? row.submitted_at.toISOString() : null,
     updatedAt: row.updated_at.toISOString(),

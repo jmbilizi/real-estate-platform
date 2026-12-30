@@ -7,7 +7,8 @@ const ERASE = '/internal/account/0190a000-0000-7000-8000-00000000000a/data';
 const connect = (): never => {
   throw new Error('no connection in this test');
 };
-const up: Database = { query: async () => ({ rows: [] }), connect };
+const query = async (): Promise<{ rows: unknown[] }> => ({ rows: [] });
+const up: Database = { query, connect: async () => ({ query, release: () => undefined }) };
 const down: Database = { query: () => Promise.reject(new Error('ECONNREFUSED')), connect };
 const hung: Database = { query: () => new Promise(() => undefined), connect };
 const appWith = (options: Partial<CreateAppOptions> = {}): ReturnType<typeof request> =>

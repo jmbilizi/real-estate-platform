@@ -2,6 +2,7 @@ import express, { type Express } from 'express';
 import { NOT_FOUND_BODY } from '@services/contracts';
 import { createAccountErasureRouter } from './account-erasure/routes';
 import { toOpenApiDocument } from './openapi/openapi';
+import { createStaffRouter } from './staff/routes';
 import { createProfileRouter } from './profiles/routes';
 import {
   type IntrospectionClient,
@@ -64,6 +65,7 @@ export function createApp(options: CreateAppOptions): Express {
 
   const introspection = options.introspection ?? introspectionClientFromEnv();
   app.use(createProfileRouter({ pool, introspection }));
+  app.use(createStaffRouter({ pool, introspection }));
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
 
   app.use((_req, res) => {

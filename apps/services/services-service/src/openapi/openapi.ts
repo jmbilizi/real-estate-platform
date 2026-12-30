@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { errorBodySchema, ownerProfileSchema, profileInputSchema } from '@services/contracts';
+import {
+  decisionInputSchema,
+  errorBodySchema,
+  licenseCheckInputSchema,
+  ownerProfileSchema,
+  profileInputSchema,
+  staffProfileSchema,
+  staffQueueSchema,
+} from '@services/contracts';
 
 export interface OpenApiDocument {
   openapi: '3.0.3';
@@ -23,6 +31,15 @@ const SIGNED_IN = {
   '401': error('Not signed in.'),
   '503': error('account-service did not answer. Try again.'),
 };
+const STAFF_ONLY = {
+  ...SIGNED_IN,
+  '403': error('The account has no staff role (Admin, SuperAdmin or Moderator).'),
+};
+const idParameter = [
+  { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+];
+const jsonBody = (name: string): unknown => ({ required: true, ...(json(name) as object) });
+const noContent = { description: 'Done.' };
 
 /**
  * Generated from `@services/contracts`. Add each public route to `paths`. `openapi.spec.ts`
@@ -69,12 +86,67 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/staff/profiles/submitted': {
+        get: {
+          summary: 'Staff: submitted profiles, oldest first, with the time waiting.',
+          parameters: [{ name: 'limit', in: 'query', schema: { type: 'integer', maximum: 100 } }],
+          responses: {
+            '200': { description: 'The queue.', ...(json('StaffQueue') as object) },
+            ...STAFF_ONLY,
+          },
+        },
+      },
+      '/staff/profiles/{id}': {
+        get: {
+          summary: 'Staff: one profile with its decisions.',
+          parameters: idParameter,
+          responses: {
+            '200': { description: 'The profile.', ...(json('StaffProfile') as object) },
+            '404': error('No such profile.'),
+            ...STAFF_ONLY,
+          },
+        },
+      },
+      '/staff/profiles/{id}/decision': {
+        post: {
+          summary: 'Staff: publish, request changes or unpublish. A reason is required.',
+          parameters: idParameter,
+          requestBody: jsonBody('DecisionInput'),
+          responses: {
+            '204': noContent,
+            '400': error('No valid reason.'),
+            '403': error("No staff role, or the profile is the caller's own."),
+            '404': error('No such profile.'),
+            '409': error('The profile is not in a state for this decision.'),
+            ...SIGNED_IN,
+          },
+        },
+      },
+      '/staff/profiles/{id}/license-check': {
+        post: {
+          summary: 'Staff: record that the license was checked, with the date and the register.',
+          parameters: idParameter,
+          requestBody: jsonBody('LicenseCheckInput'),
+          responses: {
+            '204': noContent,
+            '400': error('The check is not valid.'),
+            '403': error("No staff role, or the profile is the caller's own."),
+            '404': error('No such profile.'),
+            '409': error('The profile has no license.'),
+            ...SIGNED_IN,
+          },
+        },
+      },
     },
     components: {
       schemas: {
         ErrorBody: schema(errorBodySchema),
         ProfileInput: schema(profileInputSchema),
         OwnerProfile: schema(ownerProfileSchema),
+        StaffQueue: schema(staffQueueSchema),
+        StaffProfile: schema(staffProfileSchema),
+        DecisionInput: schema(decisionInputSchema),
+        LicenseCheckInput: schema(licenseCheckInputSchema),
       },
     },
   };

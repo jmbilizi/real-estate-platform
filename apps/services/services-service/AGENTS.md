@@ -11,6 +11,7 @@ the image and the deploy wiring, switched off.
 | Path                      | Contents                                               |
 | ------------------------- | ------------------------------------------------------ |
 | `src/profiles/`           | Owner routes `/profiles/me` (#1078)                    |
+| `src/staff/`              | Staff review routes `/staff/profiles/*` (#1123)        |
 | `src/account-erasure/`    | `DELETE /internal/account/:accountId/data`             |
 | `src/erase-account.ts`    | Deletes the rows of one account from schema `services` |
 | `src/shared/`             | Pool, environment helpers, error boundary              |
@@ -40,6 +41,8 @@ the image and the deploy wiring, switched off.
 - **A profile is locked while `submitted`.** The owner edits it after the staff decision. A
   published profile goes back to `submitted` when the business name, about text, license or website
   changes. `published` holds the public copy, and `draft` holds the working copy.
+- **`services.profile_decisions` is append-only.** A trigger refuses UPDATE, DELETE and TRUNCATE.
+  Only the erase transaction of `src/erase-account.ts` sets `services.erasing` to pass.
 - Wrap an async handler in `asyncRoute`. Express 4 does not await it.
 
 ## Database

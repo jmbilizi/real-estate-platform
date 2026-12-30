@@ -81,6 +81,13 @@ export const profileInputSchema = z.strictObject({
 });
 export type ProfileInput = z.infer<typeof profileInputSchema>;
 
+/** Staff recorded this check against the official register. It is not a "verified" mark. */
+export const licenseCheckedSchema = z.object({
+  checkedOn: z.iso.date(),
+  register: z.string(),
+});
+export type LicenseChecked = z.infer<typeof licenseCheckedSchema>;
+
 /** The profile the owner reads: the working copy, its state and the staff reason. */
 export const ownerProfileSchema = z.object({
   id: z.uuid(),
@@ -88,6 +95,8 @@ export const ownerProfileSchema = z.object({
   profile: profileInputSchema,
   /** The reason of the last staff decision, or null. */
   staffReason: z.string().nullable(),
+  /** Present only when staff recorded a check of the license now in the profile. */
+  licenseChecked: licenseCheckedSchema.nullable(),
   /** True while a published version is public. */
   isPublic: z.boolean(),
   submittedAt: z.iso.datetime().nullable(),
