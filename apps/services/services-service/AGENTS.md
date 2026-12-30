@@ -1,0 +1,61 @@
+# Services Service (services-service)
+
+Node.js + Express + PostgreSQL backend of the **Services** pillar (professional marketplace). Port
+**3004**. It owns the schema `services` in `messaging_db`.
+
+The service is not deployed yet. It has no Dockerfile, and no gateway route reaches it. #1121 adds
+the image and the deploy wiring, switched off.
+
+## Layout
+
+| Path                      | Contents                                               |
+| ------------------------- | ------------------------------------------------------ |
+| `src/account-erasure/`    | `DELETE /internal/account/:accountId/data`             |
+| `src/erase-account.ts`    | Deletes the rows of one account from schema `services` |
+| `src/shared/`             | Pool, environment helpers, error boundary              |
+| `src/openapi/`            | `/openapi.json`, generated from `@services/contracts`  |
+| `db/migrations/`          | Migrations of schema `services`                        |
+| `migrate.js`              | Migration entry point. Not in the webpack bundle       |
+| `libs/services-contracts` | Wire contract. See its `AGENTS.md`                     |
+
+## Rules
+
+- **Own schema only.** No code or migration names another schema. `src/schema-boundary.spec.ts`
+  fails when one does.
+- **Name the schema in every runtime query** (`services.profiles`). The search path of the pool
+  holds no schema.
+- **The `pgmigrations` table is in schema `services`.** Another service can keep its own table in
+  its own schema of the same database. `migrate.js` passes its own advisory lock key (`LOCK_ID`),
+  because the default key of node-pg-migrate is the same for every service. Name a file
+  `<milliseconds>_<name>.js`. A new number must be above the highest number in `db/migrations/`.
+- **Use `gen_random_uuid()`.** The `uuid-ossp` functions are in `public`, which a migration does not
+  search.
+- **A new table with an account id needs a delete** in `src/erase-account.ts`. It must stay
+  idempotent.
+- **Add each public route to `src/openapi/openapi.ts`.** `openapi.spec.ts` compares the document
+  with the live router.
+- Wrap an async handler in `asyncRoute`. Express 4 does not await it.
+
+## Database
+
+- The database is `messaging_db` and its owner is `messaging_service_db_user`. Both names come from
+  a planned messaging service. Do not rename them. The password is in `postgres-secret`.
+- The service reads `SERVICES_DB_*` and `MESSAGING_SERVICE_DB_USER_PASSWORD`. It never reads
+  `DATABASE_URL`, because the root `.env` sets that variable to `property_db`.
+- `migrate.js` retries only transient start failures. Replicas that start together wait on one
+  advisory lock.
+
+## Commands
+
+```bash
+pnpm exec nx test services-service           # Unit tests, no database
+pnpm exec nx lint services-service
+pnpm exec nx type-check services-service
+pnpm exec nx build services-service
+
+# These read .env in this directory (copy .env.example) and need Postgres:
+pnpm exec nx run services-service:migrate
+pnpm exec nx run services-service:migrate-down
+pnpm exec nx serve services-service
+pnpm exec nx run services-service:e2e   # SERVICES_E2E_DISPOSABLE_DB=1 adds the down test
+```

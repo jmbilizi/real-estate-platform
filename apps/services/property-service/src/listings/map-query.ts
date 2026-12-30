@@ -9,6 +9,7 @@ import { DISABLE_JIT_SQL } from './collapse';
 import { resolvedSearchRequest } from './on-demand';
 import type { ReadPool } from './repository';
 import { buildSearchQuery } from './search-query';
+import { viewWhere } from './text-match';
 
 /** The map request as a search request. It keeps `bounds`, so the viewport is one more search condition. */
 export function toSearchRequest(request: MapRequest): SearchRequest {
@@ -50,7 +51,10 @@ export async function findMapPins(
   request: MapRequest,
   pinCap: number,
 ): Promise<MapResponse> {
-  const { where, params } = buildSearchQuery(toSearchRequest(request));
+  const search = toSearchRequest(request);
+  const plan = buildSearchQuery(search);
+  const { params } = plan;
+  const where = viewWhere(search, plan);
   const bind = (value: unknown): string => {
     params.push(value);
     return `$${params.length}`;
