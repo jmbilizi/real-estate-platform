@@ -5,7 +5,6 @@ import {
   licenseCheckInputSchema,
   ownerProfileSchema,
   profileInputSchema,
-  publicListQuerySchema,
   publicListSchema,
   publicProfileSchema,
   staffProfileSchema,
