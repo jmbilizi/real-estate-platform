@@ -224,6 +224,18 @@ describe('staff review of services on a real database', () => {
     expect(await mine(id)).toMatchObject({ status: 'approved', live: true });
   });
 
+  it('unpublishes one approved service with a reason the owner reads', async () => {
+    await approveProvider(await provider(cleaning));
+    const id = await submitted(cleaning);
+    await decide(id, 'approve');
+    expect((await decide(id, 'unpublish', {})).status).toBe(400);
+    const off = await decide(id, 'unpublish', { reason: 'The page misleads.' });
+    expect(off.body).toMatchObject({ status: 'unpublished', isPublic: false, live: false });
+    expect(await mine(id)).toMatchObject({ staffReason: 'The page misleads.', live: false });
+    expect((await decide(id, 'unpublish', { reason: 'Again.' })).status).toBe(409);
+    expect(await auditActions()).toEqual(['approve', 'unpublish']);
+  });
+
   it('refuses an approve while the provider is not approved', async () => {
     const providerId = await provider(cleaning);
     await approveProvider(providerId);
