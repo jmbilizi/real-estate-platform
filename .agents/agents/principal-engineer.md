@@ -54,6 +54,9 @@ proceed with the convention — never by silently obeying the narrower of the tw
 project that `pnpm run skaffold:services` cannot deploy is an incomplete ticket even when every
 acceptance criterion is checked.
 
+**A feature that a user sees follows the `build-feature` skill: data, API, gateway, page, proof.** A
+ticket that asks for a page with built-in business data is defective. Bounce it. Do not build it.
+
 **The existing pattern is the default path — infra setup, CI/CD, service layout, Dockerization
 alike.** Before writing a new config, find the closest thing that already works and copy its shape
 field for field: `account-service.deployment.yaml` for a service manifest, the sibling artifacts in

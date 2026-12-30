@@ -20,6 +20,7 @@ import {
   LISTINGS_SCOPE_COLUMNS,
   scopeConditions,
 } from './search-query';
+import { viewWhere } from './text-match';
 
 /**
  * #722. The group aggregates: the cards of a search, grouped by ZIP code or by listing office.
@@ -129,7 +130,7 @@ async function queryGroups(
     const built = buildSearchQuery(search);
     params.push(...built.params);
     sourceSql = 'listing_search_v v JOIN listings l ON l.id = v.id';
-    filterSql = built.where;
+    filterSql = viewWhere(search, built);
     keySql = spec.viewKey;
     nameColumnsSql = spec.nameColumns('l');
   }
