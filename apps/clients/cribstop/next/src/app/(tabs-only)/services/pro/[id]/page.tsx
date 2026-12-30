@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { businessName, about } = state.profile;
   return {
     title: businessName,
-    description: about.slice(0, 160),
+    description: Array.from(about).slice(0, 160).join(''),
     alternates: { canonical: `/services/pro/${state.profile.id}` },
   };
 }
@@ -58,7 +58,9 @@ export default async function ProfessionalPage({ params }: Props) {
     <div className="min-h-screen bg-white">
       <article className="page-gutter mx-auto max-w-3xl py-10 sm:py-14">
         <h1 className="text-3xl font-bold text-ink">{p.businessName}</h1>
-        <p className="mt-1 text-ink-muted">{categories.map((c) => c.label).join(', ')}</p>
+        {categories.length > 0 && (
+          <p className="mt-1 text-ink-muted">{categories.map((c) => c.label).join(', ')}</p>
+        )}
 
         <section aria-labelledby="pro-about" className="mt-8">
           <h2 id="pro-about" className="text-lg font-semibold text-ink">

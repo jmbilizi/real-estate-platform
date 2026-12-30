@@ -7,6 +7,7 @@ import { fetchGateway } from '@/app/api/_lib/gateway';
  * Server-side read of one public professional (#1125). Every outcome is a state the page renders,
  * so a failed read never takes out the route. Server modules only.
  */
+/** An unpublished profile can stay visible for this long. */
 export const PROFESSIONAL_REVALIDATE_SECONDS = 60;
 
 export type ProfessionalState =
