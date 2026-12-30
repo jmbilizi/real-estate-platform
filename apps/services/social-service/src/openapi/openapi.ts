@@ -1,10 +1,14 @@
 import { z } from 'zod';
 import {
+  createPostRequestSchema,
+  editPostRequestSchema,
   errorBodySchema,
+  feedResponseSchema,
   groupDetailSchema,
   groupsResponseSchema,
   joinGroupRequestSchema,
   memberResponseSchema,
+  postSchema,
   topicsResponseSchema,
   updateMemberRequestSchema,
 } from '@social/contracts';
@@ -26,6 +30,12 @@ const GROUP_KEY = {
   description:
     'URL-encoded group key. A city or neighborhood uses the place key `state|city` or `state|city|neighborhood`, lower case. A professional or topic group uses a slug.',
   schema: { type: 'string' },
+};
+const POST_ID = {
+  name: 'postId',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
 };
 const ref = (name: string): unknown => ({ $ref: `#/components/schemas/${name}` });
 const json = (name: string): unknown => ({
@@ -128,6 +138,53 @@ export function toOpenApiDocument(): OpenApiDocument {
           responses: { '204': { description: 'The account left the group.' }, ...ERRORS },
         },
       },
+      '/connect/groups/{groupKey}/posts': {
+        get: {
+          summary:
+            'The feed of a group, newest activity first. A signed-out caller gets the group name and the post count only.',
+          parameters: [
+            GROUP_KEY,
+            { name: 'cursor', in: 'query', schema: { type: 'string' } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } },
+          ],
+          responses: { '200': json('FeedResponse'), '404': ERRORS['404'], '503': ERRORS['503'] },
+        },
+        post: {
+          summary:
+            'Writes a post with an open topic that the group kind uses. Needs CONNECT_POSTING_ENABLED, a joined and open group and a public name.',
+          parameters: [GROUP_KEY],
+          requestBody: body('CreatePostRequest'),
+          responses: {
+            '201': json('Post'),
+            '403': ERROR_RESPONSE('Posting is closed, or the caller has not joined or confirmed.'),
+            '409': ERROR_RESPONSE('The member has no public name, or the group is closed.'),
+            '429': ERROR_RESPONSE('The daily limit of posts.'),
+            ...ERRORS,
+          },
+        },
+      },
+      '/connect/posts/{postId}': {
+        patch: {
+          summary: 'Edits a post of the caller within 15 minutes of writing it.',
+          parameters: [POST_ID],
+          requestBody: body('EditPostRequest'),
+          responses: {
+            '200': json('Post'),
+            '403': ERROR_RESPONSE('Posting is closed.'),
+            '409': ERROR_RESPONSE('The edit window is over.'),
+            ...ERRORS,
+          },
+        },
+        delete: {
+          summary: 'Deletes a post of the caller.',
+          parameters: [POST_ID],
+          responses: {
+            '204': { description: 'The post is deleted.' },
+            '403': ERROR_RESPONSE('Posting is closed.'),
+            ...ERRORS,
+          },
+        },
+      },
     },
     components: {
       schemas: {
@@ -138,6 +195,10 @@ export function toOpenApiDocument(): OpenApiDocument {
         GroupDetail: schema(groupDetailSchema),
         UpdateMemberRequest: schema(updateMemberRequestSchema),
         JoinGroupRequest: schema(joinGroupRequestSchema),
+        Post: schema(postSchema),
+        FeedResponse: schema(feedResponseSchema),
+        CreatePostRequest: schema(createPostRequestSchema),
+        EditPostRequest: schema(editPostRequestSchema),
       },
     },
   };

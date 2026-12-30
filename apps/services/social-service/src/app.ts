@@ -1,6 +1,8 @@
 import express, { type Express } from 'express';
 import { NOT_FOUND_BODY } from '@social/contracts';
 import { createAccountErasureRouter } from './account-erasure/routes';
+import { createPostsRouter } from './posts/routes';
+import { createPostsStore, type PostsStore } from './posts/store';
 import { createGroupsRouter } from './groups/routes';
 import { createGroupsStore, type GroupsStore } from './groups/store';
 import { createTopicsRouter } from './topics/routes';
@@ -28,6 +30,7 @@ export interface CreateAppOptions {
   contacts?: ContactsClient;
   places?: PlaceDirectory;
   membersStore?: MembersStore;
+  postsStore?: PostsStore;
   groupsStore?: GroupsStore;
   topicsStore?: TopicsStore;
 }
@@ -88,6 +91,15 @@ export function createApp(options: CreateAppOptions): Express {
       places,
       introspection: options.introspection ?? introspectionClientFromEnv(),
       contacts: options.contacts ?? contactsClientFromEnv(),
+    }),
+  );
+
+  app.use(
+    createPostsRouter({
+      store: options.postsStore ?? createPostsStore(pool),
+      topics: topicsStore,
+      places,
+      introspection: options.introspection ?? introspectionClientFromEnv(),
     }),
   );
 
