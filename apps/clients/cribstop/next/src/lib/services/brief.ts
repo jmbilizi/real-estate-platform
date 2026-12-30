@@ -25,7 +25,12 @@ export function loadDraft(categoryId: string): BriefDraft {
     const parsed = JSON.parse(raw) as Partial<BriefDraft>;
     return {
       address: typeof parsed.address === 'string' ? parsed.address : '',
-      answers: parsed.answers && typeof parsed.answers === 'object' ? parsed.answers : {},
+      answers:
+        parsed.answers && typeof parsed.answers === 'object'
+          ? Object.fromEntries(
+              Object.entries(parsed.answers).filter(([, v]) => typeof v === 'string'),
+            )
+          : {},
       notes: typeof parsed.notes === 'string' ? parsed.notes.slice(0, NOTES_MAX) : '',
     };
   } catch {

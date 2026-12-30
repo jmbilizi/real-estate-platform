@@ -49,6 +49,14 @@ describe('draft storage', () => {
     expect(loadDraft('roofing').notes).toHaveLength(1000);
   });
 
+  it('drops stored answers that are not text', () => {
+    window.sessionStorage.setItem(
+      'cribstop.services-brief.roofing',
+      JSON.stringify({ address: '', answers: { a: 'ok', b: 5, c: null }, notes: '' }),
+    );
+    expect(loadDraft('roofing').answers).toEqual({ a: 'ok' });
+  });
+
   it('survives broken stored data', () => {
     window.sessionStorage.setItem('cribstop.services-brief.roofing', '{not json');
     expect(loadDraft('roofing')).toEqual(EMPTY_DRAFT);
