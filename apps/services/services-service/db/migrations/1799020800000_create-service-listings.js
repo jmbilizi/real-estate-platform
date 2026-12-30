@@ -64,7 +64,7 @@ exports.up = (pgm) => {
       constraints: {
         unique: ['listing_id', 'copy', 'position'],
         check:
-          "copy IN ('draft','published') AND price_type IN ('fixed','per_hour','from','quote','free') AND currency = 'USD' AND ((price_type IN ('fixed','per_hour','from') AND amount_cents > 0) OR (price_type IN ('quote','free') AND amount_cents IS NULL))",
+          "copy IN ('draft','published') AND price_type IN ('fixed','per_hour','from','quote','free') AND currency = 'USD' AND (duration_minutes IS NULL OR duration_minutes BETWEEN 5 AND 1440) AND ((price_type IN ('fixed','per_hour','from') AND amount_cents IS NOT NULL AND amount_cents > 0) OR (price_type IN ('quote','free') AND amount_cents IS NULL))",
       },
     },
   );

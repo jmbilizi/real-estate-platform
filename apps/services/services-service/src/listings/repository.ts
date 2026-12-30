@@ -99,7 +99,13 @@ const viewOf = (o: Offering): OfferingView => ({
   currency: CURRENCY,
 });
 
-const textOf = ({ offerings: _offerings, ...text }: ListingContent): ListingText => text;
+/** The text fields only. The category is a column, and the offerings are rows. */
+export const textOf = (c: ListingContent): ListingText => ({
+  title: c.title,
+  description: c.description,
+  expertise: c.expertise,
+  placeMode: c.placeMode,
+});
 
 export async function setOfferings(
   tx: Queryable,

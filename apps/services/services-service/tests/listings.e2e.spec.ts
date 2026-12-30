@@ -164,6 +164,35 @@ describe('service listings on a real database', () => {
     expect((await api.get(`/services/listings/me/${id}`)).status).toBe(401);
   });
 
+  it('refuses in the database a priced offering with no amount and a free one with an amount', async () => {
+    await withProvider(OWNER, [cleaning]);
+    const id = (await create(OWNER, listing(cleaning))).body.id as string;
+    const insert = (type: string, amount: number | null): Promise<unknown> =>
+      pool.query(
+        `INSERT INTO services.service_offerings
+           (listing_id, copy, position, name, description, price_type, amount_cents)
+         VALUES ($1, 'draft', 9, 'x', 'y', $2, $3)`,
+        [id, type, amount],
+      );
+    await expect(insert('fixed', null)).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('from', 0)).rejects.toMatchObject({ code: '23514' });
+    await expect(insert('free', 100)).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('keeps the category out of the stored text', async () => {
+    await withProvider(OWNER, [cleaning]);
+    const id = (await create(OWNER, listing(cleaning))).body.id as string;
+    const row = (
+      await pool.query('SELECT draft FROM services.service_listings WHERE id = $1', [id])
+    ).rows[0] as { draft: Record<string, unknown> };
+    expect(Object.keys(row.draft).sort()).toEqual([
+      'description',
+      'expertise',
+      'placeMode',
+      'title',
+    ]);
+  });
+
   it('erases the services and the offerings with the account', async () => {
     await withProvider(OWNER, [cleaning]);
     await create(OWNER, listing(cleaning, [offering(), offering({ name: 'Two' })]));
