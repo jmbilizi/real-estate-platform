@@ -78,6 +78,13 @@ describe('GET /connect/groups/:groupKey', () => {
     expect(lookup).not.toHaveBeenCalled();
   });
 
+  it('returns no topics for a closed group', async () => {
+    const { app, store } = withRow([{ ...row, is_open: false }]);
+    const response = await app.get('/connect/groups/landlords');
+    expect(response.body).toMatchObject({ open: false, topics: [] });
+    expect(store.list).not.toHaveBeenCalled();
+  });
+
   it('answers a city nobody joined from the listing data', async () => {
     const { app } = withRow([], {
       lookup: async () => ({ kind: 'found', placeKind: 'city', label: 'Place, MD' }),

@@ -16,7 +16,10 @@ export interface FeedPage {
   nextCursor: string | null;
 }
 
-export type CreateResult = { kind: 'created'; post: Post } | { kind: 'limit' };
+export type CreateResult =
+  | { kind: 'created'; post: Post }
+  | { kind: 'limit' }
+  | { kind: 'not-member' };
 export type EditResult =
   | { kind: 'edited'; post: Post }
   | { kind: 'not-found' }
@@ -26,7 +29,11 @@ export interface PostsStore {
   /** The group row with its count of visible posts. Null when no row exists yet. */
   group(groupKey: string): Promise<FeedGroup | null>;
   /** The group of a post, for the topic check of an edit. Null for an unknown post. */
-  groupOfPost(postId: string): Promise<Pick<FeedGroup, 'groupKey' | 'kind' | 'open'> | null>;
+  /** The group of a post the account wrote and may still edit. Null for any other post. */
+  groupOfPost(
+    accountId: string,
+    postId: string,
+  ): Promise<Pick<FeedGroup, 'groupKey' | 'kind' | 'open'> | null>;
   feed(groupKey: string, viewer: string, cursor: string | null, limit: number): Promise<FeedPage>;
   isMember(accountId: string, groupKey: string): Promise<boolean>;
   /** Undefined: the account is no member. Null: the member has no public name. */
@@ -161,11 +168,12 @@ export function createPostsStore(pool: Queryable): PostsStore {
           };
     },
 
-    async groupOfPost(postId) {
+    async groupOfPost(accountId, postId) {
       const { rows } = await pool.query(
         `SELECT g.group_key, g.kind, g.is_open FROM connect.posts p
-           JOIN connect.groups g ON g.group_key = p.group_key WHERE p.id = $1`,
-        [postId],
+           JOIN connect.groups g ON g.group_key = p.group_key
+          WHERE p.id = $2 AND p.author_id = $1 AND p.deleted_at IS NULL`,
+        [accountId, postId],
       );
       const row = rows[0] as
         | { group_key: string; kind: FeedGroup['kind']; is_open: boolean }
@@ -220,6 +228,13 @@ export function createPostsStore(pool: Queryable): PostsStore {
 
     create(accountId, groupKey, input, dailyLimit) {
       return transaction(pool, async (client) => {
+        // The lock of join, leave and erasure. An erased account cannot write a post after it.
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [accountId]);
+        const member = await client.query(
+          'SELECT 1 FROM connect.memberships WHERE account_id = $1 AND group_key = $2',
+          [accountId, groupKey],
+        );
+        if (member.rows.length === 0) return { kind: 'not-member' } as const;
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [accountId]);
         const used = await client.query(
           `SELECT count(*)::int AS n FROM connect.posts

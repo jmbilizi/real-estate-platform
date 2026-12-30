@@ -141,18 +141,38 @@ describe('posts routes', () => {
       expect(store.create).toHaveBeenCalledWith(ACCOUNT, 'md|bethesda|woodmont', INPUT, 5);
     });
 
-    it('answers 403 posting_closed for every write when the setting is off', async () => {
+    it('answers 403 when the account left or was erased while the post was written', async () => {
+      const { app } = setup({ create: { kind: 'not-member' } });
+      const response = await app.post(`/connect/groups/${KEY}/posts`).send(INPUT);
+      expect(response.status).toBe(403);
+    });
+
+    it('answers 403 posting_closed for a create and an edit when the setting is off', async () => {
       delete process.env['CONNECT_POSTING_ENABLED'];
       const { app } = setup();
       const responses = await Promise.all([
         app.post(`/connect/groups/${KEY}/posts`).send(INPUT),
         app.patch(`/connect/posts/${POST_ID}`).send({ title: 'x' }),
-        app.delete(`/connect/posts/${POST_ID}`),
       ]);
       for (const response of responses) {
         expect(response.status).toBe(403);
         expect(response.body.error.code).toBe('posting_closed');
       }
+    });
+
+    it('lets the author delete a post when the setting is off', async () => {
+      delete process.env['CONNECT_POSTING_ENABLED'];
+      const { app, store } = setup();
+      expect((await app.delete(`/connect/posts/${POST_ID}`)).status).toBe(204);
+      expect(store.remove).toHaveBeenCalledWith(ACCOUNT, POST_ID);
+    });
+
+    it('answers 404 to a topic edit of a post the caller did not write', async () => {
+      const { app, store } = setup();
+      store.groupOfPost.mockResolvedValue(null);
+      const response = await app.patch(`/connect/posts/${POST_ID}`).send({ topic: 'politics' });
+      expect(response.status).toBe(404);
+      expect(store.groupOfPost).toHaveBeenCalledWith(ACCOUNT, POST_ID);
     });
 
     it.each([
