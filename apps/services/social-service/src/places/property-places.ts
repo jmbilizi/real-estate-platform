@@ -22,9 +22,66 @@ interface NeighborhoodRow {
   state?: unknown;
 }
 
+const slug = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+interface Suggestion {
+  kind?: unknown;
+  name?: unknown;
+  state?: unknown;
+}
+
 /**
- * Reads `GET /listings/neighborhoods` of property-service. A city is a place when the listing
- * data holds at least one neighborhood of it. No other source names a place, so nobody can create
+ * Reads `GET /listings/suggest` for a city, as the web city page does. The first read uses every
+ * word. If it misses, a second read uses the first word only. The slug picks the city in both.
+ */
+async function findCity(
+  options: { baseUrl: string; timeoutMs: number },
+  city: string,
+  state: string,
+): Promise<PlaceLookup> {
+  const words = city.trim().split(/\s+/);
+  const queries = [city.trim(), words[0] as string].filter(
+    (q, i, all) => q.length >= 2 && all.indexOf(q) === i,
+  );
+  for (const q of queries) {
+    const url = new URL('/listings/suggest', options.baseUrl);
+    url.searchParams.set('q', q);
+    url.searchParams.set('limit', '10');
+    const response = await fetch(url, { signal: AbortSignal.timeout(options.timeoutMs) });
+    if (response.status === 400) return { kind: 'unknown' };
+    if (!response.ok) {
+      console.warn(`Place lookup answered ${response.status}.`);
+      return { kind: 'unavailable' };
+    }
+    const body = (await response.json()) as { suggestions?: unknown };
+    if (!Array.isArray(body.suggestions)) return { kind: 'unavailable' };
+    const hit = (body.suggestions as Suggestion[]).find(
+      (s) =>
+        s.kind === 'city' &&
+        typeof s.name === 'string' &&
+        typeof s.state === 'string' &&
+        s.state.toLowerCase() === state &&
+        slug(s.name) === slug(city),
+    );
+    if (hit) {
+      return {
+        kind: 'found',
+        placeKind: 'city',
+        label: `${hit.name as string}, ${state.toUpperCase()}`,
+      };
+    }
+  }
+  return { kind: 'unknown' };
+}
+
+/**
+ * A city is a place when `GET /listings/suggest` names it. A neighborhood is a place when
+ * `GET /listings/neighborhoods` holds it. No other source names a place, so nobody can create
  * one here.
  */
 export function createPropertyPlaceDirectory(options: {
@@ -36,6 +93,7 @@ export function createPropertyPlaceDirectory(options: {
       const parsed = parsePlaceKey(placeKey);
       if (parsed === null) return { kind: 'unknown' };
       try {
+        if (parsed.kind === 'city') return await findCity(options, parsed.city, parsed.state);
         // A city can hold more neighborhoods than one page. Page until the key shows or the rows end.
         for (let page = 0; page < MAX_PAGES; page++) {
           const url = new URL('/listings/neighborhoods', options.baseUrl);
@@ -54,13 +112,8 @@ export function createPropertyPlaceDirectory(options: {
           const rows = (body.results as NeighborhoodRow[]).filter(
             (row) => typeof row.city === 'string' && typeof row.name === 'string',
           );
-          const state = parsed.state.toUpperCase();
-          const first = rows[0];
-          if (parsed.kind === 'city' && first !== undefined) {
-            return { kind: 'found', placeKind: 'city', label: `${first.city as string}, ${state}` };
-          }
           const row = rows.find((candidate) => candidate.key === placeKey);
-          if (parsed.kind === 'neighborhood' && row !== undefined) {
+          if (row !== undefined) {
             const label = `${row.name as string}, ${row.city as string}`;
             return { kind: 'found', placeKind: 'neighborhood', label };
           }
