@@ -609,6 +609,12 @@ database, which is why nearly all of the logic lives in them:
   `COALESCE(neighborhood, city)` either: it would make the neighborhood filter match city names.
 - **`street` and free-text `query` match the MASKED `address`**, never `street_line`. Filtering on
   the raw line and getting a masked row back hands the caller the address the seller opted out of.
+- **A street suffix matches in all its forms, as a whole word** (#1070): "Main St" and "Main Street"
+  find the same homes. `street-match.ts` builds the pattern at query time, and nothing is stored.
+  The forms are in `street-suffix.ts` of `@cribstop/property-contracts`. Suffixes that are also city
+  words (Hill, Grove, Heights) stay out of it.
+- **Only a US state or DC code at the end of `query` is a state** (#1070, `on-demand.ts`). `CT` with
+  no comma is Court. `NE` with no comma after a street suffix is a direction.
 - **`query` never searches `description`.** It is third-party MLS remarks carrying a moderation
   state; making it searchable turns "great for families" into a matchable term (PRD §6.3). It is an
   explicit non-goal in the OpenAPI description _and_ an assertion, because it will look like an
@@ -984,8 +990,10 @@ time.
 - Not covered, so still slow on a cold cache: sold with text, `amenities`, `bounds`, `boundary`,
   `area` and `officeKey`. They read the heap. A sold search with no place, or with a city and no
   state, reads the whole sold index. A search that matches most live records (no filter, or the text
-  "in") is slow in the count, because the collapse probes every card. The map, neighborhoods and
-  group endpoints still read text through `listing_search_v`, and #1068 does not change them.
+  "in") is slow in the count, because the collapse probes every card.
+- The map, the ZIP and broker groups, and a list with a wide viewport find the ids of a live text
+  search in the text indexes first (#1070, `viewWhere` in `text-match.ts`). Only the matches read
+  `listing_search_v`. The neighborhoods endpoint reads text through the view.
 
 ## One card per home (#716)
 

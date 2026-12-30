@@ -98,7 +98,7 @@ describe('buildSearchQuery', () => {
     const { where } = build({ zip: '22314', query: 'King' });
 
     expect(where).toMatch(/AND \(strpos\(lower\(v\.title\)/);
-    expect(where).toMatch(/strpos\(v\.zip, \$\d+\) > 0\)/);
+    expect(where).toMatch(/strpos\(lower\(v\.zip\), lower\(\$\d+\)\) > 0\)/);
   });
 
   it('splits the scope into the text match and the other filters, and loses neither (#1065)', () => {
@@ -109,6 +109,15 @@ describe('buildSearchQuery', () => {
     expect(filters).not.toMatch(/strpos|v\.title|v\.address/);
     expect(scope).toBe(`${filters}\n  AND ${text}`);
     expect(build({ beds: '2' }).text).toBeNull();
+  });
+
+  it('matches a street suffix as a pattern on the masked columns only (#1070)', () => {
+    const { text, params } = build({ query: 'Main Street', street: 'Oak Ave' });
+    expect(text).toContain("regexp_like(v.address, $3, 'i')");
+    expect(text).toMatch(/\(regexp_like\(v\.title, [\s\S]+regexp_like\(v\.zip, \$4, 'i'\)\)$/);
+    expect(text).not.toMatch(/strpos|street_line/);
+    expect(params).toContain('Main (?:street|st)\\M\\.?');
+    expect(params).toContain('Oak (?:avenue|ave|av)\\M\\.?');
   });
 
   it('never leaves a bare OR at the top level of the predicate', () => {

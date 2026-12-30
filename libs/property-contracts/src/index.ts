@@ -13,6 +13,7 @@ export * from './neighborhoods';
 export * from './listing-map';
 export * from './errors';
 export * from './address-slug';
+export * from './street-suffix';
 export * from './property-page';
 export * from './looking-for';
 export * from './saved-homes';

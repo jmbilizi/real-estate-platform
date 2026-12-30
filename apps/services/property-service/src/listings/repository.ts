@@ -29,9 +29,8 @@ import {
   DISABLE_JIT_SQL,
   LISTINGS_SUBJECT,
   mergedRecordsLateral,
-  VIEW_SUBJECT,
 } from './collapse';
-import { COUNT_SOURCE_SQL, countSource, TEXT_VIEW_SQL } from './count-source';
+import { COUNT_SOURCE_SQL, countSource } from './count-source';
 import { resolvedSearchRequest } from './on-demand';
 import { priceChangeLateral } from './price-change';
 import {
@@ -41,6 +40,7 @@ import {
   scopeConditions,
 } from './search-query';
 import { visibleListingTypesFor } from './sold-gate';
+import { fenced, FENCED_COLLAPSE, isLiveTextSearch, listTextCards } from './text-match';
 import {
   type ListingCardDbRow,
   type ListingsMetaDbRow,
@@ -147,12 +147,6 @@ const PRIMARY_MEDIA_JOIN = `
 export const CARD_UNIT_NUMBER = `CASE WHEN v.address IS NULL THEN NULL
          ELSE (SELECT u.unit_number FROM units u WHERE u.id = v.unit_id) END AS unit_number`;
 
-/** #1050. The collapse of a fenced scope. A `property_type` in the fence would be read for every row. */
-const FENCED_COLLAPSE = collapseCondition({
-  ...VIEW_SUBJECT,
-  propertyType: LISTINGS_SUBJECT.propertyType,
-});
-
 /**
  * #1050. The cards of a search, for the count and for the page.
  *
@@ -161,9 +155,7 @@ const FENCED_COLLAPSE = collapseCondition({
  * the city's rows from the heap. The page sorts a place inside the fence, then runs the collapse row
  * by row until the page is full. A wide search has no fence: it walks a sort index and stops.
  *
- * #1065. A text search of live records reads `listing_text_v`. The first fence applies the other
- * filters, so the planner prices the scan without the address lookups and stays on
- * `idx_listings_live_text`. The text match runs on the rows that leave it.
+ * #1065. A text search of live records reads `listing_text_v` (`text-match.ts`).
  *
  * #1068. A sold search has no collapse. `listing_type` is `sold` only when the status is `Sold`, and
  * `collapseCondition` keeps every record whose own status is not live. A sold search of one place
@@ -171,13 +163,11 @@ const FENCED_COLLAPSE = collapseCondition({
  */
 function cardSources(
   request: SearchRequest,
-  plan: { where: string; scope: string; text: string | null; filters: string; orderBy: string },
+  plan: ReturnType<typeof buildSearchQuery>,
 ): { count: string; page: string } {
   const source = countSource(request);
   const onePlace = Boolean(request.state || request.city || request.zip);
   const live = request.status.length > 0;
-  const fenced = (from: string, scope: string, order: string): string =>
-    `(SELECT v.* FROM ${from} WHERE ${scope}${order} OFFSET 0) v`;
   const cards = (from: string, scope: string, order = ''): string =>
     `${fenced(from, scope, order)} WHERE ${FENCED_COLLAPSE}`;
   const sorted = ` ORDER BY ${plan.orderBy}`;
@@ -192,9 +182,8 @@ function cardSources(
     };
   }
 
-  if (live && plan.text !== null && !request.boundary && !request.area) {
-    const rows = fenced(TEXT_VIEW_SQL, plan.filters, '');
-    return { count: cards(rows, plan.text), page: cards(rows, plan.text, sorted) };
+  if (isLiveTextSearch(request, plan)) {
+    return { count: listTextCards(request, plan), page: listTextCards(request, plan, sorted) };
   }
   const light = live && source === COUNT_SOURCE_SQL;
   return {
