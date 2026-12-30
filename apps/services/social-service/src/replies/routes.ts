@@ -28,6 +28,7 @@ const LIST_LIMIT_DEFAULT = 50;
 const LIST_LIMIT_MAX = 100;
 
 const NOT_MEMBER = errorBody('forbidden', 'Join this group to reply in it.');
+const GROUP_CLOSED = errorBody('conflict', 'This group is closed. It takes no new replies.');
 const EMAIL_FIRST = errorBody('forbidden', 'Confirm your email to reply.');
 const NAME_FIRST = errorBody('conflict', 'Add a public name before you reply.');
 const EDIT_CLOSED = errorBody(
@@ -91,6 +92,7 @@ export function createRepliesRouter(deps: RepliesDeps): Router {
       if (!(await deps.posts.isMember(caller.accountId, post.groupKey))) {
         return res.status(403).json(NOT_MEMBER);
       }
+      if (!post.groupOpen) return res.status(409).json(GROUP_CLOSED);
       if (!caller.emailConfirmed) return res.status(403).json(EMAIL_FIRST);
       if (!(await deps.posts.publicName(caller.accountId))) return res.status(409).json(NAME_FIRST);
 

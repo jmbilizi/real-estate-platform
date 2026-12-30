@@ -16,8 +16,11 @@ export type ReplyEditResult =
   | { kind: 'closed' };
 
 export interface RepliesStore {
-  /** The place of a post that takes replies. Null for an unknown post. `open` is false for a removed one. */
-  post(postId: string, viewer: string): Promise<{ groupKey: string; open: boolean } | null>;
+  /** The group of a post that takes replies. Null for an unknown post. `open` is false for a removed post, `groupOpen` for a closed group. */
+  post(
+    postId: string,
+    viewer: string,
+  ): Promise<{ groupKey: string; open: boolean; groupOpen: boolean } | null>;
   list(postId: string, viewer: string, cursor: string | null, limit: number): Promise<RepliesPage>;
   create(
     accountId: string,
@@ -76,12 +79,15 @@ export function createRepliesStore(pool: Queryable): RepliesStore {
   return {
     async post(postId, viewer) {
       const { rows } = await pool.query(
-        `SELECT p.group_key, p.deleted_at IS NULL AS open FROM connect.posts p
+        `SELECT p.group_key, p.deleted_at IS NULL AS open, g.is_open AS group_open
+           FROM connect.posts p JOIN connect.groups g ON g.group_key = p.group_key
           WHERE p.id = $1 AND ${visibleTo('p', '$2')}`,
         [postId, viewer],
       );
-      const row = rows[0] as { group_key: string; open: boolean } | undefined;
-      return row === undefined ? null : { groupKey: row.group_key, open: row.open };
+      const row = rows[0] as { group_key: string; open: boolean; group_open: boolean } | undefined;
+      return row === undefined
+        ? null
+        : { groupKey: row.group_key, open: row.open, groupOpen: row.group_open };
     },
 
     async list(postId, viewer, cursor, limit) {

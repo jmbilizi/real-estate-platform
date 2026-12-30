@@ -101,6 +101,24 @@ describe('replies', () => {
     expect((await app.post(`/connect/posts/${id}/replies`).send({ body: 'x' })).status).toBe(404);
   });
 
+  it('takes no new reply in a closed group and keeps the old replies readable', async () => {
+    caller = AUTHOR;
+    const id = await post('Closing');
+    caller = NEIGHBOR;
+    expect((await app.post(`/connect/posts/${id}/replies`).send({ body: 'Before.' })).status).toBe(
+      201,
+    );
+    await pool.query('UPDATE connect.groups SET is_open = false WHERE group_key = $1', [PLACE]);
+    try {
+      const refused = await app.post(`/connect/posts/${id}/replies`).send({ body: 'After.' });
+      expect(refused.status).toBe(409);
+      const read = await app.get(`/connect/posts/${id}/replies`);
+      expect(read.body.replies.map((r: { body: string }) => r.body)).toEqual(['Before.']);
+    } finally {
+      await pool.query('UPDATE connect.groups SET is_open = true WHERE group_key = $1', [PLACE]);
+    }
+  });
+
   it('stops at 30 replies a day, deleted replies included', async () => {
     const id = await post('Busy');
     caller = NEIGHBOR;
