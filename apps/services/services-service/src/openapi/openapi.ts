@@ -5,6 +5,9 @@ import {
   licenseCheckInputSchema,
   ownerProfileSchema,
   profileInputSchema,
+  publicListQuerySchema,
+  publicListSchema,
+  publicProfileSchema,
   staffProfileSchema,
   staffQueueSchema,
 } from '@services/contracts';
@@ -86,6 +89,31 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/public/professionals': {
+        get: {
+          summary: 'Published professionals for one category and place, in a daily order.',
+          parameters: [
+            { name: 'category', in: 'query', required: true, schema: { type: 'string' } },
+            { name: 'place', in: 'query', required: true, schema: { type: 'string' } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', maximum: 50 } },
+            { name: 'cursor', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': { description: 'One page.', ...(json('PublicList') as object) },
+            '400': error('A query value is not valid.'),
+          },
+        },
+      },
+      '/public/professionals/{id}': {
+        get: {
+          summary: 'One published professional.',
+          parameters: idParameter,
+          responses: {
+            '200': { description: 'The profile.', ...(json('PublicProfile') as object) },
+            '404': error('Not published.'),
+          },
+        },
+      },
       '/staff/profiles/submitted': {
         get: {
           summary: 'Staff: submitted profiles, oldest first, with the time waiting.',
@@ -143,6 +171,8 @@ export function toOpenApiDocument(): OpenApiDocument {
         ErrorBody: schema(errorBodySchema),
         ProfileInput: schema(profileInputSchema),
         OwnerProfile: schema(ownerProfileSchema),
+        PublicList: schema(publicListSchema),
+        PublicProfile: schema(publicProfileSchema),
         StaffQueue: schema(staffQueueSchema),
         StaffProfile: schema(staffProfileSchema),
         DecisionInput: schema(decisionInputSchema),
