@@ -8,6 +8,7 @@ import { findProfile, saveProfile, submitProfile } from './repository';
 
 const NO_PROFILE = errorBody('not_found', 'This account has no profile.');
 const LOCKED = errorBody('conflict', 'The profile waits for staff. Edit it after the decision.');
+const RACE = errorBody('conflict', 'The profile was saved at the same time. Try again.');
 const WRONG_STATE = errorBody('conflict', 'This profile cannot be submitted in its state.');
 const duplicate = (error: unknown): boolean => (error as { code?: string }).code === '23505';
 
@@ -44,7 +45,7 @@ export function createProfileRouter({ pool, introspection }: ProfileRouterDeps):
         return res.status(result.created ? 201 : 200).json(result.profile);
       } catch (error) {
         // Two first saves at the same time: the second one hits the unique account id.
-        if (duplicate(error)) return res.status(409).json(LOCKED);
+        if (duplicate(error)) return res.status(409).json(RACE);
         throw error;
       }
     }),

@@ -109,6 +109,22 @@ describe('owner profile on a real database', () => {
       expect((await row()).published.about).toBe('We move homes.');
     });
 
+    it('stays published after a categories change when the license has all three fields', async () => {
+      const full = { ...body, license: { type: 'Contractor', number: '12345', state: 'MD' } };
+      await api.put('/profiles/me').set(as(OWNER)).send(full);
+      await api.post('/profiles/me/submit').set(as(OWNER));
+      await pool.query(
+        `UPDATE services.profiles SET state = 'published', is_public = true, published = draft
+          WHERE account_id = $1`,
+        [OWNER],
+      );
+      const res = await api
+        .put('/profiles/me')
+        .set(as(OWNER))
+        .send({ ...full, categories: ['cleaning'] });
+      expect(res.body.state).toBe('published');
+    });
+
     it.each([
       ['business name', { businessName: 'Other' }],
       ['license', { license: { type: 'Contractor' } }],

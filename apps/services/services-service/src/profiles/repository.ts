@@ -31,9 +31,19 @@ export function toOwnerProfile(row: ProfileRow): OwnerProfile {
   };
 }
 
-/** The fields a change to which sends a published profile back to staff. */
+/**
+ * The fields a change to which sends a published profile back to staff. Fixed order: jsonb stores
+ * object keys in its own order, so a serialised object would differ after a read.
+ */
 const reviewedPart = (p: ProfileInput): string =>
-  JSON.stringify([p.businessName, p.about, p.license ?? null, p.website ?? null]);
+  JSON.stringify([
+    p.businessName,
+    p.about,
+    p.license?.type ?? null,
+    p.license?.number ?? null,
+    p.license?.state ?? null,
+    p.website ?? null,
+  ]);
 
 export type SaveResult =
   | { kind: 'saved'; created: boolean; profile: OwnerProfile }
