@@ -5,8 +5,10 @@ packages:
   # `nx run <svc>:prune` can emit a pruned package.json + lockfile for a slim
   # production image (those targets require a project-level package.json)
   - "apps/services/property-service"
+  - "apps/services/services-service"
   # shared libs for web and mobile apps
   - "libs/property-contracts"
+  - "libs/services-contracts"
   - "libs/gateway-contracts"
   - "libs/event-contracts"
   # - "libs/expo-next"
