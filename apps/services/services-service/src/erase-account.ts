@@ -10,6 +10,10 @@ import { type Database, inTransaction } from './shared/db';
  */
 export function eraseAccount(db: Database, accountId: string): Promise<number> {
   return inTransaction(db, async (tx) => {
+    // The lock of a send in flight: its row commits before this delete, or the send waits.
+    await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+      `services:req:account:${accountId}`,
+    ]);
     await tx.query("SELECT set_config('services.erasing', 'on', true)");
     const count = (rows: unknown[]): number => rows.length;
     const audit = await tx.query(

@@ -54,7 +54,11 @@ export function createRequest(
   db: Database,
   args: { accountId: string; email: string; input: RequestInput; limits: RequestLimits },
 ): Promise<CreateOutcome> {
-  const { accountId, email, input, limits } = args;
+  const { accountId, email, limits } = args;
+  // Postgres reads a uuid in any case as one value. The lock key and the index key must too.
+  const professionalId = args.input.professionalId.toLowerCase();
+  const homeId = args.input.homeId?.toLowerCase();
+  const input = { ...args.input, professionalId, homeId };
   return inTransaction(db, async (tx): Promise<CreateOutcome> => {
     await lock(tx, `services:req:account:${accountId}`);
     await lock(tx, `services:req:professional:${input.professionalId}`);
@@ -91,8 +95,8 @@ export function createRequest(
           accountId,
           input.professionalId,
           input.category,
-          input.homeId ?? null,
-          input.homeId ?? '',
+          homeId ?? null,
+          homeId ?? '',
           input.contactName,
           email,
           input.address ?? null,

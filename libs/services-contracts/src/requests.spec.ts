@@ -24,6 +24,10 @@ describe('requestInputSchema', () => {
     const many = Array.from({ length: 21 }, () => ({ label: 'a', value: 'b' }));
     expect(requestInputSchema.safeParse({ ...valid, facts: many }).success).toBe(false);
   });
+  it('refuses a NUL character', () => {
+    expect(requestInputSchema.safeParse({ ...valid, contactName: 'a\u0000b' }).success).toBe(false);
+    expect(requestInputSchema.safeParse({ ...valid, notes: 'a\u0000b' }).success).toBe(false);
+  });
   it('has wording for the current version', () => {
     expect(CONSENT_WORDINGS[CONSENT_VERSION]).toBeTruthy();
   });

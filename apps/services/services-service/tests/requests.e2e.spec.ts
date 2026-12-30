@@ -153,6 +153,15 @@ describe('requests on a real database', () => {
     expect(other.status).toBe(201);
   });
 
+  it('reads a uuid in upper case as the same home and professional', async () => {
+    const home = '0190a000-0000-7000-8000-0000000000a2';
+    const results = await Promise.all([
+      send(CONSUMERS[0] as string, brief(proId, { homeId: home })),
+      send(CONSUMERS[0] as string, brief(proId.toUpperCase(), { homeId: home.toUpperCase() })),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+  });
+
   it('holds the daily limit of one account under parallel calls', async () => {
     const homes = [1, 2, 3, 4, 5, 6].map((n) => `0190a000-0000-7000-8000-00000000b00${n}`);
     const results = await Promise.all(

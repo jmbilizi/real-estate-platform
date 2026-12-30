@@ -12,7 +12,9 @@ export const CONSENT_WORDINGS: Readonly<Record<string, string>> = {
     'The professional can contact you about this job. Cribstop sends it to no other professional.',
 };
 
-const text = (max: number): z.ZodString => z.string().trim().min(1).max(max);
+/** Postgres text cannot hold U+0000. */
+const NO_NUL = (value: string): boolean => !value.includes('\u0000');
+const text = (max: number) => z.string().trim().min(1).max(max).refine(NO_NUL);
 
 /** One line of the brief: a label and the value the consumer kept. */
 export const briefLineSchema = z.strictObject({ label: text(80), value: text(300) });
@@ -33,7 +35,7 @@ export const requestInputSchema = z.strictObject({
   facts: z.array(briefLineSchema).max(20),
   /** The answers to the questions of the category. */
   answers: z.array(briefLineSchema).max(20),
-  notes: z.string().trim().max(1000).optional(),
+  notes: z.string().trim().max(1000).refine(NO_NUL).optional(),
   consentVersion: z.string().max(40),
 });
 export type RequestInput = z.infer<typeof requestInputSchema>;
