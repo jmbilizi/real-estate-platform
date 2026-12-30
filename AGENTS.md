@@ -26,10 +26,12 @@ guide.
 - `apps/services/multi-model-inference/AGENTS.md` — Multi-Model Inference Service
   (multi-model-inference)
 - `apps/services/property-service/AGENTS.md` — Property Service (property-service)
+- `apps/services/services-service/AGENTS.md` — Services Service (services-service)
 - `apps/services/social-service/AGENTS.md` — Social Service (social-service)
 - `libs/event-contracts/AGENTS.md` — event-contracts (`@events/contracts`)
 - `libs/gateway-contracts/AGENTS.md` — gateway-contracts (`@cribstop/gateway-contracts`)
 - `libs/property-contracts/AGENTS.md` — property-contracts (`@cribstop/property-contracts`)
+- `libs/services-contracts/AGENTS.md` — services-contracts (`@services/contracts`)
 - `libs/social-contracts/AGENTS.md` — social-contracts (`@social/contracts`)
 
 <!-- project-guides:end -->
@@ -120,6 +122,12 @@ guide.
     unscoped name (`property-service`) byte-identical across Nx project, `package.json`, image,
     skaffold, and deploy-control. Everything is `"private": true`; internal dependencies are
     `workspace:*`.
+
+13. **Build a feature from the data up.** Business data lives in the service that owns it, and every
+    client reads it through the API. Never put a list of business objects in client code: a
+    category, a price, a plan, a rule. The page is the last step, not the first. Read the
+    `build-feature` skill before you plan, ticket, build or review a feature. `PRD.md` decides what
+    the product is. A ticket that departs from it needs a ruling of the stakeholder first.
 
 ## Writing Standard (ASD-STE100)
 
