@@ -2,12 +2,14 @@ import { Suspense } from 'react';
 import { NEIGHBORHOODS_MIN_COUNT_DEFAULT } from '@cribstop/property-contracts';
 import {
   type ConnectIndex,
+  INDEX_CITY_COUNT_MAX,
   INDEX_NEIGHBORHOODS_MAX,
   loadCityNeighborhoods,
   loadConnectIndex,
   loadFreshness,
   type PlaceLinks,
 } from '@/lib/connect/load';
+import { BRAND } from '@/lib/brand';
 import { timeZoneForState } from '@/lib/time-zone';
 import { formatDate } from '@/lib/format';
 import type { Place } from '@/lib/connect/place';
@@ -84,7 +86,7 @@ export async function IndexLists() {
   const counts = asOf
     ? `Counts are active listings as of ${asOf}, homes for sale and rentals together.`
     : 'The feed date is unavailable, so no counts show.';
-  const cap = `Shows up to ${INDEX_NEIGHBORHOODS_MAX} neighborhoods with the most active listings, then the cities of those neighborhoods. Use Find a place for any other place.`;
+  const cap = `Shows up to ${INDEX_NEIGHBORHOODS_MAX} neighborhoods in ${BRAND.licensedStates} with the most active listings, and up to ${INDEX_CITY_COUNT_MAX} cities that hold large neighborhoods. Use Find a place for any other place.`;
   const note = `Highest count first, then by name. ${cap} ${counts}`;
   return (
     <>

@@ -9,6 +9,7 @@ import {
   slugify,
   suggestResponseSchema,
 } from '@cribstop/property-contracts';
+import { BRAND } from '@/lib/brand';
 import { clientIpOf, proxyListingsRead } from '@/app/api/_lib/listings-gateway';
 import {
   cityPlace,
@@ -289,21 +290,25 @@ export interface ConnectIndex {
 }
 
 /**
- * The places on `/connect`. Neighborhoods come from one read, ordered by active listing count. The
- * cities are the cities of those neighborhoods. Each city count is its own exact read, so a city
+ * The places on `/connect`, in the licensed states only, as on the home page. One read per state,
+ * because the API takes one state. The cities are the cities of the largest neighborhoods. Each city count is its own exact read, so a city
  * count is never a sum of neighborhood counts.
  */
 export async function loadConnectIndex(read: Read = gatewayRead): Promise<ConnectIndex> {
-  const found = await readNeighborhoods(
-    read,
-    new URLSearchParams({ limit: String(INDEX_NEIGHBORHOODS_MAX) }),
+  const perState = await Promise.all(
+    BRAND.licensedStateCodes.map((state) =>
+      readNeighborhoods(read, new URLSearchParams({ state, limit: String(NEIGHBORHOOD_PAGE) })),
+    ),
   );
-  if (!found) return { neighborhoods: { status: 'failed' }, cities: { status: 'failed' } };
-  const { rows } = found;
+  if (perState.includes(null))
+    return { neighborhoods: { status: 'failed' }, cities: { status: 'failed' } };
+  const rows = perState
+    .flatMap((found) => found?.rows ?? [])
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
   const neighborhoods = rows
-    .map((row) => toNeighborhoodLink(row, true))
-    .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.name.localeCompare(b.name));
+    .slice(0, INDEX_NEIGHBORHOODS_MAX)
+    .map((row) => toNeighborhoodLink(row, true));
   const seen = new Map<string, { city: string; state: string }>();
   for (const row of rows) {
     const key = `${row.state}|${row.city}`.toLowerCase();
