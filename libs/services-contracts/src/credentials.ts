@@ -8,6 +8,9 @@ export const CREDENTIAL_CHECK_RESULTS = ['valid', 'invalid'] as const;
 export const credentialCheckResultSchema = z.enum(CREDENTIAL_CHECK_RESULTS);
 export type CredentialCheckResult = z.infer<typeof credentialCheckResultSchema>;
 
+/** The most credentials one provider holds. */
+export const CREDENTIALS_MAX = 50;
+
 const text = (max: number) =>
   z
     .string()
@@ -45,6 +48,8 @@ export const ownerCredentialSchema = z.object({
   checkResult: credentialCheckResultSchema.nullable(),
   checkedAt: z.iso.datetime().nullable(),
   checkRegister: z.string().nullable(),
+  /** The version of the credential in milliseconds. Staff send it back with a check. */
+  updatedAt: z.iso.datetime(),
 });
 export type OwnerCredential = z.infer<typeof ownerCredentialSchema>;
 

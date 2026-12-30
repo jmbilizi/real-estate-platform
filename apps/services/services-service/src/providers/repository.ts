@@ -5,7 +5,6 @@ import {
   type ProviderStatus,
 } from '@services/contracts';
 import { type Database, inTransaction, type Queryable } from '../shared/db';
-import { categoriesWithoutLicence } from './credentials-repository';
 
 /** The text fields of one copy. The categories are rows of their own table. */
 export type ProviderProfile = Omit<ProviderInput, 'categoryIds'>;
@@ -24,6 +23,13 @@ export interface ProviderRow {
 
 export const COLUMNS =
   'id, account_id, status, draft, published, is_public, staff_reason, submitted_at, updated_at';
+
+/**
+ * The new `updated_at` of a provider: in milliseconds, and always later than the old one. Staff
+ * send it back as the version they read.
+ */
+export const NEXT_UPDATED_AT = `GREATEST(date_trunc('milliseconds', clock_timestamp()),
+  date_trunc('milliseconds', updated_at) + interval '1 millisecond')`;
 
 type CategoryCopy = 'draft' | 'published';
 
@@ -118,6 +124,58 @@ async function snapshot(
   );
 }
 
+/**
+ * The categories of the working copy whose licence rule is `required` and that have no licence
+ * that counts. The rule is the column of the category row. A child category uses its own row. A
+ * licence that staff checked as invalid, or that expired, does not count.
+ */
+async function categoriesWithoutLicence(tx: Queryable, providerId: string): Promise<string[]> {
+  const { rows } = await tx.query(
+    `SELECT c.name FROM services.service_provider_categories pc
+       JOIN services.service_categories c ON c.id = pc.category_id
+      WHERE pc.provider_id = $1 AND pc.copy = 'draft' AND c.licence_rule = 'required'
+        AND NOT EXISTS (
+          SELECT 1 FROM services.service_provider_credentials cr
+           WHERE cr.provider_id = pc.provider_id AND cr.category_id = pc.category_id
+             AND cr.kind = 'licence' AND cr.check_result IS DISTINCT FROM 'invalid'
+             AND (cr.expires_on IS NULL OR cr.expires_on >= current_date))
+      ORDER BY c.sort_order, c.name`,
+    [providerId],
+  );
+  return (rows as { name: string }[]).map((r) => r.name);
+}
+
+/** The provider of one account, locked for the rest of the transaction. */
+export async function lockByAccount(
+  tx: Queryable,
+  accountId: string,
+): Promise<ProviderRow | undefined> {
+  return (
+    (
+      await tx.query(
+        `SELECT ${COLUMNS} FROM services.service_providers WHERE account_id = $1 FOR UPDATE`,
+        [accountId],
+      )
+    ).rows as ProviderRow[]
+  )[0];
+}
+
+/**
+ * A change of the content that staff review. The version moves forward. An approved provider goes
+ * back to `pending_review` with a new snapshot, and its approved copy stays public.
+ */
+export async function markChanged(tx: Queryable, row: ProviderRow): Promise<void> {
+  const toReview = row.status === 'approved';
+  await tx.query(
+    `UPDATE services.service_providers
+        SET status = $2, submitted_at = CASE WHEN $3 THEN now() ELSE submitted_at END,
+            updated_at = ${NEXT_UPDATED_AT}
+      WHERE id = $1`,
+    [row.id, toReview ? 'pending_review' : row.status, toReview],
+  );
+  if (toReview) await snapshot(tx, row.id, row.draft, await currentCategoryIds(tx, row.id));
+}
+
 async function currentCategoryIds(tx: Queryable, providerId: string): Promise<string[]> {
   return (await categoriesOf(tx, providerId, 'draft')).map((c) => c.id);
 }
@@ -200,7 +258,7 @@ export function saveProvider(
           `UPDATE services.service_providers
               SET draft = $2, status = $3,
                   submitted_at = CASE WHEN $4 THEN now() ELSE submitted_at END,
-                  updated_at = now()
+                  updated_at = ${NEXT_UPDATED_AT}
             WHERE id = $1 RETURNING ${COLUMNS}`,
           [row.id, JSON.stringify(profile), toReview ? 'pending_review' : row.status, toReview],
         )
@@ -254,7 +312,7 @@ export function submitProvider(db: Database, accountId: string): Promise<SubmitR
       (
         await tx.query(
           `UPDATE services.service_providers
-              SET status = 'pending_review', submitted_at = now(), updated_at = now()
+              SET status = 'pending_review', submitted_at = now(), updated_at = ${NEXT_UPDATED_AT}
             WHERE id = $1 RETURNING ${COLUMNS}`,
           [row.id],
         )
@@ -273,7 +331,7 @@ export async function publishApproved(tx: Queryable, providerId: string): Promis
   await tx.query(
     `UPDATE services.service_providers
         SET published = draft, is_public = true, status = 'approved', staff_reason = NULL,
-            updated_at = now()
+            updated_at = ${NEXT_UPDATED_AT}
       WHERE id = $1 AND status = 'pending_review'`,
     [providerId],
   );

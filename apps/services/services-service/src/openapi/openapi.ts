@@ -117,7 +117,7 @@ export function toOpenApiDocument(): OpenApiDocument {
             '200': json('OwnerProvider'),
             '201': json('OwnerProvider'),
             '400': error('The profile is not valid, or a category is unknown or closed.'),
-            '409': error('The profile waits for staff.'),
+            '409': error('The profile waits for staff, or two first saves arrived together.'),
             ...SIGNED_IN_ERRORS,
           },
         },
@@ -148,7 +148,10 @@ export function toOpenApiDocument(): OpenApiDocument {
           requestBody: { required: true, content: { 'application/json': ref('CredentialInput') } },
           responses: {
             '201': json('OwnerCredential'),
-            '400': error('The credential is not valid, or the category is not on the profile.'),
+            '400': error(
+              'The credential is not valid, the category is not on the profile, or the limit of 50 is reached.',
+            ),
+            '409': error('The profile waits for staff.'),
             '404': error('No profile yet.'),
             ...SIGNED_IN_ERRORS,
           },
@@ -162,6 +165,7 @@ export function toOpenApiDocument(): OpenApiDocument {
             '200': json('OwnerCredential'),
             '400': error('The credential is not valid.'),
             '404': error('The credential is not yours or does not exist.'),
+            '409': error('The profile waits for staff.'),
             ...SIGNED_IN_ERRORS,
           },
         },
@@ -170,6 +174,7 @@ export function toOpenApiDocument(): OpenApiDocument {
           responses: {
             '204': { description: 'Removed.' },
             '404': error('The credential is not yours or does not exist.'),
+            '409': error('The profile waits for staff.'),
             ...SIGNED_IN_ERRORS,
           },
         },

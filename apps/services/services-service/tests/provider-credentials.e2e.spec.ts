@@ -1,7 +1,8 @@
 import request from 'supertest';
 import { createApp } from '../src/app';
 import type { IntrospectionClient } from '../src/shared/account-introspection';
-import { createPool } from '../src/shared/db';
+import { publishApproved } from '../src/providers/repository';
+import { createPool, inTransaction } from '../src/shared/db';
 import { setOpenForProviders } from './support/catalog';
 
 const KEY = 'k'.repeat(40);
@@ -185,5 +186,103 @@ describe('provider credentials on a real database', () => {
     expect(await left()).toBe(1);
     await wipe();
     expect(await left()).toBe(0);
+  });
+
+  it('does not count an expired licence or a licence checked invalid', async () => {
+    await api
+      .put('/services/providers/me')
+      .set(as(OWNER))
+      .send(profile([plumbing]));
+    const id = (await add(OWNER, { ...licence(plumbing), expiresOn: '2020-01-01' })).body.id;
+    const refused = await api.post('/services/providers/me/submit').set(as(OWNER));
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.message).toContain('Plumbing');
+    await api
+      .put(`/services/providers/me/credentials/${id}`)
+      .set(as(OWNER))
+      .send({ type: 'Master plumber', number: 'MD-1', expiresOn: '2099-01-01' });
+    await check(id, 'invalid');
+    expect((await api.post('/services/providers/me/submit').set(as(OWNER))).status).toBe(400);
+  });
+
+  it('locks the credentials while the profile waits for staff', async () => {
+    await api
+      .put('/services/providers/me')
+      .set(as(OWNER))
+      .send(profile([plumbing]));
+    const id = (await add(OWNER, licence(plumbing))).body.id as string;
+    await api.post('/services/providers/me/submit').set(as(OWNER));
+    const url = `/services/providers/me/credentials/${id}`;
+    expect((await add(OWNER, licence(plumbing, 'MD-2'))).status).toBe(409);
+    expect((await api.put(url).set(as(OWNER)).send({ type: 'x', number: 'y' })).status).toBe(409);
+    expect((await api.delete(url).set(as(OWNER))).status).toBe(409);
+    const kept = await api.get('/services/providers/me/credentials').set(as(OWNER));
+    expect(kept.body.credentials).toHaveLength(1);
+  });
+
+  it('sends an approved provider back to review on a real change, and keeps the approved copy public', async () => {
+    const saved = await api
+      .put('/services/providers/me')
+      .set(as(OWNER))
+      .send(profile([plumbing]));
+    const providerId = saved.body.id as string;
+    const id = (await add(OWNER, licence(plumbing))).body.id as string;
+    await api.post('/services/providers/me/submit').set(as(OWNER));
+    await inTransaction(pool, (tx) => publishApproved(tx, providerId));
+    const versions = async (): Promise<number> =>
+      Number(
+        (
+          (
+            await pool.query(
+              'SELECT count(*) AS n FROM services.service_provider_versions WHERE provider_id = $1',
+              [providerId],
+            )
+          ).rows[0] as { n: string }
+        ).n,
+      );
+    const url = `/services/providers/me/credentials/${id}`;
+    const before = (await api.get('/services/providers/me').set(as(OWNER))).body;
+    const sameValues = {
+      type: 'Master plumber',
+      number: 'MD-1',
+      state: 'MD',
+      expiresOn: '2027-05-01',
+    };
+    await api.put(url).set(as(OWNER)).send(sameValues);
+    const unchanged = (await api.get('/services/providers/me').set(as(OWNER))).body;
+    expect(unchanged).toMatchObject({ status: 'approved', updatedAt: before.updatedAt });
+    const count = await versions();
+
+    await api
+      .put(url)
+      .set(as(OWNER))
+      .send({ ...sameValues, number: 'MD-9' });
+    const after = (await api.get('/services/providers/me').set(as(OWNER))).body;
+    expect(after).toMatchObject({ status: 'pending_review', isPublic: true });
+    expect(after.updatedAt > before.updatedAt).toBe(true);
+    expect(await versions()).toBe(count + 1);
+    const published = (
+      (
+        await pool.query('SELECT published FROM services.service_providers WHERE id = $1', [
+          providerId,
+        ])
+      ).rows[0] as { published: { about: string } | null }
+    ).published;
+    expect(published?.about).toBe('We fix pipes.');
+  });
+
+  it('holds at most 50 credentials for one provider', async () => {
+    const saved = await api
+      .put('/services/providers/me')
+      .set(as(OWNER))
+      .send(profile([plumbing]));
+    await pool.query(
+      `INSERT INTO services.service_provider_credentials (provider_id, category_id, kind, type, number)
+       SELECT $1, $2, 'insurance', 'Liability', 'N-' || g FROM generate_series(1, 50) g`,
+      [saved.body.id, plumbing],
+    );
+    const over = await add(OWNER, licence(plumbing));
+    expect(over.status).toBe(400);
+    expect(over.body.error.message).toContain('50');
   });
 });
