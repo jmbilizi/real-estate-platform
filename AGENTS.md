@@ -288,7 +288,7 @@ Provider mapping (Claude only — keep vendor names out of the rest of this guid
   services-service). The Hetzner K3s clusters enforce it: K3s ships an embedded policy controller
   and no cluster config disables it. The local Kind cluster does not: Kind v1.28 uses kindnet, which
   ignores NetworkPolicy. A policy that blocks a caller fails on Hetzner only. When a new in-cluster
-  caller reaches either service, add its `app` label to the policy. The policies set no egress rule,
+  caller reaches one of these services, add its `app` label to the policy. The policies set no egress rule,
   so DNS egress is unchanged. Kubelet probes come from the node and the policy allows them.
 - **Deploy lanes are phased, derived from the manifests, not hardcoded.** A service owning an
   admission webhook that intercepts writes to a resource another service owns runs in an earlier
