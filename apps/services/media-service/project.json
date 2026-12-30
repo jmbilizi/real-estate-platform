@@ -1,0 +1,131 @@
+{
+  "name": "media-service",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/services/media-service/src",
+  "projectType": "application",
+  "tags": [
+    "runtime:node",
+    "type:service",
+    "platform:server",
+    "framework:express",
+    "scope:media",
+    "devteam:unassigned"
+  ],
+  "targets": {
+    "prune-lockfile": {
+      "dependsOn": ["build"],
+      "cache": true,
+      "executor": "@nx/js:prune-lockfile",
+      "outputs": [
+        "{workspaceRoot}/dist/apps/services/media-service/package.json",
+        "{workspaceRoot}/dist/apps/services/media-service/pnpm-lock.yaml"
+      ],
+      "options": {
+        "buildTarget": "build"
+      }
+    },
+    "copy-workspace-modules": {
+      "dependsOn": ["build"],
+      "cache": true,
+      "outputs": ["{workspaceRoot}/dist/apps/services/media-service/workspace_modules"],
+      "executor": "@nx/js:copy-workspace-modules",
+      "options": {
+        "buildTarget": "build"
+      }
+    },
+    "prune": {
+      "dependsOn": ["prune-lockfile", "copy-workspace-modules"],
+      "executor": "nx:noop"
+    },
+    "serve": {
+      "continuous": true,
+      "executor": "@nx/js:node",
+      "defaultConfiguration": "development",
+      "dependsOn": ["build"],
+      "options": {
+        "buildTarget": "media-service:build",
+        "runBuildTargetDependencies": false
+      },
+      "configurations": {
+        "development": {
+          "buildTarget": "media-service:build:development"
+        },
+        "production": {
+          "buildTarget": "media-service:build:production"
+        }
+      }
+    },
+    "test": {
+      "options": {
+        "passWithNoTests": true
+      }
+    },
+    "e2e": {
+      "executor": "@nx/jest:jest",
+      "outputs": ["{workspaceRoot}/coverage/apps/services/media-service-e2e"],
+      "options": {
+        "jestConfig": "apps/services/media-service/jest.e2e.config.ts"
+      },
+      "dependsOn": ["build", "serve"]
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "options": {
+        "command": "eslint --config tools/node/configs/eslint.config.js apps/services/media-service",
+        "cwd": "."
+      }
+    },
+    "type-check": {
+      "metadata": {
+        "description": "`tsc -b`, not `tsc -p`: tsconfig.json only holds references, and `-p` compiles no file."
+      },
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*.ts",
+        "{projectRoot}/tsconfig*.json",
+        "{workspaceRoot}/tsconfig.json",
+        "^production"
+      ],
+      "options": {
+        "command": "tsc -b --noEmit apps/services/media-service/tsconfig.json",
+        "cwd": "."
+      }
+    },
+    "format": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "prettier --write --ignore-path ../../../.gitignore --ignore-path ../../../.prettierignore .",
+        "cwd": "apps/services/media-service"
+      }
+    },
+    "format-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "prettier --check --ignore-path ../../../.gitignore --ignore-path ../../../.prettierignore .",
+        "cwd": "apps/services/media-service"
+      }
+    },
+    "migrate": {
+      "metadata": {
+        "description": "Applies the migrations of schema `media`. Reads MEDIA_DB_* and MESSAGING_SERVICE_DB_USER_PASSWORD (.env.example)."
+      },
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node migrate.js up",
+        "cwd": "apps/services/media-service"
+      }
+    },
+    "migrate-down": {
+      "metadata": {
+        "description": "Reverts the last migration of schema `media`."
+      },
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node migrate.js down",
+        "cwd": "apps/services/media-service"
+      }
+    }
+  }
+}

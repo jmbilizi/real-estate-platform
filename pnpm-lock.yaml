@@ -284,6 +284,27 @@ importers:
         specifier: 'catalog:'
         version: 3.4.19(yaml@2.8.1)
 
+  apps/services/media-service:
+    dependencies:
+      '@media/contracts':
+        specifier: workspace:*
+        version: link:../../../libs/media-contracts
+      express:
+        specifier: ^4.21.2
+        version: 4.21.2
+      node-pg-migrate:
+        specifier: ^9.0.0
+        version: 9.0.0(@types/pg@8.20.4)(pg@8.22.0)
+      pg:
+        specifier: ^8.22.0
+        version: 8.22.0
+      tslib:
+        specifier: ^2.3.0
+        version: 2.8.1
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+
   apps/services/property-service:
     dependencies:
       '@cribstop/property-contracts':
@@ -357,6 +378,12 @@ importers:
         version: 2.1.1(ajv@8.17.1)
 
   libs/gateway-contracts:
+    dependencies:
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
+
+  libs/media-contracts:
     dependencies:
       zod:
         specifier: ^4.4.3
