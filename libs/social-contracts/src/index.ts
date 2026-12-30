@@ -5,3 +5,4 @@ export * from './moderation';
 export * from './posts';
 export * from './replies';
 export * from './topics';
+export * from './catalog';
