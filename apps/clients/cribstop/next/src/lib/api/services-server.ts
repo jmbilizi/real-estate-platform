@@ -1,6 +1,6 @@
 import { cache } from 'react';
-import { publicProfileSchema } from '@services/contracts';
-import type { PublicProfile } from '@services/contracts';
+import { placeKeySchema, publicListSchema, publicProfileSchema } from '@services/contracts';
+import type { PublicList, PublicProfile, ServiceCategoryId } from '@services/contracts';
 import { fetchGateway } from '@/app/api/_lib/gateway';
 
 /**
@@ -33,3 +33,30 @@ export const loadProfessional = cache(async function loadProfessional(
   const parsed = publicProfileSchema.safeParse(await upstream.json().catch(() => null));
   return parsed.success ? { status: 'ready', profile: parsed.data } : { status: 'error' };
 });
+
+export type ProfessionalListState =
+  | { status: 'ready'; list: PublicList }
+  | { status: 'bad-place' }
+  | { status: 'error' };
+
+/**
+ * One page of the public list for a category and a place. The order is daily and the service
+ * owns it. The page never sorts or filters the rows again.
+ */
+export async function loadProfessionals(query: {
+  category: ServiceCategoryId;
+  place: string;
+  cursor?: string;
+}): Promise<ProfessionalListState> {
+  if (!placeKeySchema.safeParse(query.place).success) return { status: 'bad-place' };
+  const params = new URLSearchParams({ category: query.category, place: query.place });
+  if (query.cursor) params.set('cursor', query.cursor);
+  const upstream = await fetchGateway(`/services/public/professionals?${params.toString()}`, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    next: { revalidate: PROFESSIONAL_REVALIDATE_SECONDS },
+  }).catch(() => null);
+  if (!upstream?.ok) return { status: 'error' };
+  const parsed = publicListSchema.safeParse(await upstream.json().catch(() => null));
+  return parsed.success ? { status: 'ready', list: parsed.data } : { status: 'error' };
+}
