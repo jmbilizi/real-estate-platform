@@ -29,8 +29,8 @@ const TS = (column: string): string =>
 interface QueueRow {
   kind: 'post' | 'reply';
   id: string;
-  place_key: string;
-  label: string;
+  group_key: string;
+  name: string;
   title: string | null;
   body: string;
   author_name: string | null;
@@ -45,13 +45,13 @@ interface QueueRow {
 /** Content under review, from posts and replies. Housing discrimination first, then oldest. */
 const QUEUE_SQL = `
   WITH held AS (
-    SELECT 'post' AS kind, p.id, p.place_key, p.title, p.body, p.author_id, p.created_at, p.review_at
+    SELECT 'post' AS kind, p.id, p.group_key, p.title, p.body, p.author_id, p.created_at, p.review_at
       FROM connect.posts p WHERE p.review_state = 'under_review' AND p.deleted_at IS NULL
     UNION ALL
-    SELECT 'reply', r.id, po.place_key, NULL, r.body, r.author_id, r.created_at, r.review_at
+    SELECT 'reply', r.id, po.group_key, NULL, r.body, r.author_id, r.created_at, r.review_at
       FROM connect.replies r JOIN connect.posts po ON po.id = r.post_id
      WHERE r.review_state = 'under_review' AND r.deleted_at IS NULL)
-  SELECT h.kind, h.id, h.place_key, pl.label, h.title, h.body, m.public_name AS author_name,
+  SELECT h.kind, h.id, h.group_key, g.name, h.title, h.body, m.public_name AS author_name,
          ${TS('h.created_at')} AS created_at, ${TS('h.review_at')} AS review_at,
          (SELECT jsonb_object_agg(reason, n) FROM (
             SELECT reason, count(*)::int AS n FROM connect.reports
@@ -63,7 +63,7 @@ const QUEUE_SQL = `
          (SELECT count(*)::int FROM connect.moderation_decisions d
            WHERE d.author_id = h.author_id AND d.decision = 'restore') AS restored
     FROM held h
-    LEFT JOIN connect.places pl ON pl.place_key = h.place_key
+    LEFT JOIN connect.groups g ON g.group_key = h.group_key
     LEFT JOIN connect.members m ON m.account_id = h.author_id
    ORDER BY housing DESC, h.review_at, h.id
    LIMIT $1 OFFSET $2`;
@@ -73,7 +73,7 @@ const toItem = (row: QueueRow): QueueItem => {
   return {
     kind: row.kind,
     id: row.id,
-    place: { placeKey: row.place_key, label: row.label },
+    group: { groupKey: row.group_key, name: row.name },
     title: row.title,
     body: row.body,
     authorName: row.author_name,
@@ -102,9 +102,9 @@ export function createDecisionsStore(pool: Queryable): DecisionsStore {
         // The row lock makes two staff members take turns on one item.
         const found = await client.query(
           kind === 'post'
-            ? `SELECT c.author_id, c.review_state, c.place_key, c.title, c.body
+            ? `SELECT c.author_id, c.review_state, c.group_key, c.title, c.body
                  FROM connect.posts c WHERE c.id = $1 FOR UPDATE`
-            : `SELECT c.author_id, c.review_state, p.place_key, NULL AS title, c.body
+            : `SELECT c.author_id, c.review_state, p.group_key, NULL AS title, c.body
                  FROM connect.replies c JOIN connect.posts p ON p.id = c.post_id
                 WHERE c.id = $1 FOR UPDATE OF c`,
           [contentId],
@@ -113,7 +113,7 @@ export function createDecisionsStore(pool: Queryable): DecisionsStore {
           | {
               author_id: string | null;
               review_state: string | null;
-              place_key: string;
+              group_key: string;
               title: string | null;
               body: string | null;
             }
@@ -155,14 +155,14 @@ export function createDecisionsStore(pool: Queryable): DecisionsStore {
         );
         const inserted = await client.query(
           `INSERT INTO connect.moderation_decisions
-             (content_kind, content_id, place_key, decision, reason, actor_id, author_id, title, body,
+             (content_kind, content_id, group_key, decision, reason, actor_id, author_id, title, body,
               report_count)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
            RETURNING ${TS('created_at')} AS decided_at`,
           [
             kind,
             contentId,
-            row.place_key,
+            row.group_key,
             input.decision,
             input.reason,
             staffId,

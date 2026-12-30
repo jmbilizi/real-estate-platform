@@ -27,7 +27,7 @@ export interface RepliesDeps {
 const LIST_LIMIT_DEFAULT = 50;
 const LIST_LIMIT_MAX = 100;
 
-const NOT_MEMBER = errorBody('forbidden', 'Join this place to reply in it.');
+const NOT_MEMBER = errorBody('forbidden', 'Join this group to reply in it.');
 const EMAIL_FIRST = errorBody('forbidden', 'Confirm your email to reply.');
 const NAME_FIRST = errorBody('conflict', 'Add a public name before you reply.');
 const EDIT_CLOSED = errorBody(
@@ -88,7 +88,7 @@ export function createRepliesRouter(deps: RepliesDeps): Router {
       if (!parsed.success) return res.status(400).json(INVALID_REQUEST_BODY);
 
       const caller = callerOf(res);
-      if (!(await deps.posts.isMember(caller.accountId, post.placeKey))) {
+      if (!(await deps.posts.isMember(caller.accountId, post.groupKey))) {
         return res.status(403).json(NOT_MEMBER);
       }
       if (!caller.emailConfirmed) return res.status(403).json(EMAIL_FIRST);

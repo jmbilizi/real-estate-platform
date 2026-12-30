@@ -33,13 +33,13 @@ describe('reports', () => {
     }),
   );
   const as = (account: string): [string, string] => ['Authorization', `Bearer ${account}`];
-  const url = `/connect/places/${encodeURIComponent(PLACE)}`;
+  const url = `/connect/groups/${encodeURIComponent(PLACE)}`;
   const accounts = [AUTHOR, OTHER, R1, R2, R3];
   const clean = async (): Promise<void> => {
-    await pool.query('DELETE FROM connect.posts WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.posts WHERE group_key = $1', [PLACE]);
     await pool.query('DELETE FROM connect.reports WHERE reporter_id = ANY($1)', [accounts]);
     await pool.query('DELETE FROM connect.members WHERE account_id = ANY($1)', [accounts]);
-    await pool.query('DELETE FROM connect.places WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.groups WHERE group_key = $1', [PLACE]);
   };
   const post = async (title: string): Promise<string> =>
     (
@@ -80,7 +80,7 @@ describe('reports', () => {
     delete process.env['CONNECT_POSTING_ENABLED'];
   });
   beforeEach(async () => {
-    await pool.query('DELETE FROM connect.posts WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.posts WHERE group_key = $1', [PLACE]);
     await pool.query('DELETE FROM connect.reports WHERE reporter_id = ANY($1)', [accounts]);
   });
 
@@ -94,13 +94,13 @@ describe('reports', () => {
 
     expect(await feedOf(OTHER)).toEqual([]);
     const count = await app.get(`${url}/posts`).set(...as(OTHER));
-    expect(count.body.place.postCount).toBe(0);
+    expect(count.body.group.postCount).toBe(0);
     const mine = await feedOf(AUTHOR);
     expect(mine).toHaveLength(1);
     expect(mine[0]).toMatchObject({ review: { state: 'under_review', reason: null } });
     const anonymous = await app.get(`${url}/posts`);
     expect(anonymous.body.posts).toEqual([]);
-    expect(anonymous.body.place.postCount).toBe(0);
+    expect(anonymous.body.group.postCount).toBe(0);
   });
 
   it('hides a post after one housing discrimination report', async () => {

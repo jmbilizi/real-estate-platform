@@ -53,7 +53,7 @@ export type DecisionResponse = z.infer<typeof decisionResponseSchema>;
 export const queueItemSchema = z.object({
   kind: z.enum(['post', 'reply']),
   id: z.string().uuid(),
-  place: z.object({ placeKey: z.string(), label: z.string() }),
+  group: z.object({ groupKey: z.string(), name: z.string() }),
   title: z.string().nullable().describe('Null for a reply.'),
   body: z.string(),
   authorName: z.string().nullable(),

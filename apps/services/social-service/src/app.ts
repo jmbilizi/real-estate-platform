@@ -9,6 +9,10 @@ import { createDecisionsStore, type DecisionsStore } from './moderation/decision
 import { createStaffRouter } from './moderation/staff-routes';
 import { createModerationRouter } from './moderation/routes';
 import { createReportsStore, type ReportsStore } from './moderation/reports';
+import { createGroupsRouter } from './groups/routes';
+import { createGroupsStore, type GroupsStore } from './groups/store';
+import { createTopicsRouter } from './topics/routes';
+import { createTopicsStore, type TopicsStore } from './topics/store';
 import { createMembersRouter } from './members/routes';
 import { createMembersStore, type MembersStore } from './members/store';
 import { toOpenApiDocument } from './openapi/openapi';
@@ -36,6 +40,8 @@ export interface CreateAppOptions {
   repliesStore?: RepliesStore;
   reportsStore?: ReportsStore;
   decisionsStore?: DecisionsStore;
+  groupsStore?: GroupsStore;
+  topicsStore?: TopicsStore;
 }
 
 const OPEN_API_DOCUMENT = toOpenApiDocument();
@@ -82,10 +88,16 @@ export function createApp(options: CreateAppOptions): Express {
 
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
 
+  const groupsStore = options.groupsStore ?? createGroupsStore(pool);
+  const topicsStore = options.topicsStore ?? createTopicsStore(pool);
+  const places = options.places ?? placeDirectoryFromEnv();
+  app.use(createGroupsRouter({ store: groupsStore, topics: topicsStore, places }));
+  app.use(createTopicsRouter({ store: topicsStore }));
   app.use(
     createMembersRouter({
       store: options.membersStore ?? createMembersStore(pool),
-      places: options.places ?? placeDirectoryFromEnv(),
+      groups: groupsStore,
+      places,
       introspection: options.introspection ?? introspectionClientFromEnv(),
       contacts: options.contacts ?? contactsClientFromEnv(),
     }),
@@ -102,7 +114,8 @@ export function createApp(options: CreateAppOptions): Express {
   app.use(
     createPostsRouter({
       store: postsStore,
-      places: options.places ?? placeDirectoryFromEnv(),
+      topics: topicsStore,
+      places,
       introspection: options.introspection ?? introspectionClientFromEnv(),
     }),
   );
