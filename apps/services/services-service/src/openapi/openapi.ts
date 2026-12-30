@@ -18,6 +18,8 @@ import {
   publicCategoryListSchema,
   staffCategoryListSchema,
   staffCategorySchema,
+  staffListingQueueSchema,
+  staffListingSchema,
   staffProviderSchema,
   staffQueueSchema,
   updateCategoryBodySchema,
@@ -334,6 +336,70 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/services/staff/listings': {
+        get: {
+          summary: 'The services in pending_review, oldest first, with the time each one waits.',
+          responses: { '200': json('StaffListingQueue'), ...STAFF_ERRORS },
+        },
+      },
+      '/services/staff/listings/{id}': {
+        get: {
+          summary: 'A service as staff review it: the new version beside the approved one.',
+          responses: {
+            '200': json('StaffListing'),
+            '404': error('No such service.'),
+            ...STAFF_ERRORS,
+          },
+        },
+      },
+      '/services/staff/listings/{id}/approve': {
+        post: {
+          summary: 'Approve a service in pending_review. The new version becomes the public one.',
+          requestBody: { required: true, content: { 'application/json': ref('ApproveBody') } },
+          responses: {
+            ...STAFF_ERRORS,
+            '200': json('StaffListing'),
+            '400': error('The body is not valid.'),
+            '403': error('Staff cannot decide on their own service.'),
+            '404': error('No such service.'),
+            '409': error(
+              'The version is stale, the status does not allow it, or an approve needs an approved provider, the category on its approved copy and a checked valid licence.',
+            ),
+          },
+        },
+      },
+      '/services/staff/listings/{id}/reject': {
+        post: {
+          summary: 'Reject a service in pending_review. The owner reads the reason.',
+          requestBody: { required: true, content: { 'application/json': ref('DecisionReason') } },
+          responses: {
+            ...STAFF_ERRORS,
+            '200': json('StaffListing'),
+            '400': error('The body is not valid.'),
+            '403': error('Staff cannot decide on their own service.'),
+            '404': error('No such service.'),
+            '409': error(
+              'The version is stale, the status does not allow it, or an approve needs an approved provider, the category on its approved copy and a checked valid licence.',
+            ),
+          },
+        },
+      },
+      '/services/staff/listings/{id}/unpublish': {
+        post: {
+          summary: 'Take a public service off the public list. The owner reads the reason.',
+          requestBody: { required: true, content: { 'application/json': ref('DecisionReason') } },
+          responses: {
+            ...STAFF_ERRORS,
+            '200': json('StaffListing'),
+            '400': error('The body is not valid.'),
+            '403': error('Staff cannot decide on their own service.'),
+            '404': error('No such service.'),
+            '409': error(
+              'The version is stale, the status does not allow it, or an approve needs an approved provider, the category on its approved copy and a checked valid licence.',
+            ),
+          },
+        },
+      },
     },
     components: {
       schemas: {
@@ -355,6 +421,8 @@ export function toOpenApiDocument(): OpenApiDocument {
         CredentialCheck: schema(credentialCheckBodySchema, 'input'),
         ListingInput: schema(listingInputSchema, 'input'),
         ListingContent: schema(listingContentSchema, 'input'),
+        StaffListingQueue: schema(staffListingQueueSchema),
+        StaffListing: schema(staffListingSchema),
         OwnerListing: schema(ownerListingSchema),
         OwnerListingList: schema(ownerListingListSchema),
         OwnerCredentialList: schema(ownerCredentialListSchema),

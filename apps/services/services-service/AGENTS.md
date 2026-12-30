@@ -8,18 +8,19 @@ the image and the deploy wiring, switched off.
 
 ## Layout
 
-| Path                      | Contents                                                                                                               |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `src/account-erasure/`    | `DELETE /internal/account/:accountId/data`                                                                             |
-| `src/erase-account.ts`    | Deletes the rows of one account from schema `services`                                                                 |
-| `src/shared/`             | Pool, environment helpers, error boundary                                                                              |
-| `src/categories/`         | The category catalog: public read, staff writes                                                                        |
-| `src/providers/`          | Owner routes `/services/providers/me` with credentials, staff routes `/services/staff/providers` (#1078, #1216, #1123) |
-| `src/listings/`           | Owner routes `/services/listings/me`: a service and its offerings (#1225)                                              |
-| `src/openapi/`            | `/openapi.json`, generated from `@services/contracts`                                                                  |
-| `db/migrations/`          | Migrations of schema `services`                                                                                        |
-| `migrate.js`              | Migration entry point. Not in the webpack bundle                                                                       |
-| `libs/services-contracts` | Wire contract. See its `AGENTS.md`                                                                                     |
+| Path                        | Contents                                                                                                               |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `src/account-erasure/`      | `DELETE /internal/account/:accountId/data`                                                                             |
+| `src/erase-account.ts`      | Deletes the rows of one account from schema `services`                                                                 |
+| `src/shared/`               | Pool, environment helpers, error boundary                                                                              |
+| `src/categories/`           | The category catalog: public read, staff writes                                                                        |
+| `src/providers/`            | Owner routes `/services/providers/me` with credentials, staff routes `/services/staff/providers` (#1078, #1216, #1123) |
+| `src/listings/`             | Owner routes `/services/listings/me`: a service and its offerings (#1225)                                              |
+| `src/providers/decision.ts` | The rules a staff decision on a provider and on a service shares                                                       |
+| `src/openapi/`              | `/openapi.json`, generated from `@services/contracts`                                                                  |
+| `db/migrations/`            | Migrations of schema `services`                                                                                        |
+| `migrate.js`                | Migration entry point. Not in the webpack bundle                                                                       |
+| `libs/services-contracts`   | Wire contract. See its `AGENTS.md`                                                                                     |
 
 ## Rules
 
