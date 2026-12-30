@@ -7,10 +7,17 @@ import { formatDate } from '@/lib/format';
 import { timeZoneForState } from '@/lib/time-zone';
 import { publishableOrigin } from '@/lib/publishable-origin';
 import { breadcrumbJsonLd, type Crumb } from '@/lib/zip-page';
-import { attributionLine, countLine, FAIR_HOUSING_TEXT, POSTS_TEXT } from '@/lib/connect/copy';
-import type { PlaceFreshness } from '@/lib/connect/load';
+import {
+  attributionLine,
+  countLine,
+  FAIR_HOUSING_TEXT,
+  noChangesText,
+  POSTS_TEXT,
+} from '@/lib/connect/copy';
+import type { PlaceFreshness, PlaceRow } from '@/lib/connect/load';
 import type { Place } from '@/lib/connect/place';
 import ConnectWaitlist from './ConnectWaitlist';
+import PlaceRows from './PlaceRows';
 import RetryButton from './RetryButton';
 
 export function placeCrumbs(place: Place): Crumb[] {
@@ -21,19 +28,24 @@ export function placeCrumbs(place: Place): Crumb[] {
   ];
 }
 
-/** Server component. The first HTML holds the count and the search links. */
+/** Server component. The first HTML holds the rows, so a crawler and a slow phone both read them. */
 export default function PlaceView({
   place,
   activeCount,
   freshness,
+  rows,
 }: {
   place: Place;
   activeCount: number | null;
   freshness: PlaceFreshness | null;
+  rows: readonly PlaceRow[];
 }) {
   const crumbs = placeCrumbs(place);
   const ld = breadcrumbJsonLd(publishableOrigin(), crumbs);
   const figure = countLine(place, activeCount, freshness);
+  const anyListing = rows.some((row) => row.status === 'ok' && row.listings.length > 0);
+  const anyFailed = rows.some((row) => row.status === 'failed');
+  const empty = !anyListing && !anyFailed;
   const timeZone = timeZoneForState(place.state);
   const searchLinks = (['homes-for-sale', 'homes-for-rent'] as const).map((segment) => ({
     segment,
@@ -49,7 +61,7 @@ export default function PlaceView({
         <h1 className="mt-3 font-display text-3xl font-bold tracking-tight text-ink">
           {place.label}
         </h1>
-        <p className="mt-1 text-lg text-ink-muted">Homes for sale and for rent</p>
+        <p className="mt-1 text-lg text-ink-muted">New listings, price cuts and open houses</p>
         {figure && <p className="mt-2 max-w-2xl text-sm text-ink-body">{figure}</p>}
         <ul className="mt-4 flex flex-wrap gap-2">
           {searchLinks.map((link) => (
@@ -63,6 +75,19 @@ export default function PlaceView({
       </header>
 
       <div className="mx-auto max-w-6xl">
+        {empty ? (
+          <section className="page-gutter pt-8" aria-labelledby="no-changes-h">
+            <h2 id="no-changes-h" className="sr-only">
+              Home changes this week
+            </h2>
+            <p className="rounded-lg border border-surface-border bg-surface-soft p-5 text-sm text-ink-body">
+              {noChangesText(place)}
+            </p>
+          </section>
+        ) : (
+          <PlaceRows rows={rows} />
+        )}
+
         <section className="page-gutter pt-10" aria-labelledby="posts-h">
           <h2 id="posts-h" className="font-display text-xl font-semibold tracking-tight">
             Posts
