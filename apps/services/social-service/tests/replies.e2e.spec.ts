@@ -131,6 +131,35 @@ describe('replies', () => {
     expect((await app.post(`/connect/posts/${id}/replies`).send({ body: 'r31' })).status).toBe(429);
   });
 
+  it('writes no reply for an account that erasure removed in between', async () => {
+    const made = await pool.query(
+      `INSERT INTO connect.posts (group_key, author_id, posted_by, topic, title, body)
+       VALUES ($1, $2, NULL, 'recommendations', 'Late', 'Text.') RETURNING id`,
+      [PLACE, AUTHOR],
+    );
+    const id = (made.rows[0] as { id: string }).id;
+    caller = NEIGHBOR;
+    const before = await pool.query('SELECT count(*)::int AS n FROM connect.replies');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [NEIGHBOR]);
+      await client.query('DELETE FROM connect.members WHERE account_id = $1', [NEIGHBOR]);
+      const pending = app
+        .post(`/connect/posts/${id}/replies`)
+        .send({ body: 'Late.' })
+        .then((res) => res);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await client.query('COMMIT');
+      expect((await pending).status).toBe(403);
+    } finally {
+      client.release();
+    }
+    const after = await pool.query('SELECT count(*)::int AS n FROM connect.replies');
+    expect(after.rows[0]).toEqual(before.rows[0]);
+    await app.put(`${url}/membership`).send({ publicName: 'Ned C.' });
+  });
+
   it('erasure clears the author and the text of replies and leaves the others', async () => {
     await pool.query('DELETE FROM connect.replies WHERE posted_by = $1', [NEIGHBOR]);
     caller = AUTHOR;

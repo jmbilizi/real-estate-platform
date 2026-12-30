@@ -8,7 +8,10 @@ export interface RepliesPage {
   nextCursor: string | null;
 }
 
-export type ReplyCreateResult = { kind: 'created'; reply: Reply } | { kind: 'limit' };
+export type ReplyCreateResult =
+  | { kind: 'created'; reply: Reply }
+  | { kind: 'limit' }
+  | { kind: 'not-member' };
 export type ReplyEditResult =
   | { kind: 'edited'; reply: Reply }
   | { kind: 'not-found' }
@@ -112,6 +115,14 @@ export function createRepliesStore(pool: Queryable): RepliesStore {
 
     create(accountId, postId, body, dailyLimit) {
       return transaction(pool, async (client) => {
+        // The lock of join, leave and erasure. An erased account cannot write a reply after it.
+        await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [accountId]);
+        const member = await client.query(
+          `SELECT 1 FROM connect.memberships ms JOIN connect.posts p ON p.group_key = ms.group_key
+            WHERE ms.account_id = $1 AND p.id = $2`,
+          [accountId, postId],
+        );
+        if (member.rows.length === 0) return { kind: 'not-member' } as const;
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 2))', [accountId]);
         const used = await client.query(
           `SELECT count(*)::int AS n FROM connect.replies
