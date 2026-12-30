@@ -65,4 +65,28 @@ describe('PlaceLinkList (#1076)', () => {
     );
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('keeps the links after the first 12 behind "Show all"', () => {
+    const links = Array.from({ length: 13 }, (_, i) => ({
+      key: `${i}`,
+      name: `Place ${i}`,
+      detail: null,
+      count: 1,
+      path: `/connect/x-md/${i}`,
+    }));
+    const list = (count: number) => (
+      <PlaceLinkList
+        heading="Neighborhoods"
+        note=""
+        navLabel="Neighborhoods"
+        links={{ status: 'ok', links: links.slice(0, count) }}
+      />
+    );
+    const { rerender } = render(list(12));
+    expect(screen.queryByText(/^Show all/)).toBeNull();
+    rerender(list(13));
+    expect(screen.getByText('Show all 13')).toBeInTheDocument();
+    expect(screen.getByText('Place 11').closest('details')).toBeNull();
+    expect(screen.getByText('Place 12').closest('details')).not.toBeNull();
+  });
 });
