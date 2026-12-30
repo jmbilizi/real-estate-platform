@@ -50,27 +50,32 @@ Owner: `services-service`, schema `services`. Every client reads these through t
 This splits `service_listings` of PRD 5.8 in two, as Airbnb does: the listing is the page, the
 offering is what a person books.
 
+**A new category needs no code (stakeholder ruling, 2026-12-30).** Staff add it on a staff page. The
+migration gives only the first rows. A category in use closes. It is never deleted, because
+providers and requests point to it.
+
 **Not data:** page headings, help lines and legal notices stay in the web app. The icon name comes
 from the API. The web app draws it, and has a default for a name that it does not know.
 
 ## Order of work
 
 Each slice works from the database to the screen, on dev, before the next one starts. The consumer
-sees a tab that grows, never a page with built-in data.
+sees a tab that grows, never a page with built-in data. The API of a slice runs on dev before its
+page is built (stakeholder ruling, 2026-12-30).
 
-| #   | Slice                    | A person can                                                                               | Needs               |
-| --- | ------------------------ | ------------------------------------------------------------------------------------------ | ------------------- |
-| 0   | Service runs on dev      | Nothing yet. App, wiring, caller identity (#1179, #1181, #1183), then switch on (#1122)    | #1163               |
-| 1   | Catalog                  | See the categories on the Services page and in the search bar, from the API                | 0                   |
-| 2   | Provider applies         | Make a provider profile with credentials. Staff approve it or ask for changes              | 1                   |
-| 3   | Photos                   | Add a photo to a profile. `media-service` gives the upload link and checks the file        | 0, file storage     |
-| 4   | Listing and offerings    | Publish a service with offerings and prices, after staff approval                          | 2. Photos join at 3 |
-| 5   | Find                     | Search by service and place. Read a card with the lowest price, then the full service page | 4                   |
-| 6   | Book by request          | Pick an offering, a home and a time. The provider accepts or declines. Both see the state  | 5                   |
-| 7   | Talk, finish and review  | Message on a request, mark it done, leave a review                                         | 6                   |
-| 8   | Quotes and consultations | Ask for a quote or a consultation                                                          | 6                   |
-| 9   | Start from a home        | Open a service from a listing, a saved home or a Connect post                              | 6                   |
-| 10  | Pay                      | Pay or leave a deposit in the app                                                          | 6, payment provider |
+| #   | Slice                    | A person can                                                                                                                                                    | Needs               |
+| --- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| 0   | Service runs on dev      | Nothing yet. App, wiring, caller identity (#1179, #1181, #1183), then switch on (#1122)                                                                         | #1163               |
+| 1   | Catalog                  | See the categories on the Services page and in the search bar, from the API. Staff add, edit, order, open and close a category on a staff page, with no release | 0                   |
+| 2   | Provider applies         | Make a provider profile with credentials. Staff approve it or ask for changes                                                                                   | 1                   |
+| 3   | Photos                   | Add a photo to a profile. `media-service` gives the upload link and checks the file                                                                             | 0, file storage     |
+| 4   | Listing and offerings    | Publish a service with offerings and prices, after staff approval                                                                                               | 2. Photos join at 3 |
+| 5   | Find                     | Search by service and place. Read a card with the lowest price, then the full service page                                                                      | 4                   |
+| 6   | Book by request          | Pick an offering, a home and a time. The provider accepts or declines. Both see the state                                                                       | 5                   |
+| 7   | Talk, finish and review  | Message on a request, mark it done, leave a review                                                                                                              | 6                   |
+| 8   | Quotes and consultations | Ask for a quote or a consultation                                                                                                                               | 6                   |
+| 9   | Start from a home        | Open a service from a listing, a saved home or a Connect post                                                                                                   | 6                   |
+| 10  | Pay                      | Pay or leave a deposit in the app                                                                                                                               | 6, payment provider |
 
 Instant booking follows slice 6, when providers keep their calendars true.
 

@@ -49,8 +49,10 @@ Two copies of one list, with a test that compares them, is a sign that the list 
   that a real person can use.
 - When one slice is too large for one pull request, stack the pull requests in this order: data and
   API, then gateway route and page. Each one leaves the system in a working state.
-- Do not build a page for an API that does not exist. Do not merge a page before its API runs in the
-  first shared environment.
+- Build the client when the backend is ready to be used: its API runs in the first shared
+  environment. Until then, build the backend of the next slice.
+- When a business list can grow, the first slice includes the way to add to it with no release. Seed
+  rows only start the list.
 - Do not build a row of APIs for pages that nobody planned.
 
 ## 4. Build in this order
