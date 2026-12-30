@@ -10,6 +10,8 @@ exports.up = (pgm) => {
       // `under_review`: hidden from everyone but the author. `restored` and `removed`: a staff decision.
       review_state: { type: 'text' },
       review_reason: { type: 'text' },
+      // When the content went under review. Staff read the oldest first.
+      review_at: { type: 'timestamptz' },
     });
     pgm.addConstraint(table, `${table.name}_review_state_check`, {
       check: "review_state IN ('under_review', 'restored', 'removed')",
@@ -41,6 +43,6 @@ exports.down = (pgm) => {
   pgm.dropTable({ schema: 'connect', name: 'reports' });
   for (const table of CONTENT) {
     pgm.dropConstraint(table, `${table.name}_review_state_check`);
-    pgm.dropColumns(table, ['review_state', 'review_reason']);
+    pgm.dropColumns(table, ['review_state', 'review_reason', 'review_at']);
   }
 };

@@ -63,7 +63,7 @@ export function createReportsStore(pool: Queryable): ReportsStore {
           );
           if (shouldHide(reason, (count.rows[0] as { n: number }).n)) {
             await client.query(
-              `UPDATE ${TABLE[kind]} SET review_state = 'under_review' WHERE id = $1`,
+              `UPDATE ${TABLE[kind]} SET review_state = 'under_review', review_at = now() WHERE id = $1`,
               [contentId],
             );
           }
