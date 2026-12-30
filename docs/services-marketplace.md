@@ -57,6 +57,12 @@ providers and requests point to it.
 **Not data:** page headings, help lines and legal notices stay in the web app. The icon name comes
 from the API. The web app draws it, and has a default for a name that it does not know.
 
+**All 13 categories open at launch (PRD 5.1).** "Closed" is a control for staff, not a rollout plan.
+Until slice 4 gives the catalog its first services, a category page says that no service is listed
+yet. Settlement services (lenders, attorneys, insurance, inspectors, appraisers) carry the referral
+disclosure of PRD 6 on their pages and on each request. No category waits for a broker or legal
+sign-off (stakeholder ruling, 2026-10-08).
+
 ## Order of work
 
 Each slice works from the database to the screen, on dev, before the next one starts. The consumer
@@ -92,13 +98,9 @@ Instant booking follows slice 6, when providers keep their calendars true.
 
 ## Open decisions for the stakeholder
 
-1. **Settlement services.** PRD 5.1 opens all 13 categories at launch. Lenders, attorneys,
-   insurance, inspectors, appraisers and agents need a referral disclosure (RESPA, PRD 6). Proposal:
-   every category is a row from day one. These open when the broker approves the disclosure text.
-   That change is one value in a table, not a release.
-2. **File storage.** Photos need an object storage account. PRD 9 names AWS S3.
-3. **Payment provider.** Needed at slice 10 only.
-4. **List order.** Without reviews there is no honest ranking. Proposal: a daily order that nobody
+1. **File storage.** Photos need an object storage account. PRD 9 names AWS S3.
+2. **Payment provider.** Needed at slice 10 only.
+3. **List order.** Without reviews there is no honest ranking. Proposal: a daily order that nobody
    can buy, until enough services have reviews. A paid place always shows "Sponsored" (PRD 5.10).
 
 ## Sources
