@@ -25,6 +25,13 @@ export interface ProviderRow {
 export const COLUMNS =
   'id, account_id, status, draft, published, is_public, staff_reason, submitted_at, updated_at';
 
+/**
+ * The new `updated_at` of a provider: in milliseconds, and always later than the old one. Staff
+ * send it back as the version they read.
+ */
+export const NEXT_UPDATED_AT = `GREATEST(date_trunc('milliseconds', clock_timestamp()),
+  date_trunc('milliseconds', updated_at) + interval '1 millisecond')`;
+
 type CategoryCopy = 'draft' | 'published';
 
 interface CategoryRow {
@@ -200,7 +207,7 @@ export function saveProvider(
           `UPDATE services.service_providers
               SET draft = $2, status = $3,
                   submitted_at = CASE WHEN $4 THEN now() ELSE submitted_at END,
-                  updated_at = now()
+                  updated_at = ${NEXT_UPDATED_AT}
             WHERE id = $1 RETURNING ${COLUMNS}`,
           [row.id, JSON.stringify(profile), toReview ? 'pending_review' : row.status, toReview],
         )
@@ -254,7 +261,7 @@ export function submitProvider(db: Database, accountId: string): Promise<SubmitR
       (
         await tx.query(
           `UPDATE services.service_providers
-              SET status = 'pending_review', submitted_at = now(), updated_at = now()
+              SET status = 'pending_review', submitted_at = now(), updated_at = ${NEXT_UPDATED_AT}
             WHERE id = $1 RETURNING ${COLUMNS}`,
           [row.id],
         )
@@ -273,8 +280,8 @@ export async function publishApproved(tx: Queryable, providerId: string): Promis
   await tx.query(
     `UPDATE services.service_providers
         SET published = draft, is_public = true, status = 'approved', staff_reason = NULL,
-            updated_at = now()
-      WHERE id = $1`,
+            updated_at = ${NEXT_UPDATED_AT}
+      WHERE id = $1 AND status = 'pending_review'`,
     [providerId],
   );
   await setCategories(tx, providerId, 'published', await currentCategoryIds(tx, providerId));
