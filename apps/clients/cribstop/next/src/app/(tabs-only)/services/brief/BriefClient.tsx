@@ -1,17 +1,26 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Check, Copy, Printer, RotateCcw } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, Check, Copy, Printer, RotateCcw, X } from 'lucide-react';
+import { idSchema } from '@cribstop/property-contracts';
+import EmptyState from '@/components/EmptyState';
+import { ListingsApiError } from '@/lib/api/listings';
 import { copyToClipboard } from '@/lib/clipboard';
+import { listingDetailOptions } from '@/lib/query/listings';
 import { getCategory, NOTES_MAX, SERVICE_CATEGORIES } from '@/lib/services/categories';
 import {
   type BriefDraft,
+  type BriefFact,
   buildBriefText,
   clearDraft,
   EMPTY_DRAFT,
+  FACTS_DISCLAIMER,
   loadDraft,
+  mapListingToHome,
+  NO_HOME,
   saveDraft,
 } from '@/lib/services/brief';
 
@@ -55,12 +64,16 @@ export default function BriefClient() {
 function Brief({ categoryId }: { categoryId: string }) {
   const category = getCategory(categoryId)!;
   const router = useRouter();
+  const params = useSearchParams();
+  const urlHome = params.get('home');
 
   const [draft, setDraft] = useState<BriefDraft>(EMPTY_DRAFT);
   const [loaded, setLoaded] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copyTimer = useRef<number | undefined>(undefined);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const factsRef = useRef<HTMLHeadingElement>(null);
+  const lastView = useRef<string | null>(null);
 
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
@@ -73,20 +86,89 @@ function Brief({ categoryId }: { categoryId: string }) {
     if (loaded) saveDraft(categoryId, draft);
   }, [loaded, categoryId, draft]);
 
+  // A home in the URL replaces the home in the draft. The visitor's answers stay.
+  useEffect(() => {
+    if (!loaded || !urlHome) return;
+    setDraft((d) =>
+      d.homeId === urlHome ? d : { ...d, homeId: urlHome, address: '', facts: null },
+    );
+  }, [loaded, urlHome]);
+
+  const homeId = draft.homeId;
+  const homeKnown = homeId !== null && homeId !== NO_HOME;
+  const validId = homeKnown && idSchema.safeParse(homeId).success;
+
+  const detail = useQuery({
+    ...listingDetailOptions(validId ? homeId : ''),
+    // Wait for the URL home to replace a restored draft home, so the old home is never fetched.
+    enabled: loaded && validId && (!urlHome || draft.homeId === urlHome),
+  });
+
+  const mapped = useMemo(() => (detail.data ? mapListingToHome(detail.data) : null), [detail.data]);
+
+  // Fill the facts once, when the home loads. A restored session keeps the visitor's edits.
+  useEffect(() => {
+    if (!mapped || draft.facts !== null) return;
+    setDraft((d) =>
+      d.facts !== null ? d : { ...d, address: mapped.address, facts: mapped.facts },
+    );
+  }, [mapped, draft.facts]);
+
+  const unknownHome =
+    homeKnown &&
+    (!validId ||
+      (detail.error instanceof ListingsApiError &&
+        (detail.error.isNotFound || detail.error.code === 'invalid_request')));
+
+  const leaveHome = useCallback(
+    (next: string | null) => {
+      setDraft((d) => ({ ...d, homeId: next, address: '', facts: null }));
+      router.replace(`/services/brief?category=${categoryId}`, { scroll: false });
+    },
+    [router, categoryId],
+  );
+
   const startOver = () => {
     clearDraft(categoryId);
     setDraft(EMPTY_DRAFT);
     router.replace(`/services/brief?category=${categoryId}`, { scroll: false });
-    titleRef.current?.focus();
   };
 
-  const briefText = buildBriefText({ category, draft });
+  const sourceInfo = mapped ? { source: mapped.source, isSample: mapped.isSample } : null;
+  const briefText = buildBriefText({ category, draft, source: sourceInfo });
 
   const copy = async () => {
     setCopyState((await copyToClipboard(briefText)) ? 'copied' : 'failed');
     window.clearTimeout(copyTimer.current);
     copyTimer.current = window.setTimeout(() => setCopyState('idle'), 3000);
   };
+
+  const setFact = (fact: BriefFact, value: string) =>
+    setDraft((d) => {
+      const original = mapped?.facts.find((f) => f.key === fact.key)?.value;
+      return {
+        ...d,
+        facts: (d.facts ?? []).map((f) =>
+          f.key === fact.key ? { ...f, value, fromListing: value === original } : f,
+        ),
+      };
+    });
+  const removeFact = (key: string) => {
+    setDraft((d) => ({ ...d, facts: (d.facts ?? []).filter((f) => f.key !== key) }));
+    factsRef.current?.focus();
+  };
+  // A restored fact goes back to its place in the listing order.
+  const restoreFact = (fact: BriefFact) =>
+    setDraft((d) => {
+      const order = (mapped?.facts ?? []).map((f) => f.key);
+      const facts = [...(d.facts ?? []), fact].sort(
+        (a, b) => order.indexOf(a.key) - order.indexOf(b.key),
+      );
+      return { ...d, facts };
+    });
+  const removed = (mapped?.facts ?? []).filter(
+    (f) => !(draft.facts ?? []).some((x) => x.key === f.key),
+  );
 
   const header = (
     <div>
@@ -112,7 +194,20 @@ function Brief({ categoryId }: { categoryId: string }) {
   );
 
   let body: React.ReactNode;
-  if (!loaded) {
+  const waitingForHome =
+    loaded &&
+    ((urlHome !== null && draft.homeId !== urlHome) ||
+      (validId && !detail.isError && (detail.isPending || draft.facts === null)));
+  const view =
+    !loaded || waitingForHome
+      ? 'loading'
+      : unknownHome
+        ? 'unknown'
+        : detail.isError
+          ? 'error'
+          : 'form';
+
+  if (!loaded || waitingForHome) {
     body = (
       <div role="status" className="mt-8 space-y-3">
         <span className="sr-only">Loading your brief</span>
@@ -120,6 +215,45 @@ function Brief({ categoryId }: { categoryId: string }) {
         <div className="h-10 animate-pulse rounded-md bg-surface-soft" />
         <div className="h-10 animate-pulse rounded-md bg-surface-soft" />
       </div>
+    );
+  } else if (unknownHome) {
+    body = (
+      <EmptyState
+        variant="error"
+        title="We could not find that home"
+        description="Continue with no home and type the address yourself."
+        action={
+          <button
+            type="button"
+            className="btn-secondary min-h-11"
+            onClick={() => leaveHome(NO_HOME)}
+          >
+            Continue with no home
+          </button>
+        }
+      />
+    );
+  } else if (detail.isError) {
+    body = (
+      <EmptyState
+        variant="error"
+        title="We could not load that home"
+        description="Try again, or continue with no home."
+        action={
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button type="button" className="btn-primary min-h-11" onClick={() => detail.refetch()}>
+              Try again
+            </button>
+            <button
+              type="button"
+              className="btn-secondary min-h-11"
+              onClick={() => leaveHome(NO_HOME)}
+            >
+              Continue with no home
+            </button>
+          </div>
+        }
+      />
     );
   } else {
     body = (
@@ -137,9 +271,84 @@ function Brief({ categoryId }: { categoryId: string }) {
               className="input-field min-h-11"
               value={draft.address}
               autoComplete="off"
+              aria-describedby={mapped?.addressWithheld ? 'brief-address-hint' : undefined}
               onChange={(e) => setDraft((d) => ({ ...d, address: e.target.value }))}
             />
+            {mapped?.addressWithheld && (
+              <p id="brief-address-hint" className="mt-1 text-xs text-ink-muted">
+                The seller did not make the address public. Type it if you want it in the brief.
+              </p>
+            )}
           </div>
+
+          {homeKnown && (
+            <div>
+              <h3
+                ref={factsRef}
+                tabIndex={-1}
+                className="text-sm font-semibold text-ink focus:outline-none"
+              >
+                Home facts
+              </h3>
+              <p className="mt-1 text-xs text-ink-muted">{FACTS_DISCLAIMER}</p>
+              {(draft.facts ?? []).length === 0 ? (
+                <p className="mt-3 text-sm text-ink-muted">
+                  {mapped && mapped.facts.length === 0
+                    ? 'The listing has no facts to fill in.'
+                    : 'No facts in the brief.'}
+                </p>
+              ) : (
+                <ul className="mt-3 space-y-3">
+                  {(draft.facts ?? []).map((f) => (
+                    <li key={f.key}>
+                      <label
+                        htmlFor={`fact-${f.key}`}
+                        className="mb-1 block text-xs font-medium text-ink-muted"
+                      >
+                        {f.label}
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          id={`fact-${f.key}`}
+                          className="input-field min-h-11 min-w-0 flex-1"
+                          value={f.value}
+                          aria-describedby={f.fromListing ? `fact-${f.key}-src` : undefined}
+                          onChange={(e) => setFact(f, e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Remove ${f.label}`}
+                          onClick={() => removeFact(f.key)}
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-surface-border text-ink-muted hover:border-ink hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                      {f.fromListing && (
+                        <p id={`fact-${f.key}-src`} className="mt-1 text-xs text-ink-muted">
+                          From the listing
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {removed.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {removed.map((f) => (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => restoreFact(f)}
+                      className="btn-secondary min-h-11 !px-4"
+                    >
+                      Add back {f.label.toLowerCase()}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         <section aria-labelledby="brief-job" className="space-y-4">
@@ -242,6 +451,14 @@ function Brief({ categoryId }: { categoryId: string }) {
       </form>
     );
   }
+
+  // After the view swaps, the focused button is gone. Move focus to the page title.
+  useEffect(() => {
+    if (lastView.current !== null && lastView.current !== view && view !== 'loading') {
+      titleRef.current?.focus();
+    }
+    if (view !== 'loading' || lastView.current === null) lastView.current = view;
+  }, [view]);
 
   return (
     <div className="min-h-screen bg-white">
