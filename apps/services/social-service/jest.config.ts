@@ -6,6 +6,7 @@ export default {
   transform: {
     '^.+\\.[tj]s$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.spec.json' }],
   },
+  setupFilesAfterEnv: ['<rootDir>/tests/support/loopback-supertest.ts'],
   moduleFileExtensions: ['ts', 'js', 'html'],
   // `tests/` holds the e2e suite, which needs a running service (jest.e2e.config.ts).
   // No `<rootDir>` in these patterns: it matches nothing on Windows (root AGENTS.md).
