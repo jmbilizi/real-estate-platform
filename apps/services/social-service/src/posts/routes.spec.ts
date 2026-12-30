@@ -18,6 +18,8 @@ const POST: Post = {
   editedAt: null,
   lastActivityAt: '2026-12-30T10:00:00.000000Z',
   mine: true,
+  replyCount: 0,
+  removed: false,
 };
 
 function setup(
