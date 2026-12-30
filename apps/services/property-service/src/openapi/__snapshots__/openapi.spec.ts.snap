@@ -187,6 +187,11 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
             ],
             "type": "string",
           },
+          "unreadMessages": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer",
+          },
         },
         "required": [
           "id",
@@ -195,6 +200,7 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
           "acceptedAt",
           "kind",
           "status",
+          "unreadMessages",
           "listing",
           "emailMasked",
           "phoneMasked",
@@ -371,6 +377,11 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
                   ],
                   "type": "string",
                 },
+                "unreadMessages": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer",
+                },
               },
               "required": [
                 "id",
@@ -379,6 +390,7 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
                 "acceptedAt",
                 "kind",
                 "status",
+                "unreadMessages",
                 "listing",
                 "emailMasked",
                 "phoneMasked",
@@ -3300,6 +3312,11 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
                   ],
                   "type": "string",
                 },
+                "unreadMessages": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer",
+                },
               },
               "required": [
                 "id",
@@ -3308,6 +3325,7 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
                 "message",
                 "listing",
                 "status",
+                "unreadMessages",
                 "agent",
               ],
               "type": "object",
@@ -3685,6 +3703,75 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
           "modelVersion",
           "variant",
           "rows",
+        ],
+        "type": "object",
+      },
+      "LeadMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string",
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string",
+          },
+          "sender": {
+            "enum": [
+              "buyer",
+              "agent",
+            ],
+            "type": "string",
+          },
+          "sentAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "type": "string",
+          },
+        },
+        "required": [
+          "id",
+          "sender",
+          "body",
+          "sentAt",
+        ],
+        "type": "object",
+      },
+      "LeadMessageRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "maxLength": 2000,
+            "type": "string",
+          },
+        },
+        "required": [
+          "body",
+        ],
+        "type": "object",
+      },
+      "LeadThread": {
+        "additionalProperties": false,
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/LeadMessage",
+            },
+            "type": "array",
+          },
+          "state": {
+            "enum": [
+              "open",
+              "ended",
+              "read_only",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "state",
+          "messages",
         ],
         "type": "object",
       },
@@ -7345,6 +7432,206 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
         "summary": "Decline an assigned lead",
       },
     },
+    "/agent/leads/{id}/messages": {
+      "get": {
+        "description": "Requires the Agent role and an active agent profile. Only the texts of the open assignment. A former agent and another agent get 404. A read clears the unread count of the agent. \`state\` is \`ended\` when the buyer ended the talk. The response is \`private, no-store\`.",
+        "operationId": "getAgentLeadMessages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+          },
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadThread",
+                },
+              },
+            },
+            "description": "The thread.",
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No valid credential. The body gives no reason.",
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "A valid credential with none of the allowed roles (\`forbidden\`).",
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No lead has this id (\`not_found\`).",
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unexpected server error. The body carries no detail by design.",
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "account-service did not answer, so the session is unknown. Retry. This is not a sign-out.",
+          },
+        },
+        "summary": "The messages of the open assignment",
+      },
+      "post": {
+        "description": "Requires the Agent role and an active agent profile. Allowed after the accept, while the lead is \`accepted\`, \`contacted\`, \`touring\` or \`under_contract\`, and the buyer has not ended the talk. At most 2,000 characters. At most 60 per hour.",
+        "operationId": "sendAgentLeadMessage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+          },
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadMessageRequest",
+              },
+            },
+          },
+          "required": true,
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadMessage",
+                },
+              },
+            },
+            "description": "The stored message.",
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Invalid or unknown parameter or body field (\`invalid_request\`).",
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No valid credential. The body gives no reason.",
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "A valid credential with none of the allowed roles (\`forbidden\`).",
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No lead has this id (\`not_found\`).",
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "The thread is \`ended\` or \`read_only\` (\`conflict\`).",
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Too many messages (\`rate_limited\`).",
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unexpected server error. The body carries no detail by design.",
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "account-service did not answer, so the session is unknown. Retry. This is not a sign-out.",
+          },
+        },
+        "summary": "Send a message to the buyer",
+      },
+    },
     "/agent/leads/{id}/status": {
       "post": {
         "description": "Requires the Agent role and an active agent profile. The transitions table decides the order: \`contacted\`, \`touring\`, \`under_contract\`, \`closed\` or \`lost\`. The lead must be accepted first. \`closed\` and \`lost\` end the assignment. Each change writes a status event with the agent as actor.",
@@ -10595,6 +10882,260 @@ Rate-limited per client and per listing; a request over either limit gets 429 wi
         "summary": "The requests of the signed-in account",
       },
     },
+    "/requests/{id}/messages": {
+      "get": {
+        "description": "Requires sign-in. The thread of the whole request, oldest first. A read clears the unread count of the buyer. \`state\` is \`open\`, \`ended\` (the buyer ended it) or \`read_only\`. A request of another account answers 404. The response is \`private, no-store\`.",
+        "operationId": "getRequestMessages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+          },
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadThread",
+                },
+              },
+            },
+            "description": "The thread.",
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No valid credential. The body gives no reason.",
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No lead has this id (\`not_found\`).",
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unexpected server error. The body carries no detail by design.",
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "account-service did not answer, so the session is unknown. Retry. This is not a sign-out.",
+          },
+        },
+        "summary": "The messages on a request of the signed-in account",
+      },
+      "post": {
+        "description": "Requires sign-in. Allowed after an agent accepted, while the lead is \`accepted\`, \`contacted\`, \`touring\` or \`under_contract\`, and the buyer has not ended the talk. At most 2,000 characters, no attachment. At most 60 messages per hour per request.",
+        "operationId": "sendRequestMessage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+          },
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadMessageRequest",
+              },
+            },
+          },
+          "required": true,
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadMessage",
+                },
+              },
+            },
+            "description": "The stored message.",
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Invalid or unknown parameter or body field (\`invalid_request\`).",
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No valid credential. The body gives no reason.",
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No lead has this id (\`not_found\`).",
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "The thread is \`ended\` or \`read_only\` (\`conflict\`).",
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Too many messages (\`rate_limited\`).",
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unexpected server error. The body carries no detail by design.",
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "account-service did not answer, so the session is unknown. Retry. This is not a sign-out.",
+          },
+        },
+        "summary": "Send a message on a request of the signed-in account",
+      },
+    },
+    "/requests/{id}/messages/end": {
+      "post": {
+        "description": "Requires sign-in. The agent can no longer write, and reads that the buyer ended it. A repeat call answers 204 again. The request has no body.",
+        "operationId": "endRequestMessages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+          },
+        ],
+        "responses": {
+          "204": {
+            "description": "The talk is ended.",
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No valid credential. The body gives no reason.",
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No lead has this id (\`not_found\`).",
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "The thread is \`read_only\` (\`conflict\`).",
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unexpected server error. The body carries no detail by design.",
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "account-service did not answer, so the session is unknown. Retry. This is not a sign-out.",
+          },
+        },
+        "summary": "End the talk on a request",
+      },
+    },
     "/saved-homes": {
       "get": {
         "description": "Requires sign-in. Returns only the calling account’s homes, newest save first. Each row is a home: the property facts plus its current consumer-visible listing, or \`listing\` null when it has none. An off-market home is a normal row, never a 404 and never left out. Address and coordinates carry the same masking as search. The response is \`private, no-store\`.",
@@ -11557,6 +12098,87 @@ Rate-limited per client and per listing; a request over either limit gets 429 wi
           },
         },
         "summary": "Assign a verified lead to an agent",
+      },
+    },
+    "/staff/leads/{id}/messages": {
+      "get": {
+        "description": "Requires the Admin or Moderator role. Every assignment, oldest first. Every read writes a \`lead_access_audit\` row. A read moves no read cursor.",
+        "operationId": "getStaffLeadMessages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string",
+            },
+          },
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadThread",
+                },
+              },
+            },
+            "description": "The thread.",
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No valid credential. The body gives no reason.",
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "A valid credential with none of the allowed roles (\`forbidden\`).",
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No lead has this id (\`not_found\`).",
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unexpected server error. The body carries no detail by design.",
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "account-service did not answer, so the session is unknown. Retry. This is not a sign-out.",
+          },
+        },
+        "summary": "The messages on a lead, for staff",
       },
     },
     "/staff/leads/{id}/notes": {

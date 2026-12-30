@@ -28,6 +28,7 @@ const aRequest = (overrides: Partial<BuyerRequest> = {}): BuyerRequest => ({
   message: 'Saturday works for me',
   listing: aListingCardRow({ address: '12 Oak St', officeName: 'Oak Realty' }),
   status: 'received',
+  unreadMessages: 0,
   agent: null,
   ...overrides,
 });
