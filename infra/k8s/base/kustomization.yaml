@@ -42,6 +42,7 @@ resources:
   - services/inference.service.yaml
   - services/account-service.service.yaml
   - services/property-service.service.yaml
+  - services/services-service.service.yaml
   - services/cribstop-web.service.yaml
 
   # Workloads (statefulsets, deployments, etc.)
@@ -55,6 +56,7 @@ resources:
   - deployments/inference.deployment.yaml
   - deployments/account-service.deployment.yaml
   - deployments/property-service.deployment.yaml
+  - deployments/services-service.deployment.yaml
   - deployments/bright-sync-worker.deployment.yaml
   - deployments/cribstop-web.deployment.yaml
 
@@ -64,6 +66,7 @@ resources:
   ## NetworkPolicies (restrict direct pod access, #269)
   - networkpolicies/account-service.networkpolicy.yaml
   - networkpolicies/property-service.networkpolicy.yaml
+  - networkpolicies/services-service.networkpolicy.yaml
 
   # Ingress rules (external routing - uses Nginx controller above)
   - ingresses/jaeger.ingress.yaml

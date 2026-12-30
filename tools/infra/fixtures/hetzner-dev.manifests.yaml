@@ -1114,6 +1114,27 @@ apiVersion: v1
 kind: Service
 metadata:
   labels:
+    app: services-service
+    app.kubernetes.io/managed-by: kustomize
+    environment: dev
+    managed-by: gitops
+    provider: hetzner
+  name: services-service-svc
+spec:
+  ports:
+    - name: http
+      port: 3004
+      protocol: TCP
+      targetPort: 3004
+  selector:
+    app: services-service
+  sessionAffinity: None
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
     app: redis
     app.kubernetes.io/managed-by: kustomize
     environment: dev
@@ -1748,6 +1769,155 @@ spec:
             requests:
               cpu: 50m
               memory: 96Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: services-service
+    app.kubernetes.io/managed-by: kustomize
+    environment: dev
+    managed-by: gitops
+    provider: hetzner
+  name: services-service
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: services-service
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: services-service
+    spec:
+      containers:
+        - env:
+            - name: NODE_ENV
+              value: development
+            - name: PORT
+              value: "3004"
+            - name: SERVICES_DB_HOST
+              value: postgres-svc
+            - name: SERVICES_DB_PORT
+              value: "5432"
+            - name: SERVICES_DB_NAME
+              value: messaging_db
+            - name: SERVICES_DB_USER
+              value: messaging_service_db_user
+            - name: MESSAGING_SERVICE_DB_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: MESSAGING_SERVICE_DB_USER_PASSWORD
+                  name: postgres-secret
+            - name: ACCOUNT_SERVICE_INTROSPECT_URL
+              value: http://account-service-svc:8080/internal/account/introspect
+            - name: ACCOUNT_SERVICE_INTROSPECT_TIMEOUT_MS
+              value: "2000"
+            - name: ACCOUNT_SERVICE_CONTACTS_URL
+              value: http://account-service-svc:8080/internal/account/contacts
+            - name: ACCOUNT_SERVICE_CONTACTS_TIMEOUT_MS
+              value: "1500"
+            - name: ACCOUNT_SERVICE_INTERNAL_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: ACCOUNT_SERVICE_INTERNAL_KEY
+                  name: account-service-secret
+          image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/services-service:dev
+          imagePullPolicy: Always
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - sleep
+                  - "10"
+          livenessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /health
+              port: 3004
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          name: api
+          ports:
+            - containerPort: 3004
+              name: http
+              protocol: TCP
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /health/ready
+              port: 3004
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            limits:
+              cpu: 200m
+              memory: 256Mi
+            requests:
+              cpu: 25m
+              memory: 96Mi
+          startupProbe:
+            failureThreshold: 12
+            httpGet:
+              path: /health
+              port: 3004
+            periodSeconds: 5
+            timeoutSeconds: 3
+      initContainers:
+        - command:
+            - node
+            - migrate.js
+          env:
+            - name: SERVICES_DB_HOST
+              value: postgres-svc
+            - name: SERVICES_DB_PORT
+              value: "5432"
+            - name: SERVICES_DB_NAME
+              value: messaging_db
+            - name: SERVICES_DB_USER
+              value: messaging_service_db_user
+            - name: MESSAGING_SERVICE_DB_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: MESSAGING_SERVICE_DB_USER_PASSWORD
+                  name: postgres-secret
+          image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/services-service:dev
+          imagePullPolicy: Always
+          name: migrate
+          resources:
+            limits:
+              cpu: 200m
+              memory: 128Mi
+            requests:
+              cpu: 25m
+              memory: 64Mi
+      terminationGracePeriodSeconds: 30
+      tolerations:
+        - effect: NoExecute
+          key: node.kubernetes.io/not-ready
+          operator: Exists
+          tolerationSeconds: 30
+        - effect: NoExecute
+          key: node.kubernetes.io/unreachable
+          operator: Exists
+          tolerationSeconds: 30
+      topologySpreadConstraints:
+        - labelSelector:
+            matchLabels:
+              app: services-service
+          matchLabelKeys:
+            - pod-template-hash
+          maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -2663,5 +2833,34 @@ spec:
   podSelector:
     matchLabels:
       app: property-service
+  policyTypes:
+    - Ingress
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  labels:
+    app: services-service
+    app.kubernetes.io/managed-by: kustomize
+    environment: dev
+    managed-by: gitops
+    provider: hetzner
+  name: services-service-ingress
+spec:
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: api-gateway
+        - podSelector:
+            matchLabels:
+              app: account-service
+      ports:
+        - port: 3004
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app: services-service
   policyTypes:
     - Ingress
