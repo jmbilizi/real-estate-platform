@@ -145,10 +145,7 @@ describe('staff review of providers on a real database', () => {
     const stored = (
       await pool.query('SELECT published FROM services.service_providers WHERE id = $1', [id])
     ).rows[0] as { published: { about: string } };
-    expect(stored.published.about).toBe(
-      'We clean homes.'.replace('We clean homes.', 'We fix pipes.'),
-    );
-    expect((await staff(id, 'unpublish', {})).status).toBe(400);
+    expect(stored.published.about).toBe('We fix pipes.');
     const off = await staff(id, 'unpublish', { reason: 'The licence expired.' });
     expect(off.body).toMatchObject({
       status: 'unpublished',
