@@ -38,6 +38,7 @@ namespace ApiGateway.Tests.Configuration
             { "/services/staff/profiles/{id}", GetOnly, "/staff/profiles/{id}" },
             { "/services/staff/profiles/{id}/decision", PostOnly, "/staff/profiles/{id}/decision" },
             { "/services/staff/profiles/{id}/license-check", PostOnly, "/staff/profiles/{id}/license-check" },
+            { "/services/public/professionals/{id}", GetOnly, "/public/professionals/{id}" },
         };
 
         [Theory]
