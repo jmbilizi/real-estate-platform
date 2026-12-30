@@ -49,7 +49,10 @@ export function createGroupsRouter(deps: Deps): Router {
       } else {
         return res.status(404).json(NOT_FOUND_BODY);
       }
-      const body: GroupDetail = { ...group, topics: group.open ? await deps.topics.list(group.kind) : [] };
+      const body: GroupDetail = {
+        ...group,
+        topics: group.open ? await deps.topics.list(group.kind) : [],
+      };
       return res.set('Cache-Control', 'public, max-age=60').status(200).json(body);
     }),
   );
