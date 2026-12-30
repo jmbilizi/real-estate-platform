@@ -739,8 +739,10 @@ All keys as UUIDs for scale.
 
 A single social service powers both the consumer **Connect** experience — where consumers,
 professionals, and landlords connect and stay informed — and landlord/managed-community social,
-differentiated by scope and role.
+differentiated by scope and role. Data model and order of work: `docs/connect-community.md`.
 
+- **Groups and topics are data:** a neighborhood, a professional group and a topic group are rows of
+  one table. Staff add a group or a post topic with no release.
 - **Post scopes:** Neighborhood / Market (consumer Connect), Professional / Topic
   (cross-neighborhood professional networking and mentorship groups, e.g., "Aspiring Agents DMV,"
   "Contractor Network"), and Community → Property → Unit (managed / landlord contexts).
