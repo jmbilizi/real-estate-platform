@@ -152,6 +152,21 @@ async function missingDuration(
   return model === 'booking' && offerings.some((o) => o.durationMinutes === undefined);
 }
 
+/** The provider holds the category in one copy of its profile. */
+async function holdsCategory(
+  tx: Queryable,
+  providerId: string,
+  categoryId: string,
+  copy: OfferingCopy,
+): Promise<boolean> {
+  const { rows } = await tx.query(
+    `SELECT 1 FROM services.service_provider_categories
+      WHERE provider_id = $1 AND category_id = $2 AND copy = $3`,
+    [providerId, categoryId, copy],
+  );
+  return rows.length > 0;
+}
+
 export type WriteResult =
   | { kind: 'saved'; listing: OwnerListing }
   | {
@@ -172,12 +187,9 @@ export function createListing(
   return inTransaction(db, async (tx): Promise<WriteResult> => {
     const provider = await lockByAccount(tx, accountId);
     if (!provider) return { kind: 'no_provider' };
-    const held = await tx.query(
-      `SELECT 1 FROM services.service_provider_categories
-        WHERE provider_id = $1 AND category_id = $2 AND copy = 'draft'`,
-      [provider.id, input.categoryId],
-    );
-    if (held.rows.length === 0) return { kind: 'category_not_on_profile' };
+    if (!(await holdsCategory(tx, provider.id, input.categoryId, 'draft'))) {
+      return { kind: 'category_not_on_profile' };
+    }
     const count = await tx.query(
       'SELECT count(*)::int AS n FROM services.service_listings WHERE provider_id = $1',
       [provider.id],
@@ -326,24 +338,16 @@ export function submitListing(
   id: string,
 ): Promise<TransitionResult> {
   return inTransaction(db, async (tx): Promise<TransitionResult> => {
-    const row = await lockListing(tx, accountId, id);
-    if (!row) return { kind: 'not_found' };
+    // The provider first, then the service: the order of every writer that locks both.
+    const provider = await lockByAccount(tx, accountId);
+    const row = provider ? await lockListing(tx, accountId, id) : undefined;
+    if (!provider || !row) return { kind: 'not_found' };
     if (row.status === 'pending_review') return { kind: 'locked' };
     if (row.status === 'approved') return { kind: 'wrong_status' };
-    const provider = (
-      (
-        await tx.query('SELECT is_public FROM services.service_providers WHERE id = $1', [
-          row.provider_id,
-        ])
-      ).rows as { is_public: boolean }[]
-    )[0];
-    if (!provider?.is_public) return { kind: 'provider_not_approved' };
-    const held = await tx.query(
-      `SELECT 1 FROM services.service_provider_categories
-        WHERE provider_id = $1 AND category_id = $2 AND copy = 'published'`,
-      [row.provider_id, row.category_id],
-    );
-    if (held.rows.length === 0) return { kind: 'category_not_approved' };
+    if (!provider.is_public) return { kind: 'provider_not_approved' };
+    if (!(await holdsCategory(tx, provider.id, row.category_id, 'published'))) {
+      return { kind: 'category_not_approved' };
+    }
     const updated = (
       (
         await tx.query(
@@ -391,6 +395,9 @@ export function copyListing(db: Database, accountId: string, id: string): Promis
     if (!provider) return { kind: 'no_provider' };
     const row = await lockListing(tx, accountId, id);
     if (!row) return { kind: 'not_found' };
+    if (!(await holdsCategory(tx, provider.id, row.category_id, 'draft'))) {
+      return { kind: 'category_not_on_profile' };
+    }
     const count = await tx.query(
       'SELECT count(*)::int AS n FROM services.service_listings WHERE provider_id = $1',
       [provider.id],
@@ -448,7 +455,7 @@ export async function listListings(
  * Makes the working copy and its offerings the approved and public copy. The staff approval calls
  * it inside its own transaction. The owner has no route to it.
  */
-export async function publishListing(tx: Queryable, listingId: string): Promise<void> {
+export async function publishListing(tx: Queryable, listingId: string): Promise<boolean> {
   const done = await tx.query(
     `UPDATE services.service_listings
         SET published = draft, is_public = true, status = 'approved', staff_reason = NULL,
@@ -456,7 +463,7 @@ export async function publishListing(tx: Queryable, listingId: string): Promise<
       WHERE id = $1 AND status = 'pending_review' RETURNING id`,
     [listingId],
   );
-  if (done.rows.length > 0) {
-    await setOfferings(tx, listingId, 'published', await offeringsOf(tx, listingId, 'draft'));
-  }
+  if (done.rows.length === 0) return false;
+  await setOfferings(tx, listingId, 'published', await offeringsOf(tx, listingId, 'draft'));
+  return true;
 }

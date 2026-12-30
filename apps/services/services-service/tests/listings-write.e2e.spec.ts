@@ -250,6 +250,17 @@ describe('service listing writes on a real database', () => {
     expect((await api.post(url(id, '/copy')).set(as(OWNER))).status).toBe(400);
   });
 
+  it('refuses a copy of a service whose category left the profile', async () => {
+    const providerId = await provider(OWNER, false);
+    const id = await make();
+    await pool.query(
+      "DELETE FROM services.service_provider_categories WHERE provider_id = $1 AND copy = 'draft'",
+      [providerId],
+    );
+    expect((await api.post(url(id, '/copy')).set(as(OWNER))).status).toBe(400);
+    expect((await api.get('/services/listings/me').set(as(OWNER))).body.listings).toHaveLength(1);
+  });
+
   it('closes an approved service, and the owner submits it again to open it', async () => {
     await provider(OWNER, true);
     const id = await make();
