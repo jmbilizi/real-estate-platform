@@ -38,6 +38,7 @@ interface QueueRow {
   review_at: string;
   reasons: Record<string, number> | null;
   housing: boolean;
+  hold_classes: string[];
   removed: number;
   restored: number;
 }
@@ -45,10 +46,12 @@ interface QueueRow {
 /** Content under review, from posts and replies. Housing discrimination first, then oldest. */
 const QUEUE_SQL = `
   WITH held AS (
-    SELECT 'post' AS kind, p.id, p.place_key, p.title, p.body, p.author_id, p.created_at, p.review_at
+    SELECT 'post' AS kind, p.id, p.place_key, p.title, p.body, p.author_id, p.created_at, p.review_at,
+           p.hold_classes
       FROM connect.posts p WHERE p.review_state = 'under_review' AND p.deleted_at IS NULL
     UNION ALL
-    SELECT 'reply', r.id, po.place_key, NULL, r.body, r.author_id, r.created_at, r.review_at
+    SELECT 'reply', r.id, po.place_key, NULL, r.body, r.author_id, r.created_at, r.review_at,
+           r.hold_classes
       FROM connect.replies r JOIN connect.posts po ON po.id = r.post_id
      WHERE r.review_state = 'under_review' AND r.deleted_at IS NULL)
   SELECT h.kind, h.id, h.place_key, pl.label, h.title, h.body, m.public_name AS author_name,
@@ -56,8 +59,10 @@ const QUEUE_SQL = `
          (SELECT jsonb_object_agg(reason, n) FROM (
             SELECT reason, count(*)::int AS n FROM connect.reports
              WHERE content_kind = h.kind AND content_id = h.id GROUP BY reason) x) AS reasons,
-         EXISTS (SELECT 1 FROM connect.reports x WHERE x.content_kind = h.kind
-                   AND x.content_id = h.id AND x.reason = 'housing_discrimination') AS housing,
+         COALESCE(h.hold_classes, '{}') AS hold_classes,
+         (EXISTS (SELECT 1 FROM connect.reports x WHERE x.content_kind = h.kind
+                    AND x.content_id = h.id AND x.reason = 'housing_discrimination')
+          OR EXISTS (SELECT 1 FROM unnest(h.hold_classes) c WHERE c NOT LIKE 'personal\\_%')) AS housing,
          (SELECT count(*)::int FROM connect.moderation_decisions d
            WHERE d.author_id = h.author_id AND d.decision = 'remove') AS removed,
          (SELECT count(*)::int FROM connect.moderation_decisions d
@@ -81,6 +86,7 @@ const toItem = (row: QueueRow): QueueItem => {
     reviewAt: row.review_at,
     reportCount: Object.values(reasons).reduce((sum, n) => sum + n, 0),
     reasons,
+    holdClasses: row.hold_classes,
     housing: row.housing,
     authorHistory: { removed: row.removed, restored: row.restored },
   };
@@ -123,7 +129,7 @@ export function createDecisionsStore(pool: Queryable): DecisionsStore {
         if (row.review_state === 'restored' || row.review_state === 'removed') {
           const first = await client.query(
             `SELECT decision, reason, ${TS('created_at')} AS decided_at FROM connect.moderation_decisions
-              WHERE content_kind = $1 AND content_id = $2 ORDER BY created_at, id LIMIT 1`,
+              WHERE content_kind = $1 AND content_id = $2 ORDER BY created_at DESC, id LIMIT 1`,
             [kind, contentId],
           );
           const earlier = first.rows[0] as

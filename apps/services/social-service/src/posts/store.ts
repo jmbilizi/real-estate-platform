@@ -5,6 +5,7 @@ import {
   REMOVED_BY_STAFF_TITLE,
   REMOVED_POST_TITLE,
 } from '@social/contracts';
+import { checkText } from '../moderation/phrase-check';
 import { REVIEW_COLUMNS, shownToAll, toReview, visibleTo } from '../moderation/visibility';
 import { type Queryable, transaction } from '../shared/db';
 
@@ -188,10 +189,23 @@ export function createPostsStore(pool: Queryable): PostsStore {
           [accountId],
         );
         if ((used.rows[0] as { n: number }).n >= dailyLimit) return { kind: 'limit' } as const;
+        // A text that matches the phrase list is held for staff. The text stays as written.
+        const hold = checkText(`${input.title}\n${input.body}`);
         const inserted = await client.query(
-          `INSERT INTO connect.posts (place_key, author_id, posted_by, topic, title, body)
-           VALUES ($1, $2, $2, $3, $4, $5) RETURNING id`,
-          [placeKey, accountId, input.topic, input.title, input.body],
+          `INSERT INTO connect.posts (place_key, author_id, posted_by, topic, title, body,
+                                      review_state, review_reason, hold_classes, review_at)
+           VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $6::text IS NULL THEN NULL ELSE now() END)
+           RETURNING id`,
+          [
+            placeKey,
+            accountId,
+            input.topic,
+            input.title,
+            input.body,
+            hold.held ? 'under_review' : null,
+            hold.notice,
+            hold.held ? hold.classes : null,
+          ],
         );
         const id = (inserted.rows[0] as { id: string }).id;
         const post = await one(
@@ -205,10 +219,15 @@ export function createPostsStore(pool: Queryable): PostsStore {
     },
 
     async edit(accountId, postId, input, windowMinutes) {
+      const hold = checkText([input.title, input.body].filter(Boolean).join('\n'));
       const { rows } = await pool.query(
         `UPDATE connect.posts SET
             topic = COALESCE($3, topic), title = COALESCE($4, title), body = COALESCE($5, body),
-            edited_at = now()
+            edited_at = now(),
+            review_state = CASE WHEN $7::boolean THEN 'under_review' ELSE review_state END,
+            review_reason = CASE WHEN $7::boolean THEN $8 ELSE review_reason END,
+            hold_classes = CASE WHEN $7::boolean THEN $9::text[] ELSE hold_classes END,
+            review_at = CASE WHEN $7::boolean THEN now() ELSE review_at END
           WHERE id = $2 AND author_id = $1 AND deleted_at IS NULL
             AND created_at > now() - make_interval(mins => $6)
         RETURNING id`,
@@ -219,6 +238,9 @@ export function createPostsStore(pool: Queryable): PostsStore {
           input.title ?? null,
           input.body ?? null,
           windowMinutes,
+          hold.held,
+          hold.notice,
+          hold.held ? hold.classes : null,
         ],
       );
       if (rows.length > 0) {

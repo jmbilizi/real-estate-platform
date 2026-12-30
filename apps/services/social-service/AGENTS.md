@@ -32,6 +32,14 @@ No gateway route reaches the service yet. Each page ticket adds its own route.
   with the live router.
 - **An account-service outage is 503, never "signed out".** Handle `kind: 'unavailable'` in each use
   of the introspection client. `requireRole` does this for staff routes.
+- **Hidden content has one rule.** `visibleTo` and `shownToAll` in `src/moderation/visibility.ts`
+  decide who reads content under review. Every query of `connect.posts` or `connect.replies` that
+  returns text or a count uses them.
+- **The phrase list is data.** `src/moderation/phrases/housing-phrases.json` is versioned. Raise
+  `version` on each change and add a true match and a false match to `phrase-check.spec.ts`. The
+  list holds housing phrases only. It never edits text and it does not catch every violation.
+- **`connect.moderation_decisions` is append-only.** A trigger refuses UPDATE and DELETE. Only the
+  functions `erase_decisions_of` and `purge_decision_text` pass.
 - Wrap an async handler in `asyncRoute`. Express 4 does not await it.
 
 ## Database
