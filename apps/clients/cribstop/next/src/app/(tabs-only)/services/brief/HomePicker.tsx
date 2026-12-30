@@ -18,7 +18,7 @@ function useSavedCards() {
     .flatMap((h) => (h.listingId ? [h.listingId] : []))
     .slice(0, MAX_SAVED);
   return useQuery({
-    queryKey: ['services-brief', 'saved', signedIn, signedIn ? '' : localIds.join(',')],
+    queryKey: ['services-brief', 'saved', user?.email ?? '', signedIn ? '' : localIds.join(',')],
     enabled: !sessionLoading,
     queryFn: async ({ signal }): Promise<ListingCardRow[]> => {
       if (signedIn) {
