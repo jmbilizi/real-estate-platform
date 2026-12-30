@@ -124,4 +124,29 @@ describe('members', () => {
       caller = ACCOUNT;
     }
   });
+
+  it('erases after a join in flight, so the join cannot bring the member back', async () => {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [ACCOUNT]);
+      await client.query('INSERT INTO connect.members (account_id) VALUES ($1)', [ACCOUNT]);
+      let done = false;
+      const erase = app
+        .delete(`/internal/account/${ACCOUNT}/data`)
+        .set('X-Internal-Key', 'k'.repeat(40))
+        .then((res) => {
+          done = true;
+          return res;
+        });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(done).toBe(false);
+      await client.query('COMMIT');
+      expect((await erase).body).toEqual({ connect: 1 });
+    } finally {
+      client.release();
+    }
+    const left = await pool.query('SELECT 1 FROM connect.members WHERE account_id = $1', [ACCOUNT]);
+    expect(left.rows).toHaveLength(0);
+  });
 });
