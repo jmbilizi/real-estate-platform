@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   createPostRequestSchema,
   createReplyRequestSchema,
+  decisionRequestSchema,
+  decisionResponseSchema,
   editPostRequestSchema,
   errorBodySchema,
   feedResponseSchema,
@@ -10,6 +12,7 @@ import {
   joinGroupRequestSchema,
   memberResponseSchema,
   postSchema,
+  queueResponseSchema,
   repliesResponseSchema,
   replySchema,
   reportRequestSchema,
@@ -208,7 +211,7 @@ export function toOpenApiDocument(): OpenApiDocument {
         },
         post: {
           summary:
-            'Replies to a post. Needs CONNECT_POSTING_ENABLED, a joined place and a public name.',
+            'Replies to a post. Needs CONNECT_POSTING_ENABLED, a joined group and a public name.',
           parameters: [POST_ID],
           requestBody: body('CreateReplyRequest'),
           responses: {
@@ -270,6 +273,38 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/connect/moderation/queue': {
+        get: {
+          summary:
+            'Content under review, housing discrimination first, then oldest first. Staff only: Admin, SuperAdmin, Moderator.',
+          parameters: [
+            { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } },
+            { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0 } },
+          ],
+          responses: { '200': json('QueueResponse'), ...ERRORS },
+        },
+      },
+      '/connect/moderation/{kind}/{id}/decision': {
+        post: {
+          summary:
+            'Restores or removes content under review. The first decision stands: a second call returns it. Staff only.',
+          parameters: [
+            {
+              name: 'kind',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', enum: ['post', 'reply'] },
+            },
+            { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
+          ],
+          requestBody: body('DecisionRequest'),
+          responses: {
+            '200': json('DecisionResponse'),
+            '403': ERROR_RESPONSE('Not staff, or the content or a report is the caller own.'),
+            ...ERRORS,
+          },
+        },
+      },
     },
     components: {
       schemas: {
@@ -282,6 +317,9 @@ export function toOpenApiDocument(): OpenApiDocument {
         JoinGroupRequest: schema(joinGroupRequestSchema),
         Post: schema(postSchema),
         Reply: schema(replySchema),
+        QueueResponse: schema(queueResponseSchema),
+        DecisionRequest: schema(decisionRequestSchema),
+        DecisionResponse: schema(decisionResponseSchema),
         ReportRequest: schema(reportRequestSchema),
         ReportResponse: schema(reportResponseSchema),
         RepliesResponse: schema(repliesResponseSchema),

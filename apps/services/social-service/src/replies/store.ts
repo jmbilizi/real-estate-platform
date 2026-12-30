@@ -43,7 +43,7 @@ export interface RepliesStore {
 interface ReplyRow {
   id: string;
   post_id: string;
-  body: string;
+  body: string | null;
   author_name: string | null;
   created_at: string;
   edited_at: string | null;
@@ -64,7 +64,7 @@ const FROM = 'FROM connect.replies r LEFT JOIN connect.members m ON m.account_id
 const toReply = (row: ReplyRow): Reply => ({
   id: row.id,
   postId: row.post_id,
-  body: row.body,
+  body: row.body ?? '',
   authorName: row.author_name,
   createdAt: row.created_at,
   editedAt: row.edited_at,
@@ -96,7 +96,8 @@ export function createRepliesStore(pool: Queryable): RepliesStore {
       const at = cursor === null ? null : decodeCursor(cursor);
       const { rows } = await pool.query(
         `SELECT ${COLUMNS} ${FROM}
-          WHERE r.post_id = $2 AND r.deleted_at IS NULL AND ${visibleTo('r', '$1')}
+          WHERE r.post_id = $2 AND ${visibleTo('r', '$1')}
+            AND (r.deleted_at IS NULL OR (r.review_state = 'removed' AND r.author_id = $1))
             AND ($3::timestamptz IS NULL OR (r.created_at, r.id) > ($3::timestamptz, $4::uuid))
           ORDER BY r.created_at, r.id LIMIT $5`,
         [viewer, postId, at?.[0] ?? null, at?.[1] ?? null, limit + 1],
