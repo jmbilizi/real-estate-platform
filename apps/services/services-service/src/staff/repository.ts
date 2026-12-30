@@ -118,7 +118,8 @@ async function withLockedProfile(
 }
 
 /**
- * publish and request_changes need `submitted`. unpublish needs a public profile. A change that
+ * publish and request_changes need `submitted`. unpublish needs a public profile. It also ends a
+ * pending submission: the owner edits and submits again. A change that
  * waits keeps the last approved copy public until `publish` or `unpublish`.
  */
 export function decide(

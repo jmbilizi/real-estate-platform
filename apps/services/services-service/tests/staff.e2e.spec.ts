@@ -133,6 +133,11 @@ describe('staff review on a real database', () => {
     expect((await api.get(`/staff/profiles/${id}`).set(staff)).body.isPublic).toBe(false);
   });
 
+  it('answers 200 for a limit that is not a whole number', async () => {
+    expect((await api.get('/staff/profiles/submitted?limit=1.5').set(staff)).status).toBe(200);
+    expect((await api.get('/staff/profiles/submitted?limit=abc').set(staff)).status).toBe(200);
+  });
+
   it('refuses a decision that does not fit the state', async () => {
     const id = await submitted();
     expect((await decide(id, 'unpublish')).status).toBe(409);

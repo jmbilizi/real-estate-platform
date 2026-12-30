@@ -44,7 +44,7 @@ export function createStaffRouter({ pool, introspection }: StaffRouterDeps): Rou
     '/staff/profiles/submitted',
     staff,
     asyncRoute(async (req, res) => {
-      const limit = Math.min(Math.max(Number(req.query['limit'] ?? 50) || 50, 1), 100);
+      const limit = Math.min(Math.max(Math.trunc(Number(req.query['limit'] ?? 50)) || 50, 1), 100);
       return res.status(200).json({ items: await listSubmitted(pool, limit) });
     }),
   );
