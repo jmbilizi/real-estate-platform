@@ -140,6 +140,12 @@ describe('posts routes', () => {
       expect(store.create).toHaveBeenCalledWith(ACCOUNT, 'md|bethesda|woodmont', INPUT, 5);
     });
 
+    it('answers 403 when the account left or was erased while the post was written', async () => {
+      const { app } = setup({ create: { kind: 'not-member' } });
+      const response = await app.post(`/connect/groups/${KEY}/posts`).send(INPUT);
+      expect(response.status).toBe(403);
+    });
+
     it('answers 403 posting_closed for a create and an edit when the setting is off', async () => {
       delete process.env['CONNECT_POSTING_ENABLED'];
       const { app } = setup();
