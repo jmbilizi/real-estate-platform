@@ -44,8 +44,9 @@ async function findCity(
   city: string,
   state: string,
 ): Promise<PlaceLookup> {
-  const words = city.trim().split(/\s+/);
-  const queries = [city.trim(), words[0] as string].filter(
+  const spoken = city.replace(/-/g, ' ').trim();
+  const words = spoken.split(/\s+/);
+  const queries = [spoken, words[0] as string].filter(
     (q, i, all) => q.length >= 2 && all.indexOf(q) === i,
   );
   for (const q of queries) {
@@ -68,6 +69,8 @@ async function findCity(
         s.state.toLowerCase() === state &&
         slug(s.name) === slug(city),
     );
+    // The key is the listing slug, so one city has one key and one group.
+    if (hit && slug(hit.name as string) !== city) return { kind: 'unknown' };
     if (hit) {
       return {
         kind: 'found',

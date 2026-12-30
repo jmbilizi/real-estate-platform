@@ -29,7 +29,7 @@ export function createGroupsRouter(deps: Deps): Router {
     }),
   );
 
-  /** One group with its open topics. A city or neighborhood nobody joined answers without a row. */
+  /** One group with its open topics. A closed group has none, because nobody can post there. A city or neighborhood nobody joined answers without a row. */
   router.get(
     '/connect/groups/:groupKey',
     asyncRoute(async (req, res) => {
@@ -49,7 +49,10 @@ export function createGroupsRouter(deps: Deps): Router {
       } else {
         return res.status(404).json(NOT_FOUND_BODY);
       }
-      const body: GroupDetail = { ...group, topics: await deps.topics.list(group.kind) };
+      const body: GroupDetail = {
+        ...group,
+        topics: group.open ? await deps.topics.list(group.kind) : [],
+      };
       return res.set('Cache-Control', 'public, max-age=60').status(200).json(body);
     }),
   );

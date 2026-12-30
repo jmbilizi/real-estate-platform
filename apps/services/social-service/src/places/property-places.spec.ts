@@ -64,7 +64,7 @@ describe('property place directory', () => {
       .spyOn(global, 'fetch')
       .mockResolvedValueOnce(new Response(JSON.stringify(suggestions([]))))
       .mockResolvedValueOnce(new Response(JSON.stringify(suggestions(['Mt. Airy']))));
-    expect(await directory.lookup('md|mt airy')).toMatchObject({ kind: 'found' });
+    expect(await directory.lookup('md|mt-airy')).toMatchObject({ kind: 'found' });
     expect(new URL(String(fetched.mock.calls[1]?.[0])).searchParams.get('q')).toBe('mt');
   });
 
@@ -75,6 +75,15 @@ describe('property place directory', () => {
       suggestions: [{ kind: 'city', name: 'Bethesda', city: 'Bethesda', state: 'VA' }],
     });
     expect(await directory.lookup('md|bethesda')).toEqual({ kind: 'unknown' });
+  });
+
+  it('answers unknown for a city key that is not the listing slug', async () => {
+    for (const key of ['md|baltimore-', 'md|baltimore!', 'md|Baltimore', 'md|-baltimore']) {
+      answer(200, suggestions(['Baltimore']));
+      expect(await directory.lookup(key)).toEqual({ kind: 'unknown' });
+    }
+    answer(200, suggestions(['Baltimore']));
+    expect(await directory.lookup('md|baltimore')).toMatchObject({ kind: 'found' });
   });
 
   it('answers unknown for a key that no row matches or that cannot parse', async () => {

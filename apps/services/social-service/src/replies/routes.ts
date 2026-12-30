@@ -102,6 +102,7 @@ export function createRepliesRouter(deps: RepliesDeps): Router {
         parsed.data.body,
         envInt('CONNECT_REPLIES_PER_DAY', 30),
       );
+      if (result.kind === 'not-member') return res.status(403).json(NOT_MEMBER);
       if (result.kind === 'limit') return res.status(429).json(DAILY_LIMIT);
       return res.status(201).json(result.reply);
     }),
@@ -128,10 +129,10 @@ export function createRepliesRouter(deps: RepliesDeps): Router {
     }),
   );
 
+  // No `open` here: an author can always delete their own reply, also when posting is off.
   router.delete(
     '/connect/replies/:replyId',
     signedIn,
-    open,
     asyncRoute(async (req, res) => {
       const replyId = req.params['replyId'];
       if (!isId(replyId)) return res.status(404).json(NOT_FOUND_BODY);
