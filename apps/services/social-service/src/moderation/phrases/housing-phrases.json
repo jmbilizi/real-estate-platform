@@ -28,7 +28,8 @@
     "political affiliation (DC)",
     "sealed eviction record (DC)",
     "place of residence or business (DC)",
-    "homeless status (DC)"
+    "homeless status (DC)",
+    "status as a victim of an intrafamily offense (DC)"
   ],
   "classes": [
     {
@@ -42,7 +43,9 @@
         "no {racePl}",
         "{racePl} {refuse}",
         "no minorities",
-        "minorities {refuse}"
+        "minorities {refuse}",
+        "{racePl} preferred",
+        "asian|hispanic|latino|latina|arab|african|mexican|negro|caucasian only"
       ]
     },
     {
@@ -54,7 +57,8 @@
         "no {faithPl}",
         "no|not|only|prefer|want|seeking {faithAdj} ~ {people}",
         "{faithPl} {refuse}",
-        "{faithAdj} ~ {people} only"
+        "{faithAdj} ~ {people} only",
+        "{faithAdj} only"
       ]
     },
     {
@@ -63,10 +67,12 @@
       "sources": ["fha", "md", "dc", "va"],
       "phrases": [
         "{sexAdj} only",
-        "no {sexAdj}",
         "no|not|only|prefer|want|seeking {sexAdj} ~ {people}",
         "{sexAdj} ~ {people} preferred",
-        "{sexAdj} {refuse}"
+        "{sexAdj} {refuse}",
+        "no {sexAdj}",
+        "only {sexAdj}",
+        "{sexAdj} preferred"
       ]
     },
     {
@@ -74,16 +80,17 @@
       "label": "Disability",
       "sources": ["fha", "md", "dc", "va"],
       "phrases": [
-        "no|not disabled|handicapped|crippled|retarded|blind|deaf|wheelchair ~ {people}",
-        "no disabled|handicapped|crippled|retarded|blind|deaf",
+        "no|not disabled|handicapped|crippled|retarded|blind|deaf|wheelchair {people}",
         "no mentally ill",
+        "no mentally ill {people}",
+        "no wheelchair(s)",
         "able bodied ~ {people} only",
         "able bodied only",
-        "not suitable|suited|appropriate for disabled|handicapped|wheelchair ~ {people}",
-        "disabled|handicapped|blind|deaf|wheelchair ~ {people} {refuse}",
+        "not suitable|suited|appropriate for disabled|handicapped|wheelchair {people}",
+        "disabled|handicapped|blind|deaf|wheelchair {people} {refuse}",
         "no service animal(s)|dog(s)",
         "no emotional support animal(s)|dog(s)",
-        "no|not mentally ill ~ {people}"
+        "no assistance animal(s)|dog(s)"
       ]
     },
     {
@@ -99,7 +106,12 @@
         "childless ~ {people}",
         "child|kid|children free ~ building|community|complex|apartment|home|house|living",
         "famil(y|ies) with {child} {refuse}",
-        "no pregnant woman|women"
+        "no pregnant woman|women",
+        "no minors",
+        "no famil(y|ies)",
+        "no couple(s)",
+        "couple(s) only",
+        "single(s) only"
       ]
     },
     {
@@ -116,7 +128,10 @@
         "no non english speaker(s)",
         "{people} must be us|american citizen(s)",
         "american|us citizen(s) only",
-        "native born citizen(s) only"
+        "native born citizen(s) only",
+        "no illegal|undocumented immigrant(s)|alien(s)",
+        "no illegals|undocumented",
+        "no illegal|undocumented {people}"
       ]
     },
     {
@@ -140,8 +155,10 @@
         "no|not|only senior(s)|elderly|older|younger|student(s)|millennial(s)|boomer(s) ~ {people}",
         "no seniors|elderly|students|millennials|boomers",
         "senior(s)|elderly|student(s)|millennial(s) only",
-        "young|older people|professionals only",
-        "no young|old|older|elderly people"
+        "no young|old|older|elderly people",
+        "young|older|senior(s)|elderly|student(s) {people} only",
+        "young|older|senior(s)|elderly {people} preferred",
+        "young professional(s)|people only"
       ]
     },
     {
@@ -150,7 +167,7 @@
       "sources": ["md", "dc"],
       "phrases": [
         "married|unmarried|single|divorced|widowed couple(s)|people|person(s) only",
-        "no|not unmarried|single|divorced|widowed|unwed ~ {people}",
+        "no|not unmarried|single|divorced|widowed|unwed {peopleNoFamily}",
         "no|not unmarried|single|divorced|widowed|unwed mother(s)|father(s)|parent(s)",
         "no cohabiting|unmarried couple(s)"
       ]
@@ -164,7 +181,6 @@
         "no section eight",
         "no voucher(s)|hcv",
         "no housing choice voucher(s)",
-        "no rental assistance|housing assistance|subsidy|subsidies|welfare|ssi|ssdi|tanf|subsidized",
         "section 8 {refuse}",
         "section eight {refuse}",
         "voucher(s)|hcv|welfare|subsidized {refuse}",
@@ -174,7 +190,14 @@
         "no {people} on welfare|assistance|vouchers|subsidy|subsidies",
         "no {people} on section 8",
         "no {people} with vouchers|hcv",
-        "no government assistance|aid|benefit(s)"
+        "no government assistance|aid|benefit(s)",
+        "no welfare|subsidy|subsidies|subsidized|ssi|ssdi|tanf",
+        "no rental|housing|government assistance",
+        "no sec 8",
+        "no section8",
+        "no sec8",
+        "section8|sec8 {refuse}",
+        "sec 8 {refuse}"
       ]
     },
     {
@@ -182,9 +205,9 @@
       "label": "Military or veteran status (MD, VA)",
       "sources": ["md", "va"],
       "phrases": [
-        "no veteran(s)|vet(s)|soldier(s)|servicemember(s)|military ~ {people}",
-        "no veteran(s)|soldier(s)|military",
-        "veteran(s)|soldier(s)|military ~ {people} {refuse}"
+        "no veteran(s)|soldier(s)",
+        "no veteran(s)|soldier(s)|military {people}",
+        "veteran(s)|soldier(s)|military {people} {refuse}"
       ]
     }
   ],
@@ -288,10 +311,11 @@
     "people": "tenant(s)|renter(s)|buyer(s)|famil(y|ies)|neighbor(s)|people|person(s)|couple(s)|resident(s)|occupant(s)|folk(s)|applicant(s)|roommate(s)|user(s)",
     "refuse": "need not apply;not welcome;not allowed;not accepted;not considered;not wanted",
     "raceAdj": "white|black|asian|hispanic|latino|latina|latinx|arab|african|mexican|chinese|indian|korean|vietnamese|negro|caucasian|colored",
-    "racePl": "whites|blacks|asians|hispanics|latinos|latinas|arabs|africans|mexicans|chinese|negroes|caucasians",
+    "racePl": "whites|blacks|asians|hispanics|latinos|latinas|arabs|africans|mexicans|negroes|caucasians",
     "faithAdj": "christian|catholic|muslim|jewish|hindu|buddhist|mormon|sikh|atheist",
     "faithPl": "christians|catholics|muslims|jews|hindus|buddhists|mormons|sikhs|atheists",
-    "sexAdj": "male|female|men|women|man|woman|lady|ladies|girl(s)|boy(s)|guy(s)",
-    "child": "kid(s)|child|children|baby|babies|toddler(s)|minor(s)"
+    "sexAdj": "male(s)|female(s)|men|women|lady|ladies|girl(s)|boy(s)|guy(s)",
+    "child": "kid(s)|child|children|baby|babies|toddler(s)",
+    "peopleNoFamily": "tenant(s)|renter(s)|buyer(s)|neighbor(s)|people|person(s)|couple(s)|resident(s)|occupant(s)|folk(s)|applicant(s)|roommate(s)|user(s)"
   }
 }

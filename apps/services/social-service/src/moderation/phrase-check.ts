@@ -8,7 +8,7 @@ export const PERSONAL_CLASSES = [
 ] as const;
 
 export const HOUSING_NOTICE =
-  'Staff check this text before others see it. It may state a preference or a limit on who can live somewhere. Housing law does not allow that. Your text is unchanged. Staff decide.';
+  'Staff check this text before others see it. Some words may read as a preference or a limit on who can live somewhere. Fair housing law limits that kind of statement. Your text is unchanged. Staff decide.';
 export const PERSONAL_NOTICE =
   'Staff check this text before others see it. It may hold a phone number, an email address, or a street address with a name. This protects the privacy of people. Your text is unchanged. Staff decide.';
 

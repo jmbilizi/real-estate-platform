@@ -43,7 +43,9 @@ describe('phrase hold', () => {
   const feedOf = async (viewer: string): Promise<{ id: string; review: unknown }[]> =>
     (await app.get(`${url}/posts`).set(...as(viewer))).body.posts;
   const queue = async (): Promise<{ id: string; holdClasses: string[]; housing: boolean }[]> =>
-    (await app.get('/connect/moderation/queue').set(...as(MOD))).body.items;
+    (await app.get('/connect/moderation/queue').set(...as(MOD))).body.items.filter(
+      (item: { place: { placeKey: string } }) => item.place.placeKey === PLACE,
+    );
 
   beforeAll(async () => {
     process.env['CONNECT_POSTING_ENABLED'] = 'true';

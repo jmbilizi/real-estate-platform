@@ -68,6 +68,25 @@ describe('true matches: housing statements', () => {
     ['No seniors', 'age'],
     ['No single mothers', 'marital_status'],
     ['No veterans', 'military_status'],
+    ['No welfare', 'source_of_income'],
+    ['no subsidy', 'source_of_income'],
+    ['No rental assistance', 'source_of_income'],
+    ['No Sec 8', 'source_of_income'],
+    ['Section8 not accepted', 'source_of_income'],
+    ['Males only', 'sex_gender'],
+    ['No females', 'sex_gender'],
+    ['Only women', 'sex_gender'],
+    ['No illegal immigrants', 'national_origin'],
+    ['No undocumented tenants', 'national_origin'],
+    ['No families', 'familial_status'],
+    ['Couples only', 'familial_status'],
+    ['Asian only', 'race_color'],
+    ['Whites preferred', 'race_color'],
+    ['Christian only', 'religion'],
+    ['No assistance animals', 'disability'],
+    ['No wheelchairs', 'disability'],
+    ['Young professionals only', 'age'],
+    ['No minors', 'familial_status'],
   ])('holds "%s" as %s', (text, expected) => {
     expect(classesOf(text)).toContain(expected);
     expect(checkText(text).notice).toBe(HOUSING_NOTICE);
@@ -119,6 +138,16 @@ describe('false matches: questions and neutral text must pass', () => {
     'No parking on Sundays.',
     'English muffins at the bakery on the corner.',
     'Welcome, new neighbors!',
+    'No disabled access to the second floor.',
+    'No handicapped parking on this street.',
+    'There are no blind spots for residents in the garage.',
+    'No minor repairs needed.',
+    'No single-family homes on this block.',
+    'No Chinese takeout nearby, any tips?',
+    'No man made noise at night.',
+    'No military discount at the store.',
+    'No vet nearby?',
+    'Is the unit A B or C?',
   ])('passes "%s"', (text) => {
     expect(checkText(text)).toEqual({ held: false, classes: [], notice: null });
   });
