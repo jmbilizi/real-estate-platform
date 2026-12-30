@@ -16,3 +16,14 @@ export const topicsResponseSchema = z.object({
   topics: z.array(topicInfoSchema).describe('Open topics, in order.'),
 });
 export type TopicsResponse = z.infer<typeof topicsResponseSchema>;
+
+/** One group with the topics a post in it may use. */
+export const groupDetailSchema = z.object({
+  groupKey: z.string(),
+  kind: groupKindSchema,
+  name: z.string(),
+  summary: z.string(),
+  open: z.boolean(),
+  topics: z.array(topicInfoSchema).describe('Open topics that this group kind uses, in order.'),
+});
+export type GroupDetail = z.infer<typeof groupDetailSchema>;

@@ -26,7 +26,8 @@ exports.up = (pgm) => {
       ('buying-renting-questions', 'Buying and renting questions', 40,
        ARRAY['city', 'neighborhood', 'professional', 'topic']),
       ('recommendations', 'Recommendations', 50,
-       ARRAY['city', 'neighborhood', 'professional', 'topic'])`);
+       ARRAY['city', 'neighborhood', 'professional', 'topic'])
+    ON CONFLICT (slug) DO NOTHING`);
 };
 
 exports.down = (pgm) => {
