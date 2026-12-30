@@ -123,7 +123,14 @@ async function main([direction = 'up'] = []) {
   }
 }
 
-module.exports = { LOCK_ID, MAX_ATTEMPTS, connectionConfig, isTransientStartupFailure, main, withRetry };
+module.exports = {
+  LOCK_ID,
+  MAX_ATTEMPTS,
+  connectionConfig,
+  isTransientStartupFailure,
+  main,
+  withRetry,
+};
 
 if (require.main === module) {
   main(process.argv.slice(2)).catch((error) => {

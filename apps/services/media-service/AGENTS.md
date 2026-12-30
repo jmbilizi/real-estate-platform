@@ -9,23 +9,23 @@ tickets add them (#1220, #1221).
 
 ## Layout
 
-| Path                    | Contents                                            |
-| ----------------------- | --------------------------------------------------- |
-| `src/shared/`           | Pool, env helpers, error boundary                   |
-| `src/account-erasure/`  | `DELETE /internal/account/:accountId/data`          |
-| `src/openapi/`          | `/openapi.json`, generated from `@media/contracts` |
-| `db/migrations/`        | Migrations of schema `media`                      |
-| `migrate.js`            | Migration entry point. Not in the webpack bundle    |
-| `libs/media-contracts` | Wire contract. See its `AGENTS.md`                  |
+| Path                   | Contents                                           |
+| ---------------------- | -------------------------------------------------- |
+| `src/shared/`          | Pool, env helpers, error boundary                  |
+| `src/account-erasure/` | `DELETE /internal/account/:accountId/data`         |
+| `src/openapi/`         | `/openapi.json`, generated from `@media/contracts` |
+| `db/migrations/`       | Migrations of schema `media`                       |
+| `migrate.js`           | Migration entry point. Not in the webpack bundle   |
+| `libs/media-contracts` | Wire contract. See its `AGENTS.md`                 |
 
 ## Rules
 
 - **The service owns schema `media` only.** `src/schema-boundary.spec.ts` fails when code or a
   migration names another schema.
-- **Name the schema in every runtime query** (`media.media_files`). The search path of the pool holds
-  no schema. In a migration the search path is `media`.
-- **`pgmigrations` is in schema `media`.** Name a file `<milliseconds>_<name>.js`. A new number
-  must be above the highest number in the directory.
+- **Name the schema in every runtime query** (`media.media_files`). The search path of the pool
+  holds no schema. In a migration the search path is `media`.
+- **`pgmigrations` is in schema `media`.** Name a file `<milliseconds>_<name>.js`. A new number must
+  be above the highest number in the directory.
 - **Use `gen_random_uuid()`.** The `uuid-ossp` functions are in `public`, which a migration does not
   search.
 - **Erasure marks rows `deleting` and never deletes them.** The row holds the storage key. A later
