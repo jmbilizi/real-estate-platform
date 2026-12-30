@@ -45,13 +45,36 @@ describe('property place directory', () => {
     expect(new URL(String(fetched.mock.calls[1]?.[0])).searchParams.get('offset')).toBe('100');
   });
 
-  it('finds a city when its listings hold a neighborhood', async () => {
-    answer(200, { results: [{ key: 'md|bethesda|x', name: 'X', city: 'Bethesda', state: 'MD' }] });
+  const suggestions = (names: string[]): { suggestions: unknown[] } => ({
+    suggestions: names.map((name) => ({ kind: 'city', name, city: name, state: 'MD' })),
+  });
+
+  it('finds a city that holds no neighborhood', async () => {
+    const fetched = answer(200, suggestions(['Bethesda']));
     expect(await directory.lookup('md|bethesda')).toEqual({
       kind: 'found',
       placeKind: 'city',
       label: 'Bethesda, MD',
     });
+    expect(new URL(String(fetched.mock.calls[0]?.[0])).pathname).toBe('/listings/suggest');
+  });
+
+  it('reads again with the first word when the full name misses', async () => {
+    const fetched = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify(suggestions([]))))
+      .mockResolvedValueOnce(new Response(JSON.stringify(suggestions(['Mt. Airy']))));
+    expect(await directory.lookup('md|mt airy')).toMatchObject({ kind: 'found' });
+    expect(new URL(String(fetched.mock.calls[1]?.[0])).searchParams.get('q')).toBe('mt');
+  });
+
+  it('answers unknown for a city of another state or name', async () => {
+    answer(200, suggestions(['Bethesda Heights']));
+    expect(await directory.lookup('md|bethesda')).toEqual({ kind: 'unknown' });
+    answer(200, {
+      suggestions: [{ kind: 'city', name: 'Bethesda', city: 'Bethesda', state: 'VA' }],
+    });
+    expect(await directory.lookup('md|bethesda')).toEqual({ kind: 'unknown' });
   });
 
   it('answers unknown for a key that no row matches or that cannot parse', async () => {
