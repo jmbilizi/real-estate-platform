@@ -117,6 +117,18 @@ export const EMPTY_DRAFT: BriefDraft = {
   notes: '',
 };
 
+function isFact(f: unknown): f is BriefFact {
+  const v = f as Partial<BriefFact> | null;
+  return (
+    typeof v === 'object' &&
+    v !== null &&
+    typeof v.key === 'string' &&
+    typeof v.label === 'string' &&
+    typeof v.value === 'string' &&
+    typeof v.fromListing === 'boolean'
+  );
+}
+
 const storageKey = (categoryId: string) => `cribstop.services-brief.${categoryId}`;
 
 /** Session storage only. Nothing goes to a server. */
@@ -128,7 +140,7 @@ export function loadDraft(categoryId: string): BriefDraft {
     return {
       homeId: typeof parsed.homeId === 'string' ? parsed.homeId : null,
       address: typeof parsed.address === 'string' ? parsed.address : '',
-      facts: Array.isArray(parsed.facts) ? parsed.facts : null,
+      facts: Array.isArray(parsed.facts) ? parsed.facts.filter(isFact) : null,
       answers:
         parsed.answers && typeof parsed.answers === 'object'
           ? Object.fromEntries(

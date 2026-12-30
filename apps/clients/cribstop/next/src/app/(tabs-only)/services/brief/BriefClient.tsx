@@ -132,6 +132,7 @@ function Brief({ categoryId }: { categoryId: string }) {
     clearDraft(categoryId);
     setDraft(EMPTY_DRAFT);
     router.replace(`/services/brief?category=${categoryId}`, { scroll: false });
+    titleRef.current?.focus();
   };
 
   const sourceInfo = mapped ? { source: mapped.source, isSample: mapped.isSample } : null;
