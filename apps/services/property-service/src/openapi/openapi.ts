@@ -20,6 +20,12 @@ import {
   errorBodySchema,
   homeFeedRequestSchema,
   homeFeedResponseSchema,
+  homePlanCreateRequestSchema,
+  homePlanListSchema,
+  homePlanPatchRequestSchema,
+  homePlanSchema,
+  homePlanTaskCreateRequestSchema,
+  homePlanTaskPatchRequestSchema,
   idSchema,
   leadMessageRequestSchema,
   leadMessageSchema,
@@ -153,6 +159,12 @@ function componentSchemas() {
   registry.add(leadMessageSchema, { id: 'LeadMessage' });
   registry.add(leadMessageRequestSchema, { id: 'LeadMessageRequest' });
   registry.add(savedStateSchema, { id: 'SavedState' });
+  registry.add(homePlanCreateRequestSchema, { id: 'HomePlanCreateRequest' });
+  registry.add(homePlanPatchRequestSchema, { id: 'HomePlanPatchRequest' });
+  registry.add(homePlanTaskCreateRequestSchema, { id: 'HomePlanTaskCreateRequest' });
+  registry.add(homePlanTaskPatchRequestSchema, { id: 'HomePlanTaskPatchRequest' });
+  registry.add(homePlanSchema, { id: 'HomePlan' });
+  registry.add(homePlanListSchema, { id: 'HomePlanList' });
   registry.add(lookingForRequestSchema, { id: 'LookingForRequest' });
   registry.add(lookingForSchema, { id: 'LookingFor' });
   registry.add(lookingForListSchema, { id: 'LookingForList' });
@@ -222,6 +234,38 @@ const unauthenticatedResponse = {
   content: {
     'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } },
   },
+};
+
+/** The move plan routes (#1092) share these. Another account's plan reads as the same 404. */
+const planNotFoundResponse = {
+  description:
+    'No such plan for this account (`not_found`). Another account’s plan reads the same.',
+  content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } } },
+};
+const planBadRequestResponse = {
+  description: 'An unknown or invalid field (`invalid_request`).',
+  content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } } },
+};
+const planOk = (description: string) => ({
+  description,
+  content: { 'application/json': { schema: { $ref: '#/components/schemas/HomePlan' } } },
+});
+const planBody = (name: string) => ({
+  required: true,
+  content: { 'application/json': { schema: { $ref: `#/components/schemas/${name}` } } },
+});
+const planPath = (name: string) => ({
+  name,
+  in: 'path',
+  required: true,
+  schema: { type: 'string' },
+});
+const planErrors = {
+  '400': planBadRequestResponse,
+  '401': unauthenticatedResponse,
+  '404': planNotFoundResponse,
+  '503': unavailableResponse,
+  '500': serverErrorResponse,
 };
 
 const forbiddenResponse = {
@@ -1000,6 +1044,100 @@ export function toOpenApiDocument() {
             },
             '500': serverErrorResponse,
           },
+        },
+      },
+      '/home-plans': {
+        get: {
+          operationId: 'listHomePlans',
+          summary: 'The move plans of the signed-in account',
+          description:
+            'Requires sign-in. Returns only the calling account’s plans, newest change first. ' +
+            'The tasks of a plan come from rows that staff keep, by stage, buy or rent, and the ' +
+            'state of the home. The response is `private, no-store`.',
+          responses: {
+            '200': {
+              description: 'The plans of the account.',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/HomePlanList' } },
+              },
+            },
+            '401': unauthenticatedResponse,
+            '503': unavailableResponse,
+            '500': serverErrorResponse,
+          },
+        },
+        post: {
+          operationId: 'createHomePlan',
+          summary: 'Start the plan for a home',
+          description:
+            'Requires sign-in. The home must be saved by the account or hold a request of the ' +
+            'account, else the answer is 404. One plan exists for each account and home. A ' +
+            'repeat call returns the plan that exists (200) and keeps its intent.',
+          requestBody: planBody('HomePlanCreateRequest'),
+          responses: {
+            '200': planOk('The plan existed.'),
+            '201': planOk('The plan was created.'),
+            ...planErrors,
+          },
+        },
+      },
+      '/home-plans/{id}': {
+        get: {
+          operationId: 'getHomePlan',
+          summary: 'One move plan',
+          description: 'Requires sign-in.',
+          parameters: [planPath('id')],
+          responses: { '200': planOk('The plan.'), ...planErrors },
+        },
+        patch: {
+          operationId: 'patchHomePlan',
+          summary: 'Set the stage or the move date',
+          description:
+            'Requires sign-in. `stage` sets a stage by hand. `null` clears it. `moveDate` is one ' +
+            'date or `null`.',
+          parameters: [planPath('id')],
+          requestBody: planBody('HomePlanPatchRequest'),
+          responses: { '200': planOk('The plan after the change.'), ...planErrors },
+        },
+      },
+      '/home-plans/{id}/tasks': {
+        post: {
+          operationId: 'addHomePlanTask',
+          summary: 'Add a task to a plan',
+          description:
+            'Requires sign-in. The task belongs to the plan. A plan holds a limited number of ' +
+            'added tasks (409). `stage` defaults to the stage of the plan.',
+          parameters: [planPath('id')],
+          requestBody: planBody('HomePlanTaskCreateRequest'),
+          responses: {
+            '201': planOk('The plan with the new task.'),
+            '409': {
+              description: 'The plan holds the most added tasks (`conflict`).',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } },
+              },
+            },
+            ...planErrors,
+          },
+        },
+      },
+      '/home-plans/{id}/tasks/{taskId}': {
+        patch: {
+          operationId: 'patchHomePlanTask',
+          summary: 'Check or hide a task',
+          description:
+            'Requires sign-in. `taskId` is a template task id or the id of an added task.',
+          parameters: [planPath('id'), planPath('taskId')],
+          requestBody: planBody('HomePlanTaskPatchRequest'),
+          responses: { '200': planOk('The plan after the change.'), ...planErrors },
+        },
+        delete: {
+          operationId: 'deleteHomePlanTask',
+          summary: 'Remove a task that the user added',
+          description:
+            'Requires sign-in. A template task cannot be removed. Hide it with the patch route.',
+          parameters: [planPath('id'), planPath('taskId')],
+          responses: { '200': planOk('The plan after the change.'), ...planErrors },
         },
       },
       '/looking-for': {
