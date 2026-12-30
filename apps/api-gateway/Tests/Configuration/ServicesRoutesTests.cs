@@ -20,6 +20,11 @@ namespace ApiGateway.Tests.Configuration
             "PUT",
         ];
 
+        private static readonly string[] GetOnly =
+        [
+            "GET",
+        ];
+
         private static readonly string[] PostOnly =
         [
             "POST",
@@ -29,6 +34,10 @@ namespace ApiGateway.Tests.Configuration
         {
             { "/services/profiles/me", GetAndPut, "/profiles/me" },
             { "/services/profiles/me/submit", PostOnly, "/profiles/me/submit" },
+            { "/services/staff/profiles/submitted", GetOnly, "/staff/profiles/submitted" },
+            { "/services/staff/profiles/{id}", GetOnly, "/staff/profiles/{id}" },
+            { "/services/staff/profiles/{id}/decision", PostOnly, "/staff/profiles/{id}/decision" },
+            { "/services/staff/profiles/{id}/license-check", PostOnly, "/staff/profiles/{id}/license-check" },
         };
 
         [Theory]
@@ -43,6 +52,16 @@ namespace ApiGateway.Tests.Configuration
             ((int?)route["DownstreamHostAndPorts"]![0]!["Port"]).Should().Be(3004);
             ((bool?)route["RateLimitOptions"]!["EnableRateLimiting"]).Should().BeTrue();
             route["FileCacheOptions"].Should().BeNull();
+        }
+
+        [Fact]
+        public void TheQueueRoute_OutranksTheOneProfileRoute()
+        {
+            // "submitted" also matches {id}. Ocelot takes the higher priority first.
+            var queue = Routes().Single(r => (string?)r["UpstreamPathTemplate"] == "/services/staff/profiles/submitted");
+            var one = Routes().Single(r => (string?)r["UpstreamPathTemplate"] == "/services/staff/profiles/{id}");
+
+            ((int)queue["Priority"]!).Should().BeGreaterThan((int)one["Priority"]!);
         }
 
         [Fact]

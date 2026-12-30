@@ -41,3 +41,9 @@ it('sends an expired session through the refresh route once', async () => {
   await expect(AdminLayout({ children: 'inside' })).rejects.toThrow('NEXT_REDIRECT');
   expect(redirect).toHaveBeenCalledWith('/api/staff/refresh');
 });
+
+it('links to the provider review', async () => {
+  gate.mockResolvedValue({ roles: ['Moderator'], canRefresh: false });
+  const tree = await AdminLayout({ children: 'inside' });
+  expect(JSON.stringify(tree)).toContain('/admin/providers');
+});
