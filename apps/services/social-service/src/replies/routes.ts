@@ -52,7 +52,10 @@ export function createRepliesRouter(deps: RepliesDeps): Router {
     signedIn,
     asyncRoute(async (req, res) => {
       const postId = req.params['postId'];
-      if (!isId(postId) || (await deps.store.post(postId as string)) === null) {
+      if (
+        !isId(postId) ||
+        (await deps.store.post(postId as string, callerOf(res).accountId)) === null
+      ) {
         return res.status(404).json(NOT_FOUND_BODY);
       }
       const cursor = typeof req.query['cursor'] === 'string' ? req.query['cursor'] : null;
@@ -78,7 +81,9 @@ export function createRepliesRouter(deps: RepliesDeps): Router {
     open,
     asyncRoute(async (req, res) => {
       const postId = req.params['postId'];
-      const post = isId(postId) ? await deps.store.post(postId as string) : null;
+      const post = isId(postId)
+        ? await deps.store.post(postId as string, callerOf(res).accountId)
+        : null;
       if (post === null || !post.open) return res.status(404).json(NOT_FOUND_BODY);
       const parsed = createReplyRequestSchema.safeParse(req.body);
       if (!parsed.success) return res.status(400).json(INVALID_REQUEST_BODY);

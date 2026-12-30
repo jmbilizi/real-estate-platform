@@ -12,6 +12,8 @@ import {
   postSchema,
   repliesResponseSchema,
   replySchema,
+  reportRequestSchema,
+  reportResponseSchema,
   topicsResponseSchema,
   updateMemberRequestSchema,
 } from '@social/contracts';
@@ -240,6 +242,34 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/connect/posts/{postId}/report': {
+        post: {
+          summary:
+            'Reports a post for one reason. Three accounts, or one housing discrimination report, hide it until staff decide.',
+          parameters: [POST_ID],
+          requestBody: body('ReportRequest'),
+          responses: {
+            '201': json('ReportResponse'),
+            '403': ERROR_RESPONSE('The email is not confirmed, or the content is the caller own.'),
+            '409': ERROR_RESPONSE('The caller already reported it.'),
+            ...ERRORS,
+          },
+        },
+      },
+      '/connect/replies/{replyId}/report': {
+        post: {
+          summary:
+            'Reports a reply for one reason. Three accounts, or one housing discrimination report, hide it until staff decide.',
+          parameters: [REPLY_ID],
+          requestBody: body('ReportRequest'),
+          responses: {
+            '201': json('ReportResponse'),
+            '403': ERROR_RESPONSE('The email is not confirmed, or the content is the caller own.'),
+            '409': ERROR_RESPONSE('The caller already reported it.'),
+            ...ERRORS,
+          },
+        },
+      },
     },
     components: {
       schemas: {
@@ -252,6 +282,8 @@ export function toOpenApiDocument(): OpenApiDocument {
         JoinGroupRequest: schema(joinGroupRequestSchema),
         Post: schema(postSchema),
         Reply: schema(replySchema),
+        ReportRequest: schema(reportRequestSchema),
+        ReportResponse: schema(reportResponseSchema),
         RepliesResponse: schema(repliesResponseSchema),
         CreateReplyRequest: schema(createReplyRequestSchema),
         FeedResponse: schema(feedResponseSchema),

@@ -1,5 +1,6 @@
 import type { Reply } from '@social/contracts';
 import { decodeCursor } from '../posts/store';
+import { REVIEW_COLUMNS, toReview, visibleTo } from '../moderation/visibility';
 import { type Queryable, transaction } from '../shared/db';
 
 export interface RepliesPage {
@@ -18,7 +19,10 @@ export type ReplyEditResult =
 
 export interface RepliesStore {
   /** The group of a post that takes replies. Null for an unknown post. `open` is false for a removed post, `groupOpen` for a closed group. */
-  post(postId: string): Promise<{ groupKey: string; open: boolean; groupOpen: boolean } | null>;
+  post(
+    postId: string,
+    viewer: string,
+  ): Promise<{ groupKey: string; open: boolean; groupOpen: boolean } | null>;
   list(postId: string, viewer: string, cursor: string | null, limit: number): Promise<RepliesPage>;
   create(
     accountId: string,
@@ -44,6 +48,8 @@ interface ReplyRow {
   created_at: string;
   edited_at: string | null;
   mine: boolean;
+  review_state: string | null;
+  review_reason: string | null;
 }
 
 /** UTC text with microseconds, so a cursor compares equal to the stored value. */
@@ -51,7 +57,8 @@ const TS = (column: string): string =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
 const COLUMNS = `r.id, r.post_id, r.body, m.public_name AS author_name,
-  ${TS('r.created_at')} AS created_at, ${TS('r.edited_at')} AS edited_at, (r.author_id = $1) AS mine`;
+  ${TS('r.created_at')} AS created_at, ${TS('r.edited_at')} AS edited_at, (r.author_id = $1) AS mine,
+  ${REVIEW_COLUMNS('r')}`;
 const FROM = 'FROM connect.replies r LEFT JOIN connect.members m ON m.account_id = r.author_id';
 
 const toReply = (row: ReplyRow): Reply => ({
@@ -62,6 +69,7 @@ const toReply = (row: ReplyRow): Reply => ({
   createdAt: row.created_at,
   editedAt: row.edited_at,
   mine: row.mine,
+  review: toReview(row),
 });
 
 export function createRepliesStore(pool: Queryable): RepliesStore {
@@ -71,11 +79,12 @@ export function createRepliesStore(pool: Queryable): RepliesStore {
   }
 
   return {
-    async post(postId) {
+    async post(postId, viewer) {
       const { rows } = await pool.query(
         `SELECT p.group_key, p.deleted_at IS NULL AS open, g.is_open AS group_open
-           FROM connect.posts p JOIN connect.groups g ON g.group_key = p.group_key WHERE p.id = $1`,
-        [postId],
+           FROM connect.posts p JOIN connect.groups g ON g.group_key = p.group_key
+          WHERE p.id = $1 AND ${visibleTo('p', '$2')}`,
+        [postId, viewer],
       );
       const row = rows[0] as { group_key: string; open: boolean; group_open: boolean } | undefined;
       return row === undefined
@@ -87,7 +96,7 @@ export function createRepliesStore(pool: Queryable): RepliesStore {
       const at = cursor === null ? null : decodeCursor(cursor);
       const { rows } = await pool.query(
         `SELECT ${COLUMNS} ${FROM}
-          WHERE r.post_id = $2 AND r.deleted_at IS NULL
+          WHERE r.post_id = $2 AND r.deleted_at IS NULL AND ${visibleTo('r', '$1')}
             AND ($3::timestamptz IS NULL OR (r.created_at, r.id) > ($3::timestamptz, $4::uuid))
           ORDER BY r.created_at, r.id LIMIT $5`,
         [viewer, postId, at?.[0] ?? null, at?.[1] ?? null, limit + 1],
@@ -153,7 +162,8 @@ export function createRepliesStore(pool: Queryable): RepliesStore {
 
     async remove(accountId, replyId) {
       const { rows } = await pool.query(
-        `UPDATE connect.replies SET deleted_at = now(), author_id = NULL, body = NULL
+        `UPDATE connect.replies SET deleted_at = now(), author_id = NULL, body = NULL,
+                review_state = NULLIF(review_state, 'under_review')
           WHERE id = $2 AND author_id = $1 AND deleted_at IS NULL RETURNING id`,
         [accountId, replyId],
       );

@@ -5,6 +5,8 @@ import { createRepliesRouter } from './replies/routes';
 import { createRepliesStore, type RepliesStore } from './replies/store';
 import { createPostsRouter } from './posts/routes';
 import { createPostsStore, type PostsStore } from './posts/store';
+import { createModerationRouter } from './moderation/routes';
+import { createReportsStore, type ReportsStore } from './moderation/reports';
 import { createGroupsRouter } from './groups/routes';
 import { createGroupsStore, type GroupsStore } from './groups/store';
 import { createTopicsRouter } from './topics/routes';
@@ -34,6 +36,7 @@ export interface CreateAppOptions {
   membersStore?: MembersStore;
   postsStore?: PostsStore;
   repliesStore?: RepliesStore;
+  reportsStore?: ReportsStore;
   groupsStore?: GroupsStore;
   topicsStore?: TopicsStore;
 }
@@ -110,6 +113,13 @@ export function createApp(options: CreateAppOptions): Express {
       store: postsStore,
       topics: topicsStore,
       places,
+      introspection: options.introspection ?? introspectionClientFromEnv(),
+    }),
+  );
+
+  app.use(
+    createModerationRouter({
+      reports: options.reportsStore ?? createReportsStore(pool),
       introspection: options.introspection ?? introspectionClientFromEnv(),
     }),
   );

@@ -11,17 +11,22 @@ export async function eraseAccount(pool: Queryable, accountId: string): Promise<
     // A post stays as a removed post, so its replies keep their place.
     await client.query(
       `UPDATE connect.posts SET deleted_at = COALESCE(deleted_at, now()), author_id = NULL,
-              posted_by = NULL, title = NULL, body = NULL
+              posted_by = NULL, title = NULL, body = NULL,
+              review_state = NULLIF(review_state, 'under_review')
         WHERE author_id = $1 OR posted_by = $1`,
       [accountId],
     );
     // The replies of other people stay.
     await client.query(
       `UPDATE connect.replies SET deleted_at = COALESCE(deleted_at, now()), author_id = NULL,
-              posted_by = NULL, body = NULL
+              posted_by = NULL, body = NULL,
+              review_state = NULLIF(review_state, 'under_review')
         WHERE author_id = $1 OR posted_by = $1`,
       [accountId],
     );
+    await client.query('UPDATE connect.reports SET reporter_id = NULL WHERE reporter_id = $1', [
+      accountId,
+    ]);
     const { rows } = await client.query(
       'DELETE FROM connect.members WHERE account_id = $1 RETURNING account_id',
       [accountId],
