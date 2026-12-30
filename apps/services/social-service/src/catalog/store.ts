@@ -97,7 +97,7 @@ const groupValues = (g: StaffGroup): object => ({
   summary: g.summary,
   sortOrder: g.sortOrder,
   open: g.open,
-  ...(g.revision === 1 ? { kind: g.kind } : {}),
+  kind: g.kind,
 });
 const topicValues = (t: StaffTopic): object => ({
   name: t.name,
