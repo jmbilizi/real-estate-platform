@@ -43,7 +43,8 @@ exports.up = (pgm) => {
       ('first-time-buyers', 'topic', 'First-Time Buyers',
        'Questions and tips for people who buy a first home.', 30),
       ('landlords', 'professional', 'Landlords',
-       'For landlords. Share how you run rental homes and communities.', 40)`);
+       'For landlords. Share how you run rental homes and communities.', 40)
+    ON CONFLICT (group_key) DO NOTHING`);
   pgm.createTable(
     { schema: 'connect', name: 'memberships' },
     {
