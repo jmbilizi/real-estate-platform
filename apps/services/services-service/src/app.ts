@@ -2,12 +2,19 @@ import express, { type Express } from 'express';
 import { NOT_FOUND_BODY } from '@services/contracts';
 import { createAccountErasureRouter } from './account-erasure/routes';
 import { toOpenApiDocument } from './openapi/openapi';
-import type { Queryable } from './shared/db';
+import { createProfileRouter } from './profiles/routes';
+import {
+  type IntrospectionClient,
+  introspectionClientFromEnv,
+} from './shared/account-introspection';
+import type { Database } from './shared/db';
 import { envInt } from './shared/env';
 import { errorBoundary } from './shared/error-boundary';
 
 export interface CreateAppOptions {
-  pool: Queryable;
+  pool: Database;
+  /** Defaults to the account-service client. */
+  introspection?: IntrospectionClient;
   /** The key for `/internal/*`. Defaults to `ACCOUNT_SERVICE_INTERNAL_KEY`. */
   internalKey?: () => string | undefined;
   readyTimeoutMs?: number;
@@ -16,7 +23,7 @@ export interface CreateAppOptions {
 const OPEN_API_DOCUMENT = toOpenApiDocument();
 
 /** Rejects after `timeoutMs`, so a hung connection fails the probe too. */
-async function checkDatabase(pool: Queryable, timeoutMs: number): Promise<void> {
+async function checkDatabase(pool: Database, timeoutMs: number): Promise<void> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => reject(new Error('Readiness check timed out.')), timeoutMs);
@@ -55,6 +62,8 @@ export function createApp(options: CreateAppOptions): Express {
     res.set('Cache-Control', 'public, max-age=300').status(200).json(OPEN_API_DOCUMENT);
   });
 
+  const introspection = options.introspection ?? introspectionClientFromEnv();
+  app.use(createProfileRouter({ pool, introspection }));
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
 
   app.use((_req, res) => {

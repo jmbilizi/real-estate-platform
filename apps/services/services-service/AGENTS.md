@@ -10,6 +10,7 @@ the image and the deploy wiring, switched off.
 
 | Path                      | Contents                                               |
 | ------------------------- | ------------------------------------------------------ |
+| `src/profiles/`           | Owner routes `/profiles/me` (#1078)                    |
 | `src/account-erasure/`    | `DELETE /internal/account/:accountId/data`             |
 | `src/erase-account.ts`    | Deletes the rows of one account from schema `services` |
 | `src/shared/`             | Pool, environment helpers, error boundary              |
@@ -36,6 +37,9 @@ the image and the deploy wiring, switched off.
   with the live router.
 - **An account-service outage is 503, never "signed out".** Handle `kind: 'unavailable'` in each use
   of the introspection client. `requireRole` does this for staff routes.
+- **A profile is locked while `submitted`.** The owner edits it after the staff decision. A
+  published profile goes back to `submitted` when the business name, about text, license or website
+  changes. `published` holds the public copy, and `draft` holds the working copy.
 - Wrap an async handler in `asyncRoute`. Express 4 does not await it.
 
 ## Database

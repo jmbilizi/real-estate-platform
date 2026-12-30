@@ -26,7 +26,12 @@ function routes(stack: Layer[]): string[] {
 }
 
 describe('/openapi.json', () => {
-  const app = createApp({ pool: { query: async () => ({ rows: [] }) } });
+  const app = createApp({
+    pool: {
+      query: async () => ({ rows: [] }),
+      connect: () => Promise.reject(new Error('unused')),
+    },
+  });
   const document = toOpenApiDocument();
 
   it('is served and takes its schemas from the contracts', async () => {

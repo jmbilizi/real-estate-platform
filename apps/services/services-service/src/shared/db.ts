@@ -6,6 +6,30 @@ export interface Queryable {
   query(sql: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
 }
 
+/** A pool that can also hand out one connection, for a transaction. */
+export interface Database extends Queryable {
+  connect(): Promise<Queryable & { release(): void }>;
+}
+
+/** Runs `work` in one transaction. A throw rolls it back. */
+export async function inTransaction<T>(
+  db: Database,
+  work: (client: Queryable) => Promise<T>,
+): Promise<T> {
+  const client = await db.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is not set. See .env.example.`);
