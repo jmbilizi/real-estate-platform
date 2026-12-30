@@ -11,6 +11,10 @@ export interface PlaceDirectory {
   lookup(placeKey: string): Promise<PlaceLookup>;
 }
 
+const PAGE_SIZE = 100;
+/** At most 1,000 neighborhoods of one city. A larger city is out of scope for now. */
+const MAX_PAGES = 10;
+
 interface NeighborhoodRow {
   key?: unknown;
   name?: unknown;
@@ -31,40 +35,39 @@ export function createPropertyPlaceDirectory(options: {
     async lookup(placeKey) {
       const parsed = parsePlaceKey(placeKey);
       if (parsed === null) return { kind: 'unknown' };
-      const url = new URL('/listings/neighborhoods', options.baseUrl);
-      url.searchParams.set('place', `${parsed.city}, ${parsed.state.toUpperCase()}`);
-      url.searchParams.set('minCount', '1');
-      url.searchParams.set('limit', '100');
       try {
-        const response = await fetch(url, { signal: AbortSignal.timeout(options.timeoutMs) });
-        if (response.status === 400) return { kind: 'unknown' };
-        if (!response.ok) {
-          console.warn(`Place lookup answered ${response.status}.`);
-          return { kind: 'unavailable' };
+        // A city can hold more neighborhoods than one page. Page until the key shows or the rows end.
+        for (let page = 0; page < MAX_PAGES; page++) {
+          const url = new URL('/listings/neighborhoods', options.baseUrl);
+          url.searchParams.set('place', `${parsed.city}, ${parsed.state.toUpperCase()}`);
+          url.searchParams.set('minCount', '1');
+          url.searchParams.set('limit', String(PAGE_SIZE));
+          url.searchParams.set('offset', String(page * PAGE_SIZE));
+          const response = await fetch(url, { signal: AbortSignal.timeout(options.timeoutMs) });
+          if (response.status === 400) return { kind: 'unknown' };
+          if (!response.ok) {
+            console.warn(`Place lookup answered ${response.status}.`);
+            return { kind: 'unavailable' };
+          }
+          const body = (await response.json()) as { results?: unknown; total?: unknown };
+          if (!Array.isArray(body.results)) return { kind: 'unavailable' };
+          const rows = (body.results as NeighborhoodRow[]).filter(
+            (row) => typeof row.city === 'string' && typeof row.name === 'string',
+          );
+          const state = parsed.state.toUpperCase();
+          const first = rows[0];
+          if (parsed.kind === 'city' && first !== undefined) {
+            return { kind: 'found', placeKind: 'city', label: `${first.city as string}, ${state}` };
+          }
+          const row = rows.find((candidate) => candidate.key === placeKey);
+          if (parsed.kind === 'neighborhood' && row !== undefined) {
+            const label = `${row.name as string}, ${row.city as string}`;
+            return { kind: 'found', placeKind: 'neighborhood', label };
+          }
+          const total = typeof body.total === 'number' ? body.total : 0;
+          if ((page + 1) * PAGE_SIZE >= total) break;
         }
-        const body = (await response.json()) as { results?: unknown };
-        if (!Array.isArray(body.results)) return { kind: 'unavailable' };
-        const rows = (body.results as NeighborhoodRow[]).filter(
-          (row) => typeof row.city === 'string' && typeof row.name === 'string',
-        );
-        if (parsed.kind === 'city') {
-          const row = rows[0];
-          return row === undefined
-            ? { kind: 'unknown' }
-            : {
-                kind: 'found',
-                placeKind: 'city',
-                label: `${row.city as string}, ${parsed.state.toUpperCase()}`,
-              };
-        }
-        const row = rows.find((candidate) => candidate.key === placeKey);
-        return row === undefined
-          ? { kind: 'unknown' }
-          : {
-              kind: 'found',
-              placeKind: 'neighborhood',
-              label: `${row.name as string}, ${row.city as string}`,
-            };
+        return { kind: 'unknown' };
       } catch (error) {
         console.warn('Place lookup failed.', error);
         return { kind: 'unavailable' };

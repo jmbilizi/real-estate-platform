@@ -24,6 +24,27 @@ describe('property place directory', () => {
     expect(url.searchParams.get('place')).toBe('bethesda, MD');
   });
 
+  it('pages until it finds a neighborhood past the first hundred', async () => {
+    const filler = Array.from({ length: 100 }, (_, i) => ({
+      key: `md|bethesda|n${i}`,
+      name: `N${i}`,
+      city: 'Bethesda',
+    }));
+    const fetched = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({ results: filler, total: 130 })))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            results: [{ key: 'md|bethesda|late', name: 'Late', city: 'Bethesda' }],
+            total: 130,
+          }),
+        ),
+      );
+    expect(await directory.lookup('md|bethesda|late')).toMatchObject({ kind: 'found' });
+    expect(new URL(String(fetched.mock.calls[1]?.[0])).searchParams.get('offset')).toBe('100');
+  });
+
   it('finds a city when its listings hold a neighborhood', async () => {
     answer(200, { results: [{ key: 'md|bethesda|x', name: 'X', city: 'Bethesda', state: 'MD' }] });
     expect(await directory.lookup('md|bethesda')).toEqual({
