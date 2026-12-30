@@ -11,14 +11,21 @@ describe('service categories on a real database', () => {
   const list = async (): Promise<{ slug: string; children: { slug: string }[] }[]> =>
     (await app.get('/services/categories')).body.categories;
 
-  it('serves the consumer-open categories of PRD 5.1 in order, with their work types', async () => {
+  it('serves the 13 categories of PRD 5.1 in order, with the work types of home maintenance', async () => {
     const visible = await list();
     expect(visible.map((row) => row.slug)).toEqual([
+      'buyer-seller-agents',
+      'mortgage-finance',
+      'real-estate-attorneys',
+      'home-inspectors',
+      'appraisers',
       'cleaning',
       'photographers-stagers',
       'contractors-renovations',
       'movers-logistics',
       'home-maintenance-repair',
+      'home-insurance-refinancing',
+      'property-tax-appeal-valuation',
       'explore-a-career',
     ]);
     const maintenance = visible.find((row) => row.slug === 'home-maintenance-repair');
@@ -33,12 +40,25 @@ describe('service categories on a real database', () => {
     ]);
   });
 
-  it('holds all 13 categories, and keeps the referral categories closed to consumers', async () => {
+  it('marks the settlement services, and opens no category to providers', async () => {
     const { rows } = await pool.query(
-      'SELECT count(*)::int AS roots, count(*) FILTER (WHERE open_for_consumers) AS open, ' +
-        'bool_or(open_for_providers) AS providers FROM services.service_categories WHERE parent_id IS NULL',
+      'SELECT array_agg(slug ORDER BY sort_order) FILTER (WHERE settlement_service) AS settlement, ' +
+        'bool_or(open_for_providers) AS providers FROM services.service_categories',
     );
-    expect(rows[0]).toEqual({ roots: 13, open: '6', providers: false });
+    expect(rows[0]).toEqual({
+      settlement: [
+        'buyer-seller-agents',
+        'mortgage-finance',
+        'real-estate-attorneys',
+        'home-inspectors',
+        'appraisers',
+        'home-insurance-refinancing',
+      ],
+      providers: false,
+    });
+    const body = (await app.get('/services/categories')).body.categories;
+    expect(body[1]).toMatchObject({ slug: 'mortgage-finance', settlementService: true });
+    expect(body[5]).toMatchObject({ slug: 'cleaning', settlementService: false });
   });
 
   it('sends a cache header and an ETag, and answers 304', async () => {

@@ -13,6 +13,7 @@ interface Row {
   parent_id: string | null;
   engagement_model: PublicCategory['engagementModel'];
   licence_rule: PublicCategory['licenceRule'];
+  settlement_service: boolean;
 }
 
 const toPublic = (row: Row): Omit<PublicCategory, 'children'> => ({
@@ -23,12 +24,14 @@ const toPublic = (row: Row): Omit<PublicCategory, 'children'> => ({
   icon: row.icon,
   engagementModel: row.engagement_model,
   licenceRule: row.licence_rule,
+  settlementService: row.settlement_service,
 });
 
 /** Categories that consumers can use, with their open children. A closed parent hides its children. */
 export async function listPublic(pool: Queryable): Promise<PublicCategory[]> {
   const { rows } = await pool.query(
-    `SELECT id, slug, name, summary, icon, parent_id, engagement_model, licence_rule
+    `SELECT id, slug, name, summary, icon, parent_id, engagement_model, licence_rule,
+       settlement_service
      FROM services.service_categories WHERE open_for_consumers ORDER BY sort_order, name, id`,
   );
   const all = rows as Row[];

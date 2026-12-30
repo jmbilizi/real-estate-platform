@@ -24,6 +24,8 @@ export const publicChildCategorySchema = z.object({
   icon: z.string(),
   engagementModel: engagementModelSchema,
   licenceRule: licenceRuleSchema,
+  /** The providers do or sell a real estate settlement service. A page shows the referral disclosure (RESPA). */
+  settlementService: z.boolean(),
 });
 export const publicCategorySchema = publicChildCategorySchema.extend({
   children: z.array(publicChildCategorySchema),
