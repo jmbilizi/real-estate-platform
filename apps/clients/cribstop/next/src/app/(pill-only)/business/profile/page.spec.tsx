@@ -7,9 +7,6 @@ import BusinessProfilePage from './page';
 const mockUser = { current: null as { email: string } | null };
 jest.mock('@/lib/context', () => ({ useApp: () => ({ user: mockUser.current }) }));
 jest.mock('@/lib/auth-modal', () => ({ openAuthModal: jest.fn() }));
-jest.mock('@/lib/where-suggest', () => ({
-  fetchWhereSuggestions: jest.fn().mockResolvedValue({ status: 'ok', suggestions: [] }),
-}));
 
 const profile = (patch: Partial<OwnerProfile> = {}): OwnerProfile => ({
   id: '0190a000-0000-7000-8000-000000000001',
