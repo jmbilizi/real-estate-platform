@@ -151,72 +151,55 @@ describe('getNeighborhoods', () => {
   });
 
   describe('source', () => {
-    it("reads listings directly, with the view's visibility predicate, for a scope-only request", async () => {
+    const statementFor = async (input: Record<string, unknown> = {}): Promise<string> => {
       const { client, captured } = fakeClient();
-
-      await getNeighborhoods(client, baseNeighborhoodsRequest);
-
-      const text = captured[0]?.text ?? '';
-      expect(text).toContain('FROM listings v');
-      expect(text).not.toContain('listing_search_v');
-      expect(text).toContain('v.deleted_at IS NULL');
-      expect(text).toContain('v.internet_display_allowed');
-      expect(text).toContain('v.consumer_status = ANY(');
-      expect(text).toContain('GROUP BY lower(v.state), lower(v.neighborhood), lower(v.city)');
-      expect(text).toContain('lower(v.neighborhood) <> lower(v.city)');
-      expect(text).toContain("v.neighborhood !~* '^NONE\\y'");
-    });
-
-    it('reads listing_search_v through the shared filter builder when another filter is set', async () => {
-      const { client, captured } = fakeClient();
-
-      await getNeighborhoods(client, { ...baseNeighborhoodsRequest, minPrice: 300000, beds: 2 });
-
-      const text = captured[0]?.text ?? '';
-      expect(text).toContain('FROM listing_search_v v');
-      expect(text).not.toContain('FROM listings v');
-      expect(text).toContain('v.price >= ');
-      expect(text).toContain('v.beds >= ');
-      expect(captured[0]?.values).toEqual(expect.arrayContaining([300000, 2]));
-    });
+      await getNeighborhoods(client, neighborhoodsRequestSchema.parse(input));
+      return captured[0]?.text ?? '';
+    };
+    const cardsOf = (text: string): string =>
+      text.slice(text.indexOf('cards AS MATERIALIZED'), text.indexOf('grouped AS'));
 
     it.each([
+      ['no filter', {}],
+      ['a place', { city: 'Frederick', state: 'MD' }],
+      ['price and beds', { minPrice: '300000', beds: '2' }],
       ['neighborhood', { neighborhood: 'Fishtown' }],
-      ['query', { query: 'loft' }],
-      ['boolean', { waterfront: true }],
-      ['amenities', { amenities: ['Waterfront'] as const }],
-    ])('selects the view for the %s filter', async (_name, extra) => {
-      const { client, captured } = fakeClient();
+      ['bounds (#558)', { bounds: '-77.07,38.79,-77.03,38.83' }],
+      ['amenities', { amenities: 'Waterfront' }],
+    ])('reads the light source of the search count, then collapses: %s', async (_name, input) => {
+      const cards = cardsOf(await statementFor(input));
 
-      await getNeighborhoods(client, { ...baseNeighborhoodsRequest, ...extra } as never);
-
-      expect(captured[0]?.text).toContain('FROM listing_search_v v');
+      expect(cards).toContain('FROM listings l');
+      expect(cards).not.toContain('listing_search_v');
+      expect(cards).toContain('l.deleted_at IS NULL');
+      expect(cards).toContain('l.internet_display_allowed');
+      expect(cards).toContain('OFFSET 0) v WHERE (NOT EXISTS');
     });
 
-    it('selects the view and ANDs the viewport for a bounds request (#558)', async () => {
-      const { client, captured } = fakeClient();
-
-      await getNeighborhoods(client, {
-        ...baseNeighborhoodsRequest,
-        bounds: { west: -77.07, south: 38.79, east: -77.03, north: 38.83 },
-      });
-
-      const text = captured[0]?.text ?? '';
-      expect(text).toContain('FROM listing_search_v v');
-      expect(text).toMatch(/v\.latitude BETWEEN/);
-      expect(captured[0]?.values).toEqual(expect.arrayContaining([38.79, 38.83, -77.07, -77.03]));
+    it('reads the text view for a text search, and the search view for a boundary', async () => {
+      expect(cardsOf(await statementFor({ query: 'loft' }))).toContain('listing_text_v v');
+      const boundary = '{"type":"Polygon","coordinates":[[[0,0],[0,1],[1,1],[0,0]]]}';
+      expect(cardsOf(await statementFor({ boundary }))).toContain('listing_search_v v');
     });
 
-    it('keeps the direct source when only empty or false filters are set', async () => {
-      const { client, captured } = fakeClient();
+    it('skips the collapse for sold records, which it never hides (#1068)', async () => {
+      const cards = cardsOf(await statementFor({ listingType: 'sold', state: 'MD' }));
+      expect(cards).not.toContain('NOT EXISTS');
+    });
 
-      await getNeighborhoods(client, {
-        ...baseNeighborhoodsRequest,
-        propertyType: [],
-        openHouse: false,
-      });
+    it.each([{}, { query: 'loft' }, { listingType: 'sold' }, { beds: '2' }])(
+      'drops noise names and city names inside the card filter: %j',
+      async (input) => {
+        const cards = cardsOf(await statementFor(input));
+        expect(cards).toContain("v.neighborhood !~* '^NONE\\y'");
+        expect(cards).toContain('lower(v.neighborhood) <> lower(v.city)');
+      },
+    );
 
-      expect(captured[0]?.text).toContain('FROM listings v');
+    it('reads the listings of the search once (#1102)', async () => {
+      const text = await statementFor({ city: 'Washington', state: 'DC' });
+      expect(text.match(/v\.neighborhood !~\* '\^NONE/g)).toHaveLength(1);
+      expect(text).toContain('GROUP BY k_state, k_name, k_city');
     });
   });
 
@@ -309,7 +292,7 @@ describe('getNeighborhoods', () => {
 
       const text = captured[0]?.text ?? '';
       expect(text).toContain('totals AS (SELECT count(*)::int AS group_total FROM matching)');
-      expect(text.indexOf('totals AS')).toBeLessThan(text.indexOf('OFFSET'));
+      expect(text.indexOf('totals AS')).toBeLessThan(text.indexOf('OFFSET $'));
     });
 
     it('answers an offset past the end with no rows and the exact total', async () => {
@@ -396,15 +379,19 @@ describe('getNeighborhoods', () => {
   });
 
   describe('masked addresses (#501)', () => {
-    it('reads the median of coordinates with address display allowed only, on the direct path', async () => {
+    it('reads only coordinates that the source masks on the address flag', async () => {
       const { client, captured } = fakeClient();
 
       await getNeighborhoods(client, baseNeighborhoodsRequest);
 
       const text = captured[0]?.text ?? '';
-      const geo = text.slice(text.indexOf('WITH pts AS'));
-      expect(geo).toContain('percentile_cont(0.5) WITHIN GROUP (ORDER BY ln)');
-      expect(geo.slice(0, geo.indexOf('med AS'))).toContain('v.address_display_allowed AND');
+      expect(text).toContain('CASE WHEN l.address_display_allowed THEN l.latitude END AS latitude');
+      expect(text).toContain(
+        'CASE WHEN l.address_display_allowed THEN l.longitude END AS longitude',
+      );
+      const groups = text.slice(text.indexOf('grouped AS'));
+      expect(groups).toContain('percentile_cont(0.5) WITHIN GROUP (ORDER BY ln)');
+      expect(groups).not.toMatch(/\bl\.(latitude|longitude)\b/);
     });
 
     it('excludes null, zero and out-of-range coordinates, and bounds only points near the median (#512)', async () => {
@@ -415,19 +402,9 @@ describe('getNeighborhoods', () => {
       const text = captured[0]?.text ?? '';
       expect(text).toContain('v.latitude <> 0 AND v.longitude <> 0');
       expect(text).toContain('abs(v.latitude) <= 90 AND abs(v.longitude) <= 180');
-      expect(text).toContain('abs(pts.la - med.lat) <= 0.25');
-      expect(text).toContain('abs(pts.ln - med.lng) <= 0.25');
+      expect(text).toContain('abs(c.la - m.lat) <= 0.25');
+      expect(text).toContain('abs(c.ln - m.lng) <= 0.25');
       expect(text).not.toMatch(/(min|max)[(]v[.]latitude[)]/);
-    });
-
-    it('reads only the view masked coordinates on the view path, never the unmasked flag column', async () => {
-      const { client, captured } = fakeClient();
-
-      await getNeighborhoods(client, { ...baseNeighborhoodsRequest, beds: 2 });
-
-      const text = captured[0]?.text ?? '';
-      expect(text).toContain('v.latitude <> 0 AND v.longitude <> 0');
-      expect(text).not.toContain('address_display_allowed');
     });
 
     it('reads centroid and bounds only for the groups of the page', async () => {
@@ -437,7 +414,7 @@ describe('getNeighborhoods', () => {
 
       const text = captured[0]?.text ?? '';
       expect(text.indexOf('LIMIT $')).toBeLessThan(text.indexOf('percentile_cont'));
-      expect(text).toContain('lower(v.neighborhood) = page.k_name');
+      expect(text).toContain('JOIN cards v USING (k_state, k_name, k_city)');
     });
   });
 
@@ -482,9 +459,9 @@ describe('getNeighborhoods', () => {
       await getNeighborhoods(client, baseNeighborhoodsRequest);
 
       const text = captured[0]?.text ?? '';
-      expect(text).toContain('(v.media_display_allowed OR m.retained_when_suppressed)');
+      expect(text).toContain('(l.media_display_allowed OR m.retained_when_suppressed)');
       expect(text).toContain('ORDER BY m.is_primary DESC, m.sort_order, m.id');
-      expect(text).toContain('ORDER BY v.listed_at DESC NULLS LAST, v.id DESC');
+      expect(text).toContain('array_agg(id ORDER BY listed_at DESC NULLS LAST, id DESC) AS ids');
     });
   });
 });

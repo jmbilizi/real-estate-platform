@@ -584,11 +584,15 @@ Services → Connect directions not covered above.
 
 Backed by a dedicated **services-service** (see Section 2). Core entities:
 
+- `service_categories` — the catalog of Section 5.1: name, summary, engagement model, work types,
+  licence rule, open or closed. Clients read it from the API and hold no copy.
 - `service_providers` — owner user/business, categories, verification status, `applicationStatus`
   (`pending_review` | `approved` | `rejected` — gates directory visibility independent of
   verification), service areas, credentials, ratings aggregate, mentor opt-in flag.
-- `service_listings` (packages) — provider offering: title, description, engagement model, pricing,
-  duration, inclusions.
+- `service_listings` — one service page of a provider in one category: title, description,
+  expertise, photos, place mode, approval status.
+- `service_offerings` (packages) — what a consumer books inside a listing: name, inclusions,
+  duration, price type and price.
 - `service_availability` — bookable slots/calendar per provider/listing.
 - `service_requests` — unified booking/lead/quote/mentorship record: consumer, provider, listing,
   engagement model (`booking` | `lead` | `quote` | `mentorship`), property reference (optional),
@@ -596,6 +600,8 @@ Backed by a dedicated **services-service** (see Section 2). Core entities:
 - `service_quotes` — quotes returned against a request (for the quote & project model).
 - `service_reviews` — completed-request-linked reviews and ratings.
 - Media (portfolios) referenced via the platform-wide `media_files` table (Section 9).
+
+Full data model and order of work: `docs/services-marketplace.md`.
 
 ### 5.9 Compliance
 
