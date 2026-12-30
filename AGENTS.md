@@ -26,9 +26,11 @@ guide.
 - `apps/services/multi-model-inference/AGENTS.md` — Multi-Model Inference Service
   (multi-model-inference)
 - `apps/services/property-service/AGENTS.md` — Property Service (property-service)
+- `apps/services/social-service/AGENTS.md` — Social Service (social-service)
 - `libs/event-contracts/AGENTS.md` — event-contracts (`@events/contracts`)
 - `libs/gateway-contracts/AGENTS.md` — gateway-contracts (`@cribstop/gateway-contracts`)
 - `libs/property-contracts/AGENTS.md` — property-contracts (`@cribstop/property-contracts`)
+- `libs/social-contracts/AGENTS.md` — social-contracts (`@social/contracts`)
 
 <!-- project-guides:end -->
 
