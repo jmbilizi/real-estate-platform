@@ -1,57 +1,12 @@
 'use client';
 
-import type { LucideIcon } from 'lucide-react';
-import {
-  Calculator,
-  Check,
-  ClipboardCheck,
-  Hammer,
-  Home,
-  Truck,
-  UserRound,
-  Wrench,
-} from 'lucide-react';
+import { Check, ClipboardList } from 'lucide-react';
 import { BRAND } from '@/lib/brand';
+import { SERVICE_CATEGORIES } from '@/lib/services/categories';
 import { useWaitlist } from '@/lib/useWaitlist';
 import type { WaitlistInterest } from '@/lib/api/waitlist';
 
 const PILLAR = BRAND.pillars.services;
-
-// Plain descriptions of what the product will do. No counts, ratings, names, fees or referral
-// terms: no provider network exists yet, and RESPA bars fee claims about settlement services.
-// The order follows the life cycle of buying or renting a home. Keep it.
-const WILL_INCLUDE: { icon: LucideIcon; title: string; body: string }[] = [
-  {
-    icon: UserRound,
-    title: 'Agents',
-    body: 'Find an agent for buying, selling or renting a home.',
-  },
-  {
-    icon: Calculator,
-    title: 'Lending',
-    body: 'Find lenders and mortgage brokers.',
-  },
-  {
-    icon: ClipboardCheck,
-    title: 'Home inspection',
-    body: 'Find inspectors for the home you plan to buy or sell.',
-  },
-  {
-    icon: Truck,
-    title: 'Moving',
-    body: 'Find movers and storage for a local or long-distance move.',
-  },
-  {
-    icon: Hammer,
-    title: 'Renovation',
-    body: 'Find contractors for repairs, remodels and yard work.',
-  },
-  {
-    icon: Wrench,
-    title: 'Home maintenance',
-    body: 'Find help for roofing, heating and cooling, plumbing and similar jobs.',
-  },
-];
 
 type Waitlist = ReturnType<typeof useWaitlist>;
 
@@ -102,29 +57,35 @@ export default function ServicesPage() {
       <section className="bg-gradient-to-b from-surface-soft to-white">
         <div className="page-gutter mx-auto max-w-6xl pb-2 pt-12 text-center sm:pt-16">
           <span className="mb-5 inline-flex items-center gap-2 rounded-full border border-brand/20 bg-brand-50 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-700">
-            <Home className="h-3.5 w-3.5" aria-hidden="true" />
+            <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
             Coming Soon
           </span>
           <h1 className="font-display text-3xl font-bold tracking-tight text-ink">
-            {BRAND.siteName} {PILLAR} is coming.
+            Ten kinds of home work.
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-lg text-ink-muted">
-            Soon you can find the professionals who help with a home, from the first showing to the
-            last repair. {PILLAR} is not open yet.
+            {PILLAR} will cover these jobs. {PILLAR} is not open yet.
+          </p>
+          <p className="mx-auto mt-3 max-w-2xl text-sm font-medium text-ink">
+            No professionals are listed yet.
           </p>
         </div>
       </section>
 
-      <section className="page-gutter mx-auto max-w-6xl py-10 sm:py-14">
-        <h2 className="sr-only">What {PILLAR} will include</h2>
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {WILL_INCLUDE.map(({ icon: Icon, title, body }) => (
-            <li key={title} className="rounded-lg border border-surface-border bg-white p-5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-50 text-brand">
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <h3 className="mt-4 text-base font-semibold text-ink">{title}</h3>
-              <p className="mt-1 text-sm text-ink-muted">{body}</p>
+      <section
+        aria-labelledby="services-categories-heading"
+        className="page-gutter mx-auto max-w-6xl py-10 sm:py-14"
+      >
+        <h2 id="services-categories-heading" className="sr-only">
+          Kinds of work
+        </h2>
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {SERVICE_CATEGORIES.map((c) => (
+            <li key={c.id}>
+              <div className="flex h-full flex-col rounded-lg border border-surface-border bg-white p-5">
+                <span className="text-base font-semibold text-ink">{c.label}</span>
+                <span className="mt-1 text-sm text-ink-muted">{c.summary}</span>
+              </div>
             </li>
           ))}
         </ul>
@@ -139,7 +100,8 @@ export default function ServicesPage() {
             Be the first to know
           </h2>
           <p className="mb-6 text-[15px] text-ink-muted">
-            Join the waitlist for early access to {PILLAR}. You need a {BRAND.siteName} account.
+            Join the waitlist to hear when professionals open on {PILLAR}. You need a{' '}
+            {BRAND.siteName} account.
           </p>
           <WaitlistButton
             waitlist={waitlist}
