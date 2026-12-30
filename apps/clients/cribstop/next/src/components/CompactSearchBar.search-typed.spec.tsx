@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import CompactSearchBar from './CompactSearchBar';
+import { clearWhereSuggestCache } from '@/lib/where-suggest';
 
 /**
  * #369: clicking Search with typed text that was never picked from the dropdown used to do
@@ -122,6 +123,66 @@ it('searches a typed street by geocoding it and routing to the street search pat
   await clickSearch();
 
   expect(mockPush).toHaveBeenCalledWith('/frederick-md/main-st/homes-for-sale');
+});
+
+describe('a typed street name (#1070)', () => {
+  const suggestion = (name: string, kind: string) => ({
+    kind,
+    name,
+    city: 'Kennett Square',
+    state: 'PA',
+  });
+  function mockSuggestions(suggestions: unknown[]) {
+    clearWhereSuggestCache();
+    const road = { type: 'road', address: { road: 'Main St', city: 'Etna', state_code: 'CA' } };
+    const place = {
+      type: 'town',
+      name: 'Kennett Square',
+      address: { town: 'Kennett Square', state_code: 'PA' },
+    };
+    global.fetch = jest.fn(async (url: string) => {
+      const body = String(url).startsWith('/api/listings/suggest')
+        ? { suggestions }
+        : [/kennett/i.test(String(url)) ? place : road];
+      return { ok: true, json: async () => body } as Response;
+    }) as unknown as typeof fetch;
+  }
+
+  it.each(['Main St', 'Park Rd', 'Main Street', 'Oak Avenue', 'Ashton Ct', 'H St NE'])(
+    'sends %s as search text and never geocodes it',
+    async (text) => {
+      mockUseApp.mockReturnValue(appValue(text));
+      mockSuggestions([suggestion(text, 'neighborhood')]);
+      render(<CompactSearchBar />);
+
+      await clickSearch();
+
+      expect(mockPush).toHaveBeenCalledWith(`/homes-for-sale?${new URLSearchParams({ q: text })}`);
+      expect(global.fetch).not.toHaveBeenCalledWith(expect.stringContaining('/api/geocode'));
+    },
+  );
+
+  it('sends the text from the mobile sheet too', async () => {
+    mockUseApp.mockReturnValue(appValue('Main St'));
+    mockSuggestions([]);
+    render(<CompactSearchBar mobileSheetMode onClose={jest.fn()} />);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /search homes/i }));
+    });
+
+    expect(mockPush).toHaveBeenCalledWith('/homes-for-sale?q=Main+St');
+  });
+
+  it('keeps a city that ends with a suffix word as a place', async () => {
+    mockUseApp.mockReturnValue(appValue('kennett square'));
+    mockSuggestions([suggestion('Kennett Square', 'city')]);
+    render(<CompactSearchBar />);
+
+    await clickSearch();
+
+    expect(mockPush).toHaveBeenCalledWith('/kennett-square-pa/homes-for-sale');
+  });
 });
 
 it('searches a typed city by geocoding it and routing to the city search path', async () => {
