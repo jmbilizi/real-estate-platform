@@ -160,3 +160,27 @@ describe('MyRequestsPage', () => {
     expect(screen.queryByText('From account A')).toBeNull();
   });
 });
+
+describe('messages link (#1165)', () => {
+  it('links an accepted request to its thread and shows the unread count', async () => {
+    answer([aRequest({ status: 'agent_accepted', unreadMessages: 2 })]);
+    renderWithClient(<MyRequestsPage />);
+    const link = await screen.findByRole('link', { name: /Messages/ });
+    expect(link).toHaveAttribute('href', '/account/requests/0190a000-0000-7000-8000-0000000000e1');
+    expect(link).toHaveTextContent('2 new');
+  });
+
+  it('shows no link on a closed request with no agent', async () => {
+    answer([aRequest({ status: 'closed' })]);
+    renderWithClient(<MyRequestsPage />);
+    await screen.findByText('This request is closed.');
+    expect(screen.queryByRole('link', { name: /Messages/ })).not.toBeInTheDocument();
+  });
+
+  it('shows no link before an agent accepts', async () => {
+    answer([aRequest({ status: 'finding_agent' })]);
+    renderWithClient(<MyRequestsPage />);
+    await screen.findByText('We are looking for an agent for your request.');
+    expect(screen.queryByRole('link', { name: /Messages/ })).not.toBeInTheDocument();
+  });
+});
