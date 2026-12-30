@@ -143,7 +143,7 @@ export function createPostsRouter(deps: PostsDeps): Router {
       const parsed = editPostRequestSchema.safeParse(req.body);
       if (!parsed.success) return res.status(400).json(INVALID_REQUEST_BODY);
       if (parsed.data.topic !== undefined) {
-        const group = await deps.store.groupOfPost(postId);
+        const group = await deps.store.groupOfPost(callerOf(res).accountId, postId);
         if (group === null) return res.status(404).json(NOT_FOUND_BODY);
         if ((await deps.topics.usable(parsed.data.topic, group.kind)) === null) {
           return res.status(400).json(BAD_TOPIC);
@@ -161,10 +161,10 @@ export function createPostsRouter(deps: PostsDeps): Router {
     }),
   );
 
+  // No `open` here: an author can always delete their own post, also when posting is off.
   router.delete(
     '/connect/posts/:postId',
     signedIn,
-    open,
     asyncRoute(async (req, res) => {
       const postId = req.params['postId'] ?? '';
       if (!ACCOUNT_ID_PATTERN.test(postId)) return res.status(404).json(NOT_FOUND_BODY);

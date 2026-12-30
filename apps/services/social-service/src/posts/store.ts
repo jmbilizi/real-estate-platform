@@ -18,7 +18,11 @@ export interface PostsStore {
   /** The group row with its count of visible posts. Null when no row exists yet. */
   group(groupKey: string): Promise<FeedGroup | null>;
   /** The group of a post, for the topic check of an edit. Null for an unknown post. */
-  groupOfPost(postId: string): Promise<Pick<FeedGroup, 'groupKey' | 'kind' | 'open'> | null>;
+  /** The group of a post the account wrote and may still edit. Null for any other post. */
+  groupOfPost(
+    accountId: string,
+    postId: string,
+  ): Promise<Pick<FeedGroup, 'groupKey' | 'kind' | 'open'> | null>;
   feed(groupKey: string, viewer: string, cursor: string | null, limit: number): Promise<FeedPage>;
   isMember(accountId: string, groupKey: string): Promise<boolean>;
   /** Undefined: the account is no member. Null: the member has no public name. */
@@ -138,11 +142,12 @@ export function createPostsStore(pool: Queryable): PostsStore {
           };
     },
 
-    async groupOfPost(postId) {
+    async groupOfPost(accountId, postId) {
       const { rows } = await pool.query(
         `SELECT g.group_key, g.kind, g.is_open FROM connect.posts p
-           JOIN connect.groups g ON g.group_key = p.group_key WHERE p.id = $1`,
-        [postId],
+           JOIN connect.groups g ON g.group_key = p.group_key
+          WHERE p.id = $2 AND p.author_id = $1 AND p.deleted_at IS NULL`,
+        [accountId, postId],
       );
       const row = rows[0] as
         | { group_key: string; kind: FeedGroup['kind']; is_open: boolean }

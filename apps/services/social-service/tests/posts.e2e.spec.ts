@@ -139,6 +139,25 @@ describe('posts', () => {
     expect((await app.get(`${url}/posts?cursor=garbage`)).status).toBe(400);
   });
 
+  it('hides a post from a topic edit by another account, and lets the author delete with posting off', async () => {
+    const made = await pool.query(
+      `INSERT INTO connect.posts (group_key, author_id, posted_by, topic, title, body)
+       VALUES ($1, $2, $2, 'moving-in', 'Mine', 'Text.') RETURNING id`,
+      [PLACE, AUTHOR],
+    );
+    const created = { body: made.rows[0] as { id: string } };
+    caller = READER;
+    const stranger = await app.patch(`/connect/posts/${created.body.id}`).send({ topic: 'nope' });
+    expect(stranger.status).toBe(404);
+    caller = AUTHOR;
+    delete process.env['CONNECT_POSTING_ENABLED'];
+    try {
+      expect((await app.delete(`/connect/posts/${created.body.id}`)).status).toBe(204);
+    } finally {
+      process.env['CONNECT_POSTING_ENABLED'] = 'true';
+    }
+  });
+
   it('erasure removes the author and the text from posts', async () => {
     const erase = await app
       .delete(`/internal/account/${AUTHOR}/data`)

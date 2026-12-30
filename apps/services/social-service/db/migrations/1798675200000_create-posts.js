@@ -28,6 +28,8 @@ exports.up = (pgm) => {
   );
   pgm.createIndex({ schema: 'connect', name: 'posts' }, ['group_key', 'last_activity_at', 'id']);
   pgm.createIndex({ schema: 'connect', name: 'posts' }, ['posted_by', 'created_at']);
+  // Account erasure filters on the author.
+  pgm.createIndex({ schema: 'connect', name: 'posts' }, ['author_id']);
 };
 
 exports.down = (pgm) => {
