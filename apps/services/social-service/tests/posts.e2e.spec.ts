@@ -24,11 +24,11 @@ describe('posts', () => {
       internalKey: () => 'k'.repeat(40),
     }),
   );
-  const url = `/connect/places/${encodeURIComponent(PLACE)}`;
+  const url = `/connect/groups/${encodeURIComponent(PLACE)}`;
   const clean = async (): Promise<void> => {
-    await pool.query('DELETE FROM connect.posts WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.posts WHERE group_key = $1', [PLACE]);
     await pool.query('DELETE FROM connect.members WHERE account_id IN ($1, $2)', [AUTHOR, READER]);
-    await pool.query('DELETE FROM connect.places WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.groups WHERE group_key = $1', [PLACE]);
   };
 
   beforeAll(async () => {
@@ -46,7 +46,12 @@ describe('posts', () => {
     const input = { topic: 'recommendations', title: 'Good plumber', body: 'Call Sam.' };
     const created = await app.post(`${url}/posts`).send(input);
     expect(created.status).toBe(201);
-    expect(created.body).toMatchObject({ authorName: 'Ann B.', mine: true, editedAt: null });
+    expect(created.body).toMatchObject({
+      authorName: 'Ann B.',
+      mine: true,
+      editedAt: null,
+      topic: { slug: 'recommendations', name: 'Recommendations' },
+    });
 
     const edited = await app.patch(`/connect/posts/${created.body.id}`).send({ title: 'Plumber' });
     expect(edited.body).toMatchObject({ title: 'Plumber', body: 'Call Sam.' });
@@ -54,14 +59,20 @@ describe('posts', () => {
 
     caller = READER;
     const read = await app.get(`${url}/posts`);
-    expect(read.body.place).toEqual({ label: 'Place, MD', postCount: 1 });
+    expect(read.body.group).toEqual({
+      groupKey: PLACE,
+      kind: 'city',
+      name: 'Place, MD',
+      open: true,
+      postCount: 1,
+    });
     expect(read.body.posts[0]).toMatchObject({ title: 'Plumber', mine: false });
     expect(JSON.stringify(read.body)).not.toContain(AUTHOR);
     expect((await app.delete(`/connect/posts/${created.body.id}`)).status).toBe(404);
 
     caller = '';
     const signedOut = await app.get(`${url}/posts`);
-    expect(signedOut.body).toMatchObject({ posts: [], place: { postCount: 1 } });
+    expect(signedOut.body).toMatchObject({ posts: [], group: { postCount: 1 } });
 
     caller = AUTHOR;
     expect((await app.delete(`/connect/posts/${created.body.id}`)).status).toBe(204);
@@ -82,7 +93,7 @@ describe('posts', () => {
   });
 
   it('pages the feed by newest activity with a stable cursor', async () => {
-    await pool.query('DELETE FROM connect.posts WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.posts WHERE group_key = $1', [PLACE]);
     for (const n of [1, 2, 3]) {
       const made = await app
         .post(`${url}/posts`)
@@ -100,7 +111,7 @@ describe('posts', () => {
   });
 
   it('stops at 5 posts a day', async () => {
-    await pool.query('DELETE FROM connect.posts WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.posts WHERE group_key = $1', [PLACE]);
     for (let i = 0; i < 5; i++) {
       expect(
         (await app.post(`${url}/posts`).send({ topic: 'local-notices', title: `P${i}`, body: 'x' }))
@@ -114,7 +125,7 @@ describe('posts', () => {
   });
 
   it('counts a deleted post toward the daily limit', async () => {
-    const { rows } = await pool.query('SELECT id FROM connect.posts WHERE place_key = $1 LIMIT 1', [
+    const { rows } = await pool.query('SELECT id FROM connect.posts WHERE group_key = $1 LIMIT 1', [
       PLACE,
     ]);
     expect((await app.delete(`/connect/posts/${(rows[0] as { id: string }).id}`)).status).toBe(204);
@@ -134,7 +145,7 @@ describe('posts', () => {
       .set('X-Internal-Key', 'k'.repeat(40));
     expect(erase.status).toBe(200);
     const { rows } = await pool.query(
-      'SELECT author_id, title, body FROM connect.posts WHERE place_key = $1',
+      'SELECT author_id, title, body FROM connect.posts WHERE group_key = $1',
       [PLACE],
     );
     expect(rows.length).toBeGreaterThan(0);
