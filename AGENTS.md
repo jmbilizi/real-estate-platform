@@ -119,6 +119,12 @@ guide.
     skaffold, and deploy-control. Everything is `"private": true`; internal dependencies are
     `workspace:*`.
 
+13. **Build a feature from the data up.** Business data lives in the service that owns it, and every
+    client reads it through the API. Never put a list of business objects in client code: a
+    category, a price, a plan, a rule. The page is the last step, not the first. Read the
+    `build-feature` skill before you plan, ticket, build or review a feature. `PRD.md` decides what
+    the product is. A ticket that departs from it needs a ruling of the stakeholder first.
+
 ## Writing Standard (ASD-STE100)
 
 Every agent writes in Simplified Technical English. The rules that matter most here:
