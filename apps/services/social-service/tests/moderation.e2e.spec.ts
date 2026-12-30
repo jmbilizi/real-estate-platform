@@ -176,4 +176,16 @@ describe('reports', () => {
     await app.delete(`/connect/posts/${postId}`).set(...as(AUTHOR));
     expect(await feedOf(OTHER)).toEqual([]);
   });
+
+  it('keeps the replies of others readable after the erasure of a hidden post author', async () => {
+    const postId = await post('Erased');
+    await reply(postId, OTHER);
+    await report(`/connect/posts/${postId}/report`, R1, 'housing_discrimination');
+    await app.delete(`/internal/account/${AUTHOR}/data`).set('X-Internal-Key', 'k'.repeat(40));
+    const feed = await feedOf(R2);
+    expect(feed.map((p) => p.id)).toEqual([postId]);
+    const list = await app.get(`/connect/posts/${postId}/replies`).set(...as(R2));
+    expect(list.status).toBe(200);
+    expect(list.body.replies).toHaveLength(1);
+  });
 });

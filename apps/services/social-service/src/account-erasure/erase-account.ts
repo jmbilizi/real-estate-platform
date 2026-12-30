@@ -8,14 +8,16 @@ export async function eraseAccount(pool: Queryable, accountId: string): Promise<
   // A post stays as a removed post, so its replies keep their place.
   await pool.query(
     `UPDATE connect.posts SET deleted_at = COALESCE(deleted_at, now()), author_id = NULL,
-            posted_by = NULL, title = NULL, body = NULL
+            posted_by = NULL, title = NULL, body = NULL,
+            review_state = NULLIF(review_state, 'under_review')
       WHERE author_id = $1 OR posted_by = $1`,
     [accountId],
   );
   // The replies of other people stay.
   await pool.query(
     `UPDATE connect.replies SET deleted_at = COALESCE(deleted_at, now()), author_id = NULL,
-            posted_by = NULL, body = NULL
+            posted_by = NULL, body = NULL,
+            review_state = NULLIF(review_state, 'under_review')
       WHERE author_id = $1 OR posted_by = $1`,
     [accountId],
   );
