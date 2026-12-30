@@ -32,6 +32,11 @@ No gateway route reaches the service yet. Each page ticket adds its own route.
   with the live router.
 - **An account-service outage is 503, never "signed out".** Handle `kind: 'unavailable'` in each use
   of the introspection client. `requireRole` does this for staff routes.
+- **A group is a row in `connect.groups`.** The kinds are `city`, `neighborhood`, `professional` and
+  `topic`. A city or neighborhood key is the place key of the listing data and holds `|`. Its row
+  starts at the first confirmed join. A professional or topic key is a slug. It must already be a
+  row, and an unknown slug is 404 with no call to property-service. A closed group takes no new join
+  and no new post. Reads still work. Never add a group in code. Staff add groups and topics.
 - **Hidden content has one rule.** `visibleTo` and `shownToAll` in `src/moderation/visibility.ts`
   decide who reads content under review. Every query of `connect.posts` or `connect.replies` that
   returns text or a count uses them.

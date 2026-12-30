@@ -7,7 +7,9 @@ import {
   editPostRequestSchema,
   errorBodySchema,
   feedResponseSchema,
-  joinPlaceRequestSchema,
+  groupDetailSchema,
+  groupsResponseSchema,
+  joinGroupRequestSchema,
   memberResponseSchema,
   postSchema,
   queueResponseSchema,
@@ -15,6 +17,7 @@ import {
   replySchema,
   reportRequestSchema,
   reportResponseSchema,
+  topicsResponseSchema,
   updateMemberRequestSchema,
 } from '@social/contracts';
 
@@ -28,11 +31,12 @@ export interface OpenApiDocument {
 /** `unrepresentable` keeps its default (throw), so a bad schema fails a test, not a reader. */
 const schema = (value: z.ZodType): unknown => z.toJSONSchema(value, { target: 'openapi-3.0' });
 
-const PLACE_KEY = {
-  name: 'placeKey',
+const GROUP_KEY = {
+  name: 'groupKey',
   in: 'path',
   required: true,
-  description: 'URL-encoded place key: `state|city` or `state|city|neighborhood`, lower case.',
+  description:
+    'URL-encoded group key. A city or neighborhood uses the place key `state|city` or `state|city|neighborhood`, lower case. A professional or topic group uses a slug.',
   schema: { type: 'string' },
 };
 const POST_ID = {
@@ -77,12 +81,12 @@ export function toOpenApiDocument(): OpenApiDocument {
     info: {
       title: 'Social Service',
       version: '1.0.0',
-      description: 'Community places, posts and replies.',
+      description: 'Community groups, posts and replies.',
     },
     paths: {
       '/connect/me': {
         get: {
-          summary: 'The caller as a Connect member, with the joined places.',
+          summary: 'The caller as a Connect member, with the joined groups.',
           responses: { '200': json('MemberResponse'), ...ERRORS },
         },
         patch: {
@@ -91,31 +95,69 @@ export function toOpenApiDocument(): OpenApiDocument {
           responses: { '200': { description: 'The public name is saved.' }, ...ERRORS },
         },
       },
-      '/connect/places/{placeKey}/membership': {
+      '/connect/groups': {
+        get: {
+          summary:
+            'The open professional and topic groups, with name and summary. No sign-in needed.',
+          responses: { '200': json('GroupsResponse') },
+        },
+      },
+      '/connect/groups/{groupKey}': {
+        get: {
+          summary:
+            'One group with its name, kind, summary, state and open topics. A city or neighborhood of the listing data answers before anyone joins. No sign-in needed.',
+          parameters: [GROUP_KEY],
+          responses: {
+            '200': json('GroupDetail'),
+            '404': ERRORS['404'],
+            '503': ERRORS['503'],
+          },
+        },
+      },
+      '/connect/topics': {
+        get: {
+          summary:
+            'The open topics, in order. The optional kind keeps the topics that a group kind uses. No sign-in needed.',
+          parameters: [
+            {
+              name: 'kind',
+              in: 'query',
+              schema: { type: 'string', enum: ['city', 'neighborhood', 'professional', 'topic'] },
+            },
+          ],
+          responses: {
+            '200': json('TopicsResponse'),
+            '400': ERROR_RESPONSE('The kind is not valid.'),
+          },
+        },
+      },
+      '/connect/groups/{groupKey}/membership': {
         put: {
           summary:
-            'Joins a place. The first join stores the place and confirms the public name. Up to 20 places.',
-          parameters: [PLACE_KEY],
-          requestBody: body('JoinPlaceRequest'),
+            'Joins a group. A city or neighborhood row starts at the first join. An unknown professional or topic slug gives 404. A closed group gives 409. Up to 20 groups.',
+          parameters: [GROUP_KEY],
+          requestBody: body('JoinGroupRequest'),
           responses: {
             '200': { description: 'The account had joined already.' },
-            '201': { description: 'The account joined the place.' },
-            '409': ERROR_RESPONSE('The account is at the limit of 20 places.'),
+            '201': { description: 'The account joined the group.' },
+            '409': ERROR_RESPONSE(
+              'The account is at the limit of 20 groups, or the group is closed.',
+            ),
             ...ERRORS,
           },
         },
         delete: {
-          summary: 'Leaves a place.',
-          parameters: [PLACE_KEY],
-          responses: { '204': { description: 'The account left the place.' }, ...ERRORS },
+          summary: 'Leaves a group.',
+          parameters: [GROUP_KEY],
+          responses: { '204': { description: 'The account left the group.' }, ...ERRORS },
         },
       },
-      '/connect/places/{placeKey}/posts': {
+      '/connect/groups/{groupKey}/posts': {
         get: {
           summary:
-            'The feed of a place, newest activity first. A signed-out caller gets the place name and the post count only.',
+            'The feed of a group, newest activity first. A signed-out caller gets the group name and the post count only.',
           parameters: [
-            PLACE_KEY,
+            GROUP_KEY,
             { name: 'cursor', in: 'query', schema: { type: 'string' } },
             { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } },
           ],
@@ -123,13 +165,13 @@ export function toOpenApiDocument(): OpenApiDocument {
         },
         post: {
           summary:
-            'Writes a post. Needs CONNECT_POSTING_ENABLED, a joined place and a public name.',
-          parameters: [PLACE_KEY],
+            'Writes a post with an open topic that the group kind uses. Needs CONNECT_POSTING_ENABLED, a joined and open group and a public name.',
+          parameters: [GROUP_KEY],
           requestBody: body('CreatePostRequest'),
           responses: {
             '201': json('Post'),
             '403': ERROR_RESPONSE('Posting is closed, or the caller has not joined or confirmed.'),
-            '409': ERROR_RESPONSE('The member has no public name.'),
+            '409': ERROR_RESPONSE('The member has no public name, or the group is closed.'),
             '429': ERROR_RESPONSE('The daily limit of posts.'),
             ...ERRORS,
           },
@@ -169,7 +211,7 @@ export function toOpenApiDocument(): OpenApiDocument {
         },
         post: {
           summary:
-            'Replies to a post. Needs CONNECT_POSTING_ENABLED, a joined place and a public name.',
+            'Replies to a post. Needs CONNECT_POSTING_ENABLED, a joined group and a public name.',
           parameters: [POST_ID],
           requestBody: body('CreateReplyRequest'),
           responses: {
@@ -268,8 +310,11 @@ export function toOpenApiDocument(): OpenApiDocument {
       schemas: {
         ErrorBody: schema(errorBodySchema),
         MemberResponse: schema(memberResponseSchema),
+        GroupsResponse: schema(groupsResponseSchema),
+        TopicsResponse: schema(topicsResponseSchema),
+        GroupDetail: schema(groupDetailSchema),
         UpdateMemberRequest: schema(updateMemberRequestSchema),
-        JoinPlaceRequest: schema(joinPlaceRequestSchema),
+        JoinGroupRequest: schema(joinGroupRequestSchema),
         Post: schema(postSchema),
         Reply: schema(replySchema),
         QueueResponse: schema(queueResponseSchema),

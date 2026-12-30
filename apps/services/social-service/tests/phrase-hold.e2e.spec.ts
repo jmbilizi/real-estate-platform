@@ -33,7 +33,7 @@ describe('phrase hold', () => {
     }),
   );
   const as = (account: string): [string, string] => ['Authorization', `Bearer ${account}`];
-  const url = `/connect/places/${encodeURIComponent(PLACE)}`;
+  const url = `/connect/groups/${encodeURIComponent(PLACE)}`;
   const accounts = [AUTHOR, OTHER, R1, MOD];
   const create = (title: string, body = 'Text.') =>
     app
@@ -44,14 +44,14 @@ describe('phrase hold', () => {
     (await app.get(`${url}/posts`).set(...as(viewer))).body.posts;
   const queue = async (): Promise<{ id: string; holdClasses: string[]; housing: boolean }[]> =>
     (await app.get('/connect/moderation/queue').set(...as(MOD))).body.items.filter(
-      (item: { place: { placeKey: string } }) => item.place.placeKey === PLACE,
+      (item: { group: { groupKey: string } }) => item.group.groupKey === PLACE,
     );
 
   beforeAll(async () => {
     process.env['CONNECT_POSTING_ENABLED'] = 'true';
-    await pool.query('DELETE FROM connect.posts WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.posts WHERE group_key = $1', [PLACE]);
     await pool.query('DELETE FROM connect.members WHERE account_id = ANY($1)', [accounts]);
-    await pool.query('DELETE FROM connect.places WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.groups WHERE group_key = $1', [PLACE]);
     const names = ['Ann B.', 'Otto C.', 'Rita D.', 'Mia G.'];
     for (const [index, account] of accounts.entries()) {
       await app
@@ -61,16 +61,16 @@ describe('phrase hold', () => {
     }
   });
   afterAll(async () => {
-    await pool.query('DELETE FROM connect.posts WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.posts WHERE group_key = $1', [PLACE]);
     await pool.query('DELETE FROM connect.reports WHERE reporter_id = ANY($1)', [accounts]);
     await pool.query('SELECT connect.erase_decisions_of(a) FROM unnest($1::uuid[]) a', [accounts]);
     await pool.query('DELETE FROM connect.members WHERE account_id = ANY($1)', [accounts]);
-    await pool.query('DELETE FROM connect.places WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.groups WHERE group_key = $1', [PLACE]);
     await pool.end();
     delete process.env['CONNECT_POSTING_ENABLED'];
   });
   beforeEach(async () => {
-    await pool.query('DELETE FROM connect.posts WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.posts WHERE group_key = $1', [PLACE]);
     await pool.query('DELETE FROM connect.reports WHERE reporter_id = ANY($1)', [accounts]);
   });
 
@@ -82,7 +82,7 @@ describe('phrase hold', () => {
 
     expect(await feedOf(OTHER)).toEqual([]);
     const count = await app.get(`${url}/posts`).set(...as(OTHER));
-    expect(count.body.place.postCount).toBe(0);
+    expect(count.body.group.postCount).toBe(0);
     expect((await feedOf(AUTHOR))[0]).toMatchObject({ id: created.body.id });
 
     const items = await queue();

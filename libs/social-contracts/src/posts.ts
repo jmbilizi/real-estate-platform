@@ -1,16 +1,8 @@
 import { z } from 'zod';
+import { groupKindSchema } from './groups';
 import { publicNameSchema } from './members';
 import { reviewSchema } from './moderation';
-
-export const POST_TOPICS = [
-  'home-upkeep',
-  'moving-in',
-  'local-notices',
-  'buying-renting-questions',
-  'recommendations',
-] as const;
-export const topicSchema = z.enum(POST_TOPICS);
-export type PostTopic = z.infer<typeof topicSchema>;
+import { topicInfoSchema, topicSlugSchema } from './topics';
 
 /** The title of a removed post that still has replies. */
 export const REMOVED_POST_TITLE = 'Post removed by its author';
@@ -22,7 +14,7 @@ export const EDIT_WINDOW_MINUTES = 15;
 
 export const createPostRequestSchema = z
   .object({
-    topic: topicSchema,
+    topic: topicSlugSchema.describe('The slug of an open topic that the group kind uses.'),
     title: z.string().trim().min(1).max(POST_TITLE_MAX),
     body: z.string().trim().min(1).max(POST_BODY_MAX),
   })
@@ -37,7 +29,7 @@ export type EditPostRequest = z.infer<typeof editPostRequestSchema>;
 
 export const postSchema = z.object({
   id: z.string().uuid(),
-  topic: topicSchema,
+  topic: topicInfoSchema,
   title: z.string(),
   body: z.string(),
   authorName: publicNameSchema.nullable(),
@@ -54,7 +46,13 @@ export const postSchema = z.object({
 export type Post = z.infer<typeof postSchema>;
 
 export const feedResponseSchema = z.object({
-  place: z.object({ label: z.string(), postCount: z.number().int() }),
+  group: z.object({
+    groupKey: z.string(),
+    kind: groupKindSchema,
+    name: z.string(),
+    open: z.boolean().describe('A closed group takes no new post and stays readable.'),
+    postCount: z.number().int(),
+  }),
   postingOpen: z.boolean(),
   posts: z.array(postSchema).describe('Empty for a signed-out caller.'),
   nextCursor: z.string().nullable(),

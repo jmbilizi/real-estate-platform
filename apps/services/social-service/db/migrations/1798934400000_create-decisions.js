@@ -6,7 +6,7 @@ exports.up = (pgm) => {
       id: { type: 'uuid', primaryKey: true, default: pgm.func('gen_random_uuid()') },
       content_kind: { type: 'text', notNull: true, check: "content_kind IN ('post', 'reply')" },
       content_id: { type: 'uuid', notNull: true },
-      place_key: { type: 'text', notNull: true },
+      group_key: { type: 'text', notNull: true },
       decision: { type: 'text', notNull: true, check: "decision IN ('restore', 'remove')" },
       reason: { type: 'text', notNull: true },
       // Null after an account erasure.

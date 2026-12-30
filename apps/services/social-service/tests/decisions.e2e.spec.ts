@@ -39,10 +39,10 @@ describe('staff decisions', () => {
     }),
   );
   const as = (account: string): [string, string] => ['Authorization', `Bearer ${account}`];
-  const url = `/connect/places/${encodeURIComponent(PLACE)}`;
+  const url = `/connect/groups/${encodeURIComponent(PLACE)}`;
   const accounts = [AUTHOR, OTHER, R1, R2, R3, MOD1, MOD2];
   const wipe = async (): Promise<void> => {
-    await pool.query('DELETE FROM connect.posts WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.posts WHERE group_key = $1', [PLACE]);
     await pool.query('DELETE FROM connect.reports WHERE reporter_id = ANY($1)', [accounts]);
     await pool.query('SELECT connect.erase_decisions_of(a) FROM unnest($1::uuid[]) a', [accounts]);
     await pool.query('DELETE FROM connect.moderation_decisions WHERE false');
@@ -84,7 +84,7 @@ describe('staff decisions', () => {
     process.env['CONNECT_POSTING_ENABLED'] = 'true';
     await wipe();
     await pool.query('DELETE FROM connect.members WHERE account_id = ANY($1)', [accounts]);
-    await pool.query('DELETE FROM connect.places WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.groups WHERE group_key = $1', [PLACE]);
     const names = ['Ann B.', 'Otto C.', 'Rita D.', 'Rob E.', 'Ray F.', 'Mia G.', 'Max H.'];
     for (const [index, account] of accounts.entries()) {
       await app
@@ -96,7 +96,7 @@ describe('staff decisions', () => {
   afterAll(async () => {
     await wipe();
     await pool.query('DELETE FROM connect.members WHERE account_id = ANY($1)', [accounts]);
-    await pool.query('DELETE FROM connect.places WHERE place_key = $1', [PLACE]);
+    await pool.query('DELETE FROM connect.groups WHERE group_key = $1', [PLACE]);
     await pool.end();
     delete process.env['CONNECT_POSTING_ENABLED'];
   });
@@ -119,7 +119,7 @@ describe('staff decisions', () => {
       housing: true,
       reportCount: 1,
       reasons: { housing_discrimination: 1 },
-      place: { placeKey: PLACE, label: 'Place, MD' },
+      group: { groupKey: PLACE, name: 'Place, MD' },
       authorName: 'Ann B.',
       authorHistory: { removed: 0, restored: 0 },
     });
@@ -304,7 +304,7 @@ describe('staff decisions', () => {
     ).rejects.toThrow(/append-only/);
 
     await pool.query(
-      "INSERT INTO connect.moderation_decisions (content_kind, content_id, place_key, decision, reason, actor_id, author_id, title, body, report_count, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, now() - interval '400 days')",
+      "INSERT INTO connect.moderation_decisions (content_kind, content_id, group_key, decision, reason, actor_id, author_id, title, body, report_count, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, now() - interval '400 days')",
       ['post', postId, PLACE, 'remove', 'Old.', MOD1, AUTHOR, 'Old title', 'Old body'],
     );
     expect(await purgeDecisionText(pool)).toBe(1);

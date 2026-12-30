@@ -1,6 +1,7 @@
 import {
   type CreatePostRequest,
   type EditPostRequest,
+  type FeedResponse,
   type Post,
   REMOVED_BY_STAFF_TITLE,
   REMOVED_POST_TITLE,
@@ -8,6 +9,8 @@ import {
 import { checkText } from '../moderation/phrase-check';
 import { REVIEW_COLUMNS, shownToAll, toReview, visibleTo } from '../moderation/visibility';
 import { type Queryable, transaction } from '../shared/db';
+
+export type FeedGroup = FeedResponse['group'];
 
 export interface FeedPage {
   posts: Post[];
@@ -21,15 +24,17 @@ export type EditResult =
   | { kind: 'closed' };
 
 export interface PostsStore {
-  /** The place as stored, with its count of visible posts. Null when no member joined it yet. */
-  place(placeKey: string): Promise<{ label: string; postCount: number } | null>;
-  feed(placeKey: string, viewer: string, cursor: string | null, limit: number): Promise<FeedPage>;
-  isMember(accountId: string, placeKey: string): Promise<boolean>;
+  /** The group row with its count of visible posts. Null when no row exists yet. */
+  group(groupKey: string): Promise<FeedGroup | null>;
+  /** The group of a post, for the topic check of an edit. Null for an unknown post. */
+  groupOfPost(postId: string): Promise<Pick<FeedGroup, 'groupKey' | 'kind' | 'open'> | null>;
+  feed(groupKey: string, viewer: string, cursor: string | null, limit: number): Promise<FeedPage>;
+  isMember(accountId: string, groupKey: string): Promise<boolean>;
   /** Undefined: the account is no member. Null: the member has no public name. */
   publicName(accountId: string): Promise<string | null | undefined>;
   create(
     accountId: string,
-    placeKey: string,
+    groupKey: string,
     input: CreatePostRequest,
     dailyLimit: number,
   ): Promise<CreateResult>;
@@ -45,7 +50,8 @@ export interface PostsStore {
 
 interface PostRow {
   id: string;
-  topic: Post['topic'];
+  topic: string;
+  topic_name: string;
   title: string;
   body: string;
   author_name: string | null;
@@ -64,7 +70,7 @@ interface PostRow {
 const TS = (column: string): string =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
-const COLUMNS = `p.id, p.topic, p.title, p.body, m.public_name AS author_name,
+const COLUMNS = `p.id, p.topic, t.name AS topic_name, p.title, p.body, m.public_name AS author_name,
   ${TS('p.created_at')} AS created_at, ${TS('p.edited_at')} AS edited_at,
   ${TS('p.last_activity_at')} AS activity, (p.author_id = $1) AS mine, p.deleted_at IS NOT NULL AS removed,
   (SELECT count(*)::int FROM connect.replies r
@@ -73,7 +79,7 @@ const COLUMNS = `p.id, p.topic, p.title, p.body, m.public_name AS author_name,
 
 const toPost = (row: PostRow): Post => ({
   id: row.id,
-  topic: row.topic,
+  topic: { slug: row.topic, name: row.topic_name },
   title: row.removed
     ? row.staff_removed
       ? REMOVED_BY_STAFF_TITLE
@@ -121,29 +127,62 @@ export function createPostsStore(pool: Queryable): PostsStore {
   }
   const byId = (viewer: string, id: string): Promise<Post | null> =>
     one(
-      `SELECT ${COLUMNS} FROM connect.posts p LEFT JOIN connect.members m ON m.account_id = p.author_id
+      `SELECT ${COLUMNS} FROM connect.posts p JOIN connect.topics t ON t.slug = p.topic
+        LEFT JOIN connect.members m ON m.account_id = p.author_id
         WHERE p.id = $2`,
       [viewer, id],
     );
 
   return {
-    async place(placeKey) {
+    async group(groupKey) {
       const { rows } = await pool.query(
-        `SELECT p.label, (SELECT count(*)::int FROM connect.posts x
-                           WHERE x.place_key = p.place_key AND x.deleted_at IS NULL AND ${shownToAll('x')}) AS post_count
-           FROM connect.places p WHERE p.place_key = $1`,
-        [placeKey],
+        `SELECT g.group_key, g.kind, g.name, g.is_open,
+                (SELECT count(*)::int FROM connect.posts x
+                  WHERE x.group_key = g.group_key AND x.deleted_at IS NULL AND ${shownToAll('x')}) AS post_count
+           FROM connect.groups g WHERE g.group_key = $1`,
+        [groupKey],
       );
-      const row = rows[0] as { label: string; post_count: number } | undefined;
-      return row === undefined ? null : { label: row.label, postCount: row.post_count };
+      const row = rows[0] as
+        | {
+            group_key: string;
+            kind: FeedGroup['kind'];
+            name: string;
+            is_open: boolean;
+            post_count: number;
+          }
+        | undefined;
+      return row === undefined
+        ? null
+        : {
+            groupKey: row.group_key,
+            kind: row.kind,
+            name: row.name,
+            open: row.is_open,
+            postCount: row.post_count,
+          };
     },
 
-    async feed(placeKey, viewer, cursor, limit) {
+    async groupOfPost(postId) {
+      const { rows } = await pool.query(
+        `SELECT g.group_key, g.kind, g.is_open FROM connect.posts p
+           JOIN connect.groups g ON g.group_key = p.group_key WHERE p.id = $1`,
+        [postId],
+      );
+      const row = rows[0] as
+        | { group_key: string; kind: FeedGroup['kind']; is_open: boolean }
+        | undefined;
+      return row === undefined
+        ? null
+        : { groupKey: row.group_key, kind: row.kind, open: row.is_open };
+    },
+
+    async feed(groupKey, viewer, cursor, limit) {
       const at = cursor === null ? null : decodeCursor(cursor);
       const { rows } = await pool.query(
         `SELECT ${COLUMNS}
-           FROM connect.posts p LEFT JOIN connect.members m ON m.account_id = p.author_id
-          WHERE p.place_key = $2 AND ${visibleTo('p', '$1')}
+           FROM connect.posts p JOIN connect.topics t ON t.slug = p.topic
+        LEFT JOIN connect.members m ON m.account_id = p.author_id
+          WHERE p.group_key = $2 AND ${visibleTo('p', '$1')}
             AND (p.deleted_at IS NULL
                  OR (p.review_state = 'removed' AND p.author_id = $1) OR EXISTS (
                   SELECT 1 FROM connect.replies r
@@ -152,7 +191,7 @@ export function createPostsStore(pool: Queryable): PostsStore {
                  OR (p.last_activity_at, p.id) < ($3::timestamptz, $4::uuid))
           ORDER BY p.last_activity_at DESC, p.id DESC
           LIMIT $5`,
-        [viewer, placeKey, at?.[0] ?? null, at?.[1] ?? null, limit + 1],
+        [viewer, groupKey, at?.[0] ?? null, at?.[1] ?? null, limit + 1],
       );
       const found = rows as PostRow[];
       const page = found.slice(0, limit);
@@ -163,10 +202,10 @@ export function createPostsStore(pool: Queryable): PostsStore {
       };
     },
 
-    async isMember(accountId, placeKey) {
+    async isMember(accountId, groupKey) {
       const { rows } = await pool.query(
-        'SELECT 1 FROM connect.memberships WHERE account_id = $1 AND place_key = $2',
-        [accountId, placeKey],
+        'SELECT 1 FROM connect.memberships WHERE account_id = $1 AND group_key = $2',
+        [accountId, groupKey],
       );
       return rows.length > 0;
     },
@@ -180,7 +219,7 @@ export function createPostsStore(pool: Queryable): PostsStore {
       return row === undefined ? undefined : row.public_name;
     },
 
-    create(accountId, placeKey, input, dailyLimit) {
+    create(accountId, groupKey, input, dailyLimit) {
       return transaction(pool, async (client) => {
         await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 1))', [accountId]);
         const used = await client.query(
@@ -192,12 +231,12 @@ export function createPostsStore(pool: Queryable): PostsStore {
         // A text that matches the phrase list is held for staff. The text stays as written.
         const hold = checkText(`${input.title}\n${input.body}`);
         const inserted = await client.query(
-          `INSERT INTO connect.posts (place_key, author_id, posted_by, topic, title, body,
+          `INSERT INTO connect.posts (group_key, author_id, posted_by, topic, title, body,
                                       review_state, review_reason, hold_classes, review_at)
            VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $6::text IS NULL THEN NULL ELSE now() END)
            RETURNING id`,
           [
-            placeKey,
+            groupKey,
             accountId,
             input.topic,
             input.title,
@@ -210,7 +249,8 @@ export function createPostsStore(pool: Queryable): PostsStore {
         const id = (inserted.rows[0] as { id: string }).id;
         const post = await one(
           `SELECT ${COLUMNS} FROM connect.posts p
-             LEFT JOIN connect.members m ON m.account_id = p.author_id WHERE p.id = $2`,
+             JOIN connect.topics t ON t.slug = p.topic
+        LEFT JOIN connect.members m ON m.account_id = p.author_id WHERE p.id = $2`,
           [accountId, id],
           client,
         );
