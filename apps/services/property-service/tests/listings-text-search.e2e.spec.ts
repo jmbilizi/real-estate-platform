@@ -19,6 +19,11 @@ const UNDERSCORE = '5 Qzx_a Rd';
 const BACKSLASH = '6 Qzx\\s Rd';
 const QUOTES = '7 Qzx\'b "c" Rd';
 const ACCENT = '8 QZXÉCOLE Rd';
+// #1070. The feed mapper stores the abbreviation. Some rows hold the full word.
+const SHORT = '10 Qzxmain St';
+const FULL = '11 Qzxmain Street';
+const STATION = '12 Qzxmain Station Rd';
+const HIDDEN_STREET = '13 Qzxmain St';
 
 const pool = getPool();
 let seeded: Record<string, SeededHome>;
@@ -41,8 +46,9 @@ beforeAll(async () => {
   seeded = await seedHomes(pool, [
     { street: RELIST, records: [{ listedAt: OLD }, { listedAt: NEW }] },
     { street: HIDDEN, records: [{ addressHidden: true }] },
+    { street: HIDDEN_STREET, records: [{ addressHidden: true }] },
     { street: UNITS, propertyType: 'Condo', units: ['PH-1'], records: [{ unit: 0 }] },
-    ...[PERCENT, UNDERSCORE, BACKSLASH, QUOTES, ACCENT].map((street) => ({
+    ...[PERCENT, UNDERSCORE, BACKSLASH, QUOTES, ACCENT, SHORT, FULL, STATION].map((street) => ({
       street,
       records: [{}],
     })),
@@ -85,6 +91,42 @@ describe('free-text search with no place (#1065)', () => {
 
   it('answers a term with no match', async () => {
     expect(await search({ query: 'qzxnomatch' })).toEqual({ ids: [], total: 0 });
+  });
+
+  it.each(['Qzxmain St', 'qzxmain street', 'QZXMAIN ST.'])(
+    'finds both forms of the street suffix for %s, in the list, the map and the groups (#1070)',
+    async (text) => {
+      const expected = [idAt(SHORT), idAt(FULL)].sort();
+      for (const key of ['query', 'street']) {
+        const { ids, total } = await search({ [key]: text });
+        expect([...ids].sort()).toEqual(expected);
+        expect(total).toBe(2);
+        for (const path of ['/listings/zips', '/listings/brokers']) {
+          const groups = await axios.get(path, { params: { [key]: text } });
+          expect(groups.data.listingTotal).toBe(2);
+        }
+      }
+
+      const { rows } = await pool.query<{ latitude: number; longitude: number }>(
+        'SELECT latitude, longitude FROM listings WHERE id = $1',
+        [idAt(SHORT)],
+      );
+      const { latitude: lat, longitude: lng } = rows[0] as { latitude: number; longitude: number };
+      for (const span of [0.04, 2]) {
+        const bounds = [lng - span, lat - span, lng + span, lat + span].join(',');
+        const map = await axios.get('/listings/map', { params: { query: text, bounds } });
+        expect(map.data.pins.map((pin: { id: string }) => pin.id).sort()).toEqual(expected);
+        expect(map.data.total).toBe(2);
+        expect((await search({ query: text, bounds })).total).toBe(2);
+      }
+    },
+  );
+
+  it('never matches a withheld address through the other form of its suffix (#1070)', async () => {
+    for (const text of [HIDDEN_STREET, '13 Qzxmain Street']) {
+      expect((await search({ query: text })).total).toBe(0);
+      expect((await search({ street: text })).total).toBe(0);
+    }
   });
 
   it('reads the same rows as listing_search_v', async () => {
