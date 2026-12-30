@@ -1312,6 +1312,85 @@ export function toOpenApiDocument() {
           },
         },
       },
+      '/agent/leads/{id}/messages': {
+        get: {
+          operationId: 'getAgentLeadMessages',
+          summary: 'The messages of the open assignment',
+          description:
+            'Requires the Agent role and an active agent profile. Only the texts of the open ' +
+            'assignment. A former agent and another agent get 404. A read clears the unread count ' +
+            'of the agent. `state` is `ended` when the buyer ended the talk. The response is ' +
+            '`private, no-store`.',
+          parameters: [staffLeadIdParameter],
+          responses: {
+            '200': {
+              description: 'The thread.',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/LeadThread' } },
+              },
+            },
+            '401': unauthenticatedResponse,
+            '403': forbiddenResponse,
+            '404': staffNotFoundResponse,
+            '503': unavailableResponse,
+            '500': serverErrorResponse,
+          },
+        },
+        post: {
+          operationId: 'sendAgentLeadMessage',
+          summary: 'Send a message to the buyer',
+          description:
+            'Requires the Agent role and an active agent profile. Allowed after the accept, ' +
+            'while the lead is `accepted`, `contacted`, `touring` or `under_contract`, and the ' +
+            'buyer has not ended the talk. At most 2,000 characters. At most 60 per hour.',
+          parameters: [staffLeadIdParameter],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/LeadMessageRequest' } },
+            },
+          },
+          responses: {
+            '201': {
+              description: 'The stored message.',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/LeadMessage' } },
+              },
+            },
+            '400': staffBadRequestResponse,
+            '401': unauthenticatedResponse,
+            '403': forbiddenResponse,
+            '404': staffNotFoundResponse,
+            '409': staffConflictResponse('The thread is `ended` or `read_only` (`conflict`).'),
+            '429': staffConflictResponse('Too many messages (`rate_limited`).'),
+            '503': unavailableResponse,
+            '500': serverErrorResponse,
+          },
+        },
+      },
+      '/staff/leads/{id}/messages': {
+        get: {
+          operationId: 'getStaffLeadMessages',
+          summary: 'The messages on a lead, for staff',
+          description:
+            'Requires the Admin or Moderator role. Every assignment, oldest first. Every read ' +
+            'writes a `lead_access_audit` row. A read moves no read cursor.',
+          parameters: [staffLeadIdParameter],
+          responses: {
+            '200': {
+              description: 'The thread.',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/LeadThread' } },
+              },
+            },
+            '401': unauthenticatedResponse,
+            '403': forbiddenResponse,
+            '404': staffNotFoundResponse,
+            '503': unavailableResponse,
+            '500': serverErrorResponse,
+          },
+        },
+      },
       '/agent/leads/{id}/accept': {
         post: {
           operationId: 'acceptAgentLead',

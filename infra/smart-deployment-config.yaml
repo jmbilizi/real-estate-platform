@@ -155,6 +155,24 @@ services:
     kubectl_labels:
       app: property-service
 
+  services-service:
+    type: application
+    description: "Services backend (Node.js, #1121)"
+    resources:
+      # Base resources (provider/environment-agnostic)
+      - infra/k8s/base/deployments/services-service.deployment.yaml
+      - infra/k8s/base/services/services-service.service.yaml
+      - infra/k8s/base/networkpolicies/services-service.networkpolicy.yaml
+      # Environment patches (provider/environment-specific)
+      - infra/k8s/hetzner/dev/patches/deployments/services-service.deployment.yaml
+      - infra/k8s/hetzner/test/patches/deployments/services-service.deployment.yaml
+      - infra/k8s/hetzner/test/poddisruptionbudgets/services-service.poddisruptionbudget.yaml
+      - infra/k8s/hetzner/prod/patches/deployments/services-service.deployment.yaml
+      - infra/k8s/hetzner/prod/poddisruptionbudgets/services-service.poddisruptionbudget.yaml
+      - infra/k8s/podman/local/patches/deployments/services-service.deployment.yaml
+    kubectl_labels:
+      app: services-service
+
   bright-sync-worker:
     type: application
     description: "Bright MLS sync worker Deployment (property-service image, #338, replaces #91/#331)"

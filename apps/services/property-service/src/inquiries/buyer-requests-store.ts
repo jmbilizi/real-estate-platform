@@ -22,6 +22,7 @@ interface Row {
   created_at: Date;
   message: string | null;
   status: LeadStatus;
+  unread_messages: string;
   agent_account_id: string | null;
   agent_name: string | null;
   licence_number: string | null;
@@ -46,9 +47,13 @@ async function findRows(
 ): Promise<Row[]> {
   const { rows } = await pool.query<Row>(
     `SELECT i.id, i.listing_id, i.kind, i.created_at, i.message, i.status,
+            (SELECT count(m.id) FROM lead_messages m
+              WHERE m.lead_id = i.id AND m.sender_role = 'agent'
+                AND m.created_at > coalesce(s.buyer_read_at, '-infinity')) AS unread_messages,
             p.account_id AS agent_account_id, p.display_name AS agent_name,
             p.licence_number, p.licence_states, p.brokerage
        FROM listing_inquiries i
+       LEFT JOIN lead_message_state s ON s.lead_id = i.id
        LEFT JOIN lead_assignments a
               ON a.lead_id = i.id AND a.ended_at IS NULL AND a.accepted_at IS NOT NULL
        LEFT JOIN agent_profiles p
@@ -102,6 +107,7 @@ export async function listBuyerRequests(
       message: row.message,
       listing: cards.get(row.listing_id) ?? null,
       status: buyerStatusOf(row.status),
+      unreadMessages: Number(row.unread_messages),
       agent,
     });
   });

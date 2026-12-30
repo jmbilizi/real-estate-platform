@@ -4,6 +4,7 @@ import { BRAND } from '@/lib/brand';
 import { publishableOrigin } from '@/lib/publishable-origin';
 import PlaceView, { PlaceError } from '@/components/connect/PlaceView';
 import { placeDescription, placeTitle } from './copy';
+import { loadPlaceRows } from './load';
 import { freshness, resolveRoute } from './page-data';
 
 export async function placeMetadata(city: string): Promise<Metadata> {
@@ -32,5 +33,6 @@ export async function PlaceRoute({ city }: { city: string }) {
   if (resolved.status === 'not-found') notFound();
   if (resolved.status === 'error') return <PlaceError />;
   const { place, activeCount } = resolved;
-  return <PlaceView place={place} activeCount={activeCount} freshness={await freshness()} />;
+  const [rows, fresh] = await Promise.all([loadPlaceRows(place), freshness()]);
+  return <PlaceView place={place} activeCount={activeCount} freshness={fresh} rows={rows} />;
 }

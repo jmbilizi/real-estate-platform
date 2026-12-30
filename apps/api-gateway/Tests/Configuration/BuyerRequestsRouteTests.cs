@@ -10,7 +10,7 @@ namespace ApiGateway.Tests.Configuration
 {
     /// <summary>
     /// Guards the "My requests" route (#1077). It returns personal data, so the gateway must never cache
-    /// it, and it exposes a list only: no route takes a request id.
+    /// it, and the only routes that take a request id are the message routes (#1165).
     /// </summary>
     public class BuyerRequestsRouteTests
     {
@@ -37,12 +37,33 @@ namespace ApiGateway.Tests.Configuration
         }
 
         [Fact]
-        public void NoRoute_TakesARequestId()
+        public void OnlyTheMessageRoutes_TakeARequestId()
         {
             Routes()
                 .Select(r => (string?)r["UpstreamPathTemplate"] ?? string.Empty)
                 .Where(path => path.StartsWith(RequestsPath + "/", StringComparison.OrdinalIgnoreCase))
-                .Should().BeEmpty();
+                .Should().BeEquivalentTo(new[]
+                {
+                    RequestsPath + "/{id}/messages",
+                    RequestsPath + "/{id}/messages/end",
+                });
+        }
+
+        [Theory]
+        [InlineData("/property/requests/{id}/messages", "/requests/{id}/messages", "GET,POST")]
+        [InlineData("/property/requests/{id}/messages/end", "/requests/{id}/messages/end", "POST")]
+        [InlineData("/property/agent/leads/{id}/messages", "/agent/leads/{id}/messages", "GET,POST")]
+        public void TheMessageRoutes_AreRateLimited_NeverCached_AndReachThePropertyService(
+            string upstream, string downstream, string methods)
+        {
+            var route = Routes().Single(r => (string?)r["UpstreamPathTemplate"] == upstream);
+
+            string.Join(",", route["UpstreamHttpMethod"]!.Select(m => (string?)m)).Should().Be(methods);
+            ((string?)route["DownstreamPathTemplate"]).Should().Be(downstream);
+            ((string?)route["DownstreamHostAndPorts"]![0]!["Host"]).Should().Be("property-service-svc");
+            ((bool?)route["RateLimitOptions"]!["EnableRateLimiting"]).Should().BeTrue();
+            route["FileCacheOptions"].Should().BeNull();
+            route["CacheOptions"].Should().BeNull();
         }
 
         private static JArray Routes()

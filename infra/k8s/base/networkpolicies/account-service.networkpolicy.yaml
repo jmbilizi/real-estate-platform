@@ -24,6 +24,9 @@ spec:
               app: property-service
         - podSelector:
             matchLabels:
+              app: services-service
+        - podSelector:
+            matchLabels:
               app: social-service
       ports:
         - protocol: TCP
