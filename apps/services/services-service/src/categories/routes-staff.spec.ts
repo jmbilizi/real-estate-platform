@@ -87,6 +87,7 @@ describe('staff category routes', () => {
     ['a slug', { updatedAt: VERSION, slug: 'other' }],
     ['no version', { name: 'New' }],
     ['a bad version', { updatedAt: 'yesterday' }],
+    ['no change', { updatedAt: VERSION }],
   ])('PATCH answers 400 to %s', async (_label, body) => {
     expect(
       (await appFor(staffAccount).patch(`/services/staff/categories/${ID}`).send(body)).status,

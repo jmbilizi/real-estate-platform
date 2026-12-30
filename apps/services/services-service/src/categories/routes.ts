@@ -7,11 +7,13 @@ import {
   STALE_VERSION_BODY,
   updateCategoryBodySchema,
 } from '@services/contracts';
-import { ACCOUNT_ID_PATTERN, type IntrospectionClient } from '../shared/account-introspection';
+import type { IntrospectionClient } from '../shared/account-introspection';
 import type { Queryable } from '../shared/db';
 import { asyncRoute } from '../shared/error-boundary';
 import { requireRole, ROLE, staffCallerOf } from '../shared/roles';
 import * as categories from './repository';
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface CategoryRouterDeps {
   pool: Queryable;
@@ -79,7 +81,7 @@ export function createCategoryRouter({ pool, introspection }: CategoryRouterDeps
     asyncRoute(async (req, res) => {
       const body = updateCategoryBodySchema.safeParse(req.body);
       const id = req.params['id'] ?? '';
-      if (!body.success || !ACCOUNT_ID_PATTERN.test(id)) {
+      if (!body.success || !UUID_PATTERN.test(id) || Object.keys(body.data).length < 2) {
         return res.status(400).json(INVALID_REQUEST_BODY);
       }
       try {
