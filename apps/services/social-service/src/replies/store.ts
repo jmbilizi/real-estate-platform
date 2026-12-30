@@ -147,9 +147,12 @@ export function createRepliesStore(pool: Queryable): RepliesStore {
       const { rows } = await pool.query(
         `UPDATE connect.replies SET body = $3, edited_at = now(),
             review_state = CASE WHEN $5::boolean THEN 'under_review' ELSE review_state END,
-            review_reason = CASE WHEN $5::boolean THEN $6 ELSE review_reason END,
-            hold_classes = CASE WHEN $5::boolean THEN $7::text[] ELSE hold_classes END,
-            review_at = CASE WHEN $5::boolean THEN now() ELSE review_at END
+            review_reason = CASE WHEN $5::boolean THEN $6
+                                 WHEN review_state = 'under_review' THEN NULL ELSE review_reason END,
+            hold_classes = CASE WHEN $5::boolean THEN $7::text[]
+                                WHEN review_state = 'under_review' THEN NULL ELSE hold_classes END,
+            review_at = CASE WHEN $5::boolean AND review_state IS DISTINCT FROM 'under_review'
+                             THEN now() ELSE review_at END
           WHERE id = $2 AND author_id = $1 AND deleted_at IS NULL
             AND created_at > now() - make_interval(mins => $4)
         RETURNING id`,

@@ -127,12 +127,13 @@ export function createDecisionsStore(pool: Queryable): DecisionsStore {
         if (row === undefined) return { kind: 'not-found' };
 
         if (row.review_state === 'restored' || row.review_state === 'removed') {
-          const first = await client.query(
+          // The latest decision closed the current round. An edit can hold restored content again.
+          const latest = await client.query(
             `SELECT decision, reason, ${TS('created_at')} AS decided_at FROM connect.moderation_decisions
               WHERE content_kind = $1 AND content_id = $2 ORDER BY created_at DESC, id LIMIT 1`,
             [kind, contentId],
           );
-          const earlier = first.rows[0] as
+          const earlier = latest.rows[0] as
             | { decision: 'restore' | 'remove'; reason: string; decided_at: string }
             | undefined;
           if (earlier === undefined) return { kind: 'not-found' };
