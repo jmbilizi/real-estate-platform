@@ -29,6 +29,7 @@ const row = (overrides: Record<string, unknown> = {}) => ({
   created_at: new Date('2026-12-01T10:00:00.000Z'),
   message: 'Is it still available?',
   status: 'accepted',
+  unread_messages: '0',
   agent_account_id: AGENT,
   agent_name: 'Alex Agent',
   licence_number: 'MD-1',
