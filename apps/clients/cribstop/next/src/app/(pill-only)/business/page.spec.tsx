@@ -1,26 +1,28 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import BusinessPage from './page';
 
-jest.mock('./ProviderWaitlistButton', () => ({
-  __esModule: true,
-  default: () => <button type="button">Join the provider waitlist</button>,
-}));
-
 describe('/business page copy', () => {
   const html = renderToStaticMarkup(<BusinessPage />);
 
-  it('renders server-side with the waitlist button and no disabled stub', () => {
-    expect(html).toContain('Join the provider waitlist');
-    expect(html).not.toContain('Create a business profile');
-    expect(html).not.toContain('disabled');
+  it('links to the profile form and explains the three steps', () => {
+    expect(html).toContain('href="/business/profile"');
+    expect(html).toContain('Make your profile');
+    expect(html).toContain('Staff review it');
+  });
+
+  it('drops the not-open text and the planned-category grid', () => {
+    expect(html).not.toMatch(/not open|planned categor|waitlist/i);
+  });
+
+  it('says staff review each profile and a place cannot be bought', () => {
+    expect(html).toContain('Staff read each profile before it goes public');
+    expect(html).toContain('A place in the list cannot be bought');
   });
 
   it('makes no claim the platform cannot back', () => {
-    expect(html).not.toMatch(/vetted|trusted|verified|credentials|reviews|discovered/i);
-  });
-
-  it('says the directory is not open and promises no outcome', () => {
-    expect(html).toContain('The directory is not open yet');
-    expect(html).toContain('We make no promise about ranking, matches or response time');
+    const text = html.replace(/<[^>]+>/g, ' ');
+    expect(text).not.toMatch(
+      /\b(vetted|trusted|verified|insured|credentials|reviews|best|top|ranking|response time|match(es)?)\b/i,
+    );
   });
 });

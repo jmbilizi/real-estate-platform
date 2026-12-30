@@ -1,0 +1,69 @@
+{
+  "ServiceName": "Services",
+  "Active": true,
+  "Routes": [
+    {
+      "UpstreamPathTemplate": "/services/profiles/me",
+      "UpstreamHttpMethod": ["GET", "PUT"],
+      "DownstreamPathTemplate": "/profiles/me",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [
+        {
+          "Host": "services-service-svc",
+          "Port": 3004
+        }
+      ],
+      "Priority": 1,
+      "RateLimitOptions": {
+        "EnableRateLimiting": true,
+        "Period": "1m",
+        "PeriodTimespan": 60,
+        "Limit": 60
+      },
+      "QoSOptions": {
+        "Timeout": 5000,
+        "MinimumThroughput": 5,
+        "SamplingDuration": 45000,
+        "BreakDuration": 5000
+      }
+    },
+    {
+      "UpstreamPathTemplate": "/services/profiles/me/submit",
+      "UpstreamHttpMethod": ["POST"],
+      "DownstreamPathTemplate": "/profiles/me/submit",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [
+        {
+          "Host": "services-service-svc",
+          "Port": 3004
+        }
+      ],
+      "Priority": 1,
+      "RateLimitOptions": {
+        "EnableRateLimiting": true,
+        "Period": "1m",
+        "PeriodTimespan": 60,
+        "Limit": 30
+      },
+      "QoSOptions": {
+        "Timeout": 5000,
+        "MinimumThroughput": 5,
+        "SamplingDuration": 45000,
+        "BreakDuration": 5000
+      }
+    }
+  ],
+  "SwaggerEndPoints": [
+    {
+      "Key": "Services",
+      "TransformByOcelotConfig": true,
+      "Config": [
+        {
+          "Name": "Services",
+          "Version": "v1",
+          "Url": "http://services-service-svc:3004/openapi.json"
+        }
+      ]
+    }
+  ]
+}

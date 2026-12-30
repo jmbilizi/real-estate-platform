@@ -38,3 +38,12 @@ describe('SERVICE_CATEGORIES', () => {
     expect(getCategory(null)).toBeNull();
   });
 });
+
+describe('the ids of @services/contracts', () => {
+  it('equal the ids of SERVICE_CATEGORIES, in the same order', () => {
+    const { SERVICE_CATEGORY_IDS } = require('@services/contracts') as {
+      SERVICE_CATEGORY_IDS: readonly string[];
+    };
+    expect([...SERVICE_CATEGORY_IDS]).toEqual(SERVICE_CATEGORIES.map((c) => c.id));
+  });
+});
