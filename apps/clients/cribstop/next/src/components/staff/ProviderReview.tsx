@@ -361,6 +361,10 @@ function DecisionSection({ profile }: { profile: StaffProfile }) {
 
   return (
     <Section title="Decision">
+      <p className="mb-2 text-sm text-ink-muted">
+        Before you publish, read the name and the text. Do not publish text that prefers or limits
+        people by a protected class.
+      </p>
       <label htmlFor={id} className="text-sm font-semibold">
         Reason <span className="font-normal text-ink-muted">(required, the owner reads it)</span>
       </label>
