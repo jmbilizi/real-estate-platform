@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { NEIGHBORHOODS_MIN_COUNT_DEFAULT } from '@cribstop/property-contracts';
 import { loadCityNeighborhoods, loadFreshness, type PlaceLinks } from '@/lib/connect/load';
 import { timeZoneForState } from '@/lib/time-zone';
 import { formatDate } from '@/lib/format';
@@ -38,7 +39,7 @@ export async function CityNeighborhoods({ place }: { place: Place }) {
   return (
     <PlaceLinkList
       heading={`Neighborhoods in ${place.city}`}
-      note={`Ordered by active listing count, then by name. Counts are active listings${asOf}, homes for sale and rentals together.`}
+      note={`Neighborhoods with ${NEIGHBORHOODS_MIN_COUNT_DEFAULT} or more active listings, ordered by count, then by name. Counts are active listings${asOf}, homes for sale and rentals together.`}
       showCounts={freshness !== null}
       links={links}
       navLabel="Neighborhoods"

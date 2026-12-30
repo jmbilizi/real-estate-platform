@@ -6,7 +6,13 @@ jest.mock('@/app/api/_lib/listings-gateway', () => ({
   proxyListingsRead: jest.fn(),
 }));
 
-import { loadFreshness, loadPlaceRows, type Read, resolvePlace } from './load';
+import {
+  loadCityNeighborhoods,
+  loadFreshness,
+  loadPlaceRows,
+  type Read,
+  resolvePlace,
+} from './load';
 
 const suggest = {
   suggestions: [{ kind: 'city', name: 'Alexandria', city: 'Alexandria', state: 'VA' }],
@@ -138,5 +144,27 @@ describe('loadFreshness', () => {
       })),
     ).toBeNull();
     expect(await loadFreshness(async () => null)).toBeNull();
+  });
+});
+
+describe('loadCityNeighborhoods', () => {
+  const place = cityPlace('Baltimore', 'MD');
+  const all = Array.from({ length: 250 }, (_, i) => row(`Hood ${i}`, 250 - i, 'Baltimore', 'MD'));
+  const read: Read = async (_path, query) => {
+    const offset = Number(query.get('offset'));
+    return envelope(all.slice(offset, offset + Number(query.get('limit'))), all.length);
+  };
+
+  it('reads every page of a city with more than one page', async () => {
+    const links = await loadCityNeighborhoods(place, read);
+    if (links.status !== 'ok') throw new Error('The list failed.');
+    expect(links.links).toHaveLength(250);
+    expect(links.links.at(-1)?.name).toBe('Hood 249');
+  });
+
+  it('fails the list when a later page fails, so a cut list never looks complete', async () => {
+    const broken: Read = (path, query) =>
+      query.get('offset') === '100' ? Promise.resolve(null) : read(path, query);
+    expect(await loadCityNeighborhoods(place, broken)).toEqual({ status: 'failed' });
   });
 });

@@ -34,7 +34,7 @@ describe('streamed place lists (#1076)', () => {
       '/connect/alexandria-va/del-ray-neighborhood',
     );
     expect(
-      screen.getByText(/Ordered by active listing count, then by name.*as of Dec 29, 2026/),
+      screen.getByText(/with 3 or more active listings, ordered by count.*as of Dec 29, 2026/),
     ).toBeInTheDocument();
     expect(screen.getByText('12 active listings')).toBeInTheDocument();
   });
