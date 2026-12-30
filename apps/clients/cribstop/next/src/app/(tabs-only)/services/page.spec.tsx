@@ -117,13 +117,14 @@ describe('ServicesPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('lists the ten categories with no link', () => {
+  it('lists the ten categories, each linking to its brief', () => {
     render(<ServicesPage />);
-    const region = within(screen.getByRole('region', { name: 'Kinds of work' }));
-    expect(region.getAllByRole('listitem')).toHaveLength(10);
-    expect(region.queryAllByRole('link')).toHaveLength(0);
-    expect(region.getByText('Movers')).toBeInTheDocument();
-    expect(region.getByText('General contractor')).toBeInTheDocument();
+    const links = within(screen.getByRole('region', { name: 'Kinds of work' })).getAllByRole(
+      'link',
+    );
+    expect(links).toHaveLength(10);
+    expect(links[0]).toHaveAttribute('href', '/services/brief?category=movers');
+    expect(links[9]).toHaveAttribute('href', '/services/brief?category=general-contractor');
   });
 
   it('says no professionals are listed and keeps the sign-ups', () => {

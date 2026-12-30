@@ -24,7 +24,11 @@ export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
   }, [activeField]);
 
   const handleSearch = () => {
-    router.push('/services');
+    if (serviceType) {
+      router.push(`/services/brief?category=${serviceType}`);
+    } else {
+      router.push('/services');
+    }
     setActiveField(null);
     onDone?.();
   };
