@@ -120,7 +120,7 @@ function Plans({ account }: { account: string }) {
           </div>
           <h2 className="mt-4 text-lg font-semibold">No move plans yet</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-ink-muted">
-            Save a home, then start a plan for it here.
+            Your plans show here, with a stage and a move date for each.
           </p>
           <Link href="/account/favorites" className="btn-secondary mt-5 inline-flex min-h-11">
             Go to saved homes
