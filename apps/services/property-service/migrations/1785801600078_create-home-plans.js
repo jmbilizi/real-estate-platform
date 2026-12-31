@@ -81,7 +81,7 @@ const TASKS = [
     10,
     'Book a home inspection.',
     null,
-    'home-inspection',
+    'home-inspectors',
   ],
   [
     'read-disclosures',
@@ -133,7 +133,7 @@ const TASKS = [
     null,
     null,
   ],
-  ['book-movers', 'moving', null, [], 10, 'Book movers or a truck.', null, 'movers'],
+  ['book-movers', 'moving', null, [], 10, 'Book movers or a truck.', null, 'movers-logistics'],
   [
     'forward-mail',
     'moving',
