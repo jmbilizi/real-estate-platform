@@ -3,6 +3,8 @@ import { NOT_FOUND_BODY } from '@social/contracts';
 import { createAccountErasureRouter } from './account-erasure/routes';
 import { createRepliesRouter } from './replies/routes';
 import { createRepliesStore, type RepliesStore } from './replies/store';
+import { createHomeFeedRouter } from './feed/routes';
+import { createHomeFeedStore, type HomeFeedStore } from './feed/store';
 import { createPostsRouter } from './posts/routes';
 import { createPostsStore, type PostsStore } from './posts/store';
 import { createDecisionsStore, type DecisionsStore } from './moderation/decisions';
@@ -39,6 +41,7 @@ export interface CreateAppOptions {
   places?: PlaceDirectory;
   membersStore?: MembersStore;
   postsStore?: PostsStore;
+  homeFeedStore?: HomeFeedStore;
   repliesStore?: RepliesStore;
   reportsStore?: ReportsStore;
   decisionsStore?: DecisionsStore;
@@ -119,6 +122,13 @@ export function createApp(options: CreateAppOptions): Express {
       store: postsStore,
       topics: topicsStore,
       places,
+      introspection: options.introspection ?? introspectionClientFromEnv(),
+    }),
+  );
+
+  app.use(
+    createHomeFeedRouter({
+      store: options.homeFeedStore ?? createHomeFeedStore(pool),
       introspection: options.introspection ?? introspectionClientFromEnv(),
     }),
   );
