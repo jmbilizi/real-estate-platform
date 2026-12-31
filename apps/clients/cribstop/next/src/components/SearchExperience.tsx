@@ -37,6 +37,7 @@ import {
   parsePageFromSearchParams,
 } from '@/lib/listing-filters';
 import {
+  isStreetName,
   type ListingsEnvelope,
   type MapBounds,
   maxReachablePage,
@@ -304,6 +305,8 @@ export default function SearchExperience({
     setSearchPolygon(null);
     if (deferred) return; // held: the map is on its placeholder, so there is nothing to centre yet
     if (!committedLocation.trim()) return;
+    // #1070. A street name matches homes in many towns. The map fits the results, not one road.
+    if (filters.query && isStreetName(committedLocation)) return;
     let cancelled = false;
     const location = committedLocation;
     const zip = (location.match(/\b(\d{5})\b/) ?? [])[1];

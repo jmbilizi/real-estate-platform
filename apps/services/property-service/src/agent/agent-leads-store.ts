@@ -83,6 +83,7 @@ interface Row {
   accepted_at: Date | null;
   kind: AgentLeadListItem['kind'];
   status: LeadStatus;
+  unread_messages: string;
   account_id: string;
   phone: string | null;
   message: string | null;
@@ -99,13 +100,18 @@ interface Row {
 }
 
 const SELECT = `
-  SELECT i.id, i.created_at, a.assigned_at, a.accepted_at, i.kind, i.status, i.account_id,
+  SELECT i.id, i.created_at, a.assigned_at, a.accepted_at, i.kind, i.status,
+         (SELECT count(m.id) FROM lead_messages m
+           WHERE m.assignment_id = a.id AND m.sender_role = 'buyer'
+             AND m.created_at > coalesce(s.agent_read_at, '-infinity')) AS unread_messages,
+         i.account_id,
          i.phone, i.message, i.consent_to_contact, i.consent_disclosure_text,
          i.consent_channels, i.consent_given_at, i.listing_id,
          l.title AS listing_title, p.address_raw AS listing_address, p.state AS listing_state,
          l.list_price AS listing_price, l.consumer_status AS listing_status
     FROM lead_assignments a
     JOIN listing_inquiries i ON i.id = a.lead_id
+    LEFT JOIN lead_message_state s ON s.lead_id = i.id
     JOIN listings l ON l.id = i.listing_id
     JOIN properties p ON p.id = l.property_id`;
 
@@ -116,6 +122,7 @@ const toListItem = (row: Row, contact: AccountContact | undefined): AgentLeadLis
   acceptedAt: row.accepted_at?.toISOString() ?? null,
   kind: row.kind,
   status: row.status,
+  unreadMessages: Number(row.unread_messages),
   listing: {
     id: row.listing_id,
     title: row.listing_title,
