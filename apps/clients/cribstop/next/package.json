@@ -12,6 +12,7 @@
   "dependencies": {
     "@cribstop/gateway-contracts": "workspace:*",
     "@cribstop/property-contracts": "workspace:*",
+    "@services/contracts": "workspace:*",
     "@maplibre/maplibre-gl-leaflet": "^0.1.4",
     "@reduxjs/toolkit": "^2.10.1",
     "@tanstack/react-pacer": "0.24.1",

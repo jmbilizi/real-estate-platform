@@ -1,0 +1,30 @@
+{
+  "Active": true,
+  "Routes": [
+    {
+      "UpstreamPathTemplate": "/services/categories",
+      "UpstreamHttpMethod": ["GET"],
+      "DownstreamPathTemplate": "/services/categories",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [
+        {
+          "Host": "services-service-svc",
+          "Port": 3004
+        }
+      ],
+      "Priority": 2,
+      "RateLimitOptions": {
+        "EnableRateLimiting": true,
+        "Period": "1m",
+        "PeriodTimespan": 60,
+        "Limit": 120
+      },
+      "QoSOptions": {
+        "Timeout": 5000,
+        "MinimumThroughput": 5,
+        "SamplingDuration": 45000,
+        "BreakDuration": 5000
+      }
+    }
+  ]
+}

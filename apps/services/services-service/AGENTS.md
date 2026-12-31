@@ -3,8 +3,11 @@
 Node.js + Express + PostgreSQL backend of the **Services** pillar (professional marketplace). Port
 **3004**. It owns the schema `services` in `messaging_db`.
 
-`infra/deploy-control.yaml` runs the service in dev only. No gateway route reaches it yet. Each page
-adds the routes that it calls.
+`infra/deploy-control.yaml` runs the service in dev only. The gateway route file
+`services-service-routes.json` carries each public route that a page calls. It has no
+`SwaggerEndPoints` and no `ServiceName`, because a Swagger entry for a service that is not deployed
+breaks the docs of every service. In test and prod the route fails and the web app shows its retry
+state. Add the Swagger entry when the service runs in every environment.
 
 ## Layout
 
@@ -14,6 +17,7 @@ adds the routes that it calls.
 | `src/erase-account.ts`    | Deletes the rows of one account from schema `services` |
 | `src/shared/`             | Pool, environment helpers, error boundary              |
 | `src/categories/`         | The category catalog: public read, staff writes        |
+| `src/providers/`          | Owner routes `/services/providers/me` (#1078)          |
 | `src/openapi/`            | `/openapi.json`, generated from `@services/contracts`  |
 | `db/migrations/`          | Migrations of schema `services`                        |
 | `migrate.js`              | Migration entry point. Not in the webpack bundle       |
@@ -40,6 +44,11 @@ adds the routes that it calls.
   with the live router.
 - **An account-service outage is 503, never "signed out".** Handle `kind: 'unavailable'` in each use
   of the introspection client. `requireRole` does this for staff routes.
+- **A provider has a working copy and an approved copy.** `draft` and the `draft` category rows are
+  the working copy. `published` and the `published` category rows are the public copy. Only
+  `publishApproved` writes the public copy, and only staff approval calls it. An edit of an approved
+  provider that changes the content goes back to `pending_review`. The approved copy stays public. A
+  provider keeps a category that staff close later.
 - Wrap an async handler in `asyncRoute`. Express 4 does not await it.
 
 ## Database
