@@ -1,12 +1,17 @@
 import request from 'supertest';
 import { createApp, type CreateAppOptions } from './app';
-import type { Queryable } from './shared/db';
+import type { Database, Queryable } from './shared/db';
 
 const KEY = 'k'.repeat(40);
 const ERASE = '/internal/account/0190a000-0000-7000-8000-00000000000a/data';
-const up: Queryable = { query: async () => ({ rows: [] }) };
-const down: Queryable = { query: () => Promise.reject(new Error('ECONNREFUSED')) };
-const hung: Queryable = { query: () => new Promise(() => undefined) };
+/** A pool whose connections run the same `query`. */
+const poolOf = (query: Queryable['query']): Database => ({
+  query,
+  connect: async () => ({ query, release: () => undefined }),
+});
+const up = poolOf(async () => ({ rows: [] }));
+const down = poolOf(() => Promise.reject(new Error('ECONNREFUSED')));
+const hung = poolOf(() => new Promise(() => undefined));
 const appWith = (options: Partial<CreateAppOptions> = {}): ReturnType<typeof request> =>
   request(createApp({ pool: up, internalKey: () => KEY, ...options }));
 

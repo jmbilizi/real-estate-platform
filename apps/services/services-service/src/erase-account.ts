@@ -1,14 +1,22 @@
-import type { Queryable } from './shared/db';
+import { type Database, inTransaction } from './shared/db';
 
 /**
- * Removes the account from the `services` schema. Returns the row count. A category audit row
- * stays, without the actor, because it records a change of the catalog and not a person.
+ * Removes the account from the `services` schema. Returns the row count. The provider goes with
+ * its categories and versions (ON DELETE CASCADE). A category audit row stays, without the actor,
+ * because it records a change of the catalog and not a person.
  */
-export async function eraseAccount(pool: Queryable, accountId: string): Promise<number> {
-  const { rows } = await pool.query(
-    `UPDATE services.service_category_audit SET actor_account_id = NULL
-     WHERE actor_account_id = $1 RETURNING id`,
-    [accountId],
-  );
-  return rows.length;
+export function eraseAccount(db: Database, accountId: string): Promise<number> {
+  return inTransaction(db, async (tx) => {
+    const count = (rows: unknown[]): number => rows.length;
+    const actor = await tx.query(
+      `UPDATE services.service_category_audit SET actor_account_id = NULL
+       WHERE actor_account_id = $1 RETURNING id`,
+      [accountId],
+    );
+    const providers = await tx.query(
+      'DELETE FROM services.service_providers WHERE account_id = $1 RETURNING id',
+      [accountId],
+    );
+    return count(actor.rows) + count(providers.rows);
+  });
 }

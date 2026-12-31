@@ -3,6 +3,10 @@ import { createApp } from '../app';
 import type { IntrospectionOutcome } from '../shared/account-introspection';
 import type { Queryable } from '../shared/db';
 
+const noConnect = (): never => {
+  throw new Error('This test opens no transaction.');
+};
+
 const ID = '0190a000-0000-7000-8000-00000000000b';
 const VERSION = '2026-12-30T10:00:00.000Z';
 const staffAccount: IntrospectionOutcome = {
@@ -22,7 +26,10 @@ function appFor(
   query: Queryable['query'] = async () => ({ rows: [] }),
 ): ReturnType<typeof request> {
   return request(
-    createApp({ pool: { query }, introspection: { introspect: async () => outcome } }),
+    createApp({
+      pool: { query, connect: noConnect },
+      introspection: { introspect: async () => outcome },
+    }),
   );
 }
 const failing =

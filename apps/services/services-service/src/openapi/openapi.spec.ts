@@ -3,6 +3,10 @@ import request from 'supertest';
 import { createApp } from '../app';
 import { toOpenApiDocument } from './openapi';
 
+const noConnect = (): never => {
+  throw new Error('This test opens no transaction.');
+};
+
 interface Layer {
   route?: { path: string; methods: Record<string, boolean> };
   name?: string;
@@ -26,7 +30,7 @@ function routes(stack: Layer[]): string[] {
 }
 
 describe('/openapi.json', () => {
-  const app = createApp({ pool: { query: async () => ({ rows: [] }) } });
+  const app = createApp({ pool: { query: async () => ({ rows: [] }), connect: noConnect } });
   const document = toOpenApiDocument();
 
   it('is served and takes its schemas from the contracts', async () => {

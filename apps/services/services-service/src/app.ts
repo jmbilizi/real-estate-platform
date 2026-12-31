@@ -7,12 +7,12 @@ import {
   type IntrospectionClient,
   introspectionClientFromEnv,
 } from './shared/account-introspection';
-import type { Queryable } from './shared/db';
+import type { Database, Queryable } from './shared/db';
 import { envInt } from './shared/env';
 import { errorBoundary } from './shared/error-boundary';
 
 export interface CreateAppOptions {
-  pool: Queryable;
+  pool: Database;
   /** The key for `/internal/*`. Defaults to `ACCOUNT_SERVICE_INTERNAL_KEY`. */
   internalKey?: () => string | undefined;
   /** Defaults to the client for account-service. */
@@ -63,12 +63,8 @@ export function createApp(options: CreateAppOptions): Express {
   });
 
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
-  app.use(
-    createCategoryRouter({
-      pool,
-      introspection: options.introspection ?? introspectionClientFromEnv(),
-    }),
-  );
+  const introspection = options.introspection ?? introspectionClientFromEnv();
+  app.use(createCategoryRouter({ pool, introspection }));
 
   app.use((_req, res) => {
     res.status(404).json(NOT_FOUND_BODY);
