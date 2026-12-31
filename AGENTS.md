@@ -23,6 +23,7 @@ guide.
 - `apps/api-gateway/AGENTS.md` — API Gateway (api-gateway)
 - `apps/clients/cribstop/AGENTS.md` — Cribstop Web App (cribstop-web)
 - `apps/services/account-service/AGENTS.md` — Account Service (account-service)
+- `apps/services/media-service/AGENTS.md` — Media Service (media-service)
 - `apps/services/multi-model-inference/AGENTS.md` — Multi-Model Inference Service
   (multi-model-inference)
 - `apps/services/property-service/AGENTS.md` — Property Service (property-service)
@@ -30,6 +31,7 @@ guide.
 - `apps/services/social-service/AGENTS.md` — Social Service (social-service)
 - `libs/event-contracts/AGENTS.md` — event-contracts (`@events/contracts`)
 - `libs/gateway-contracts/AGENTS.md` — gateway-contracts (`@cribstop/gateway-contracts`)
+- `libs/media-contracts/AGENTS.md` — media-contracts (`@media/contracts`)
 - `libs/property-contracts/AGENTS.md` — property-contracts (`@cribstop/property-contracts`)
 - `libs/services-contracts/AGENTS.md` — services-contracts (`@services/contracts`)
 - `libs/social-contracts/AGENTS.md` — social-contracts (`@social/contracts`)

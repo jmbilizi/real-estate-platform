@@ -1,0 +1,63 @@
+{
+  "name": "@media/contracts",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/media-contracts/src",
+  "projectType": "library",
+  "tags": ["runtime:node", "type:lib", "framework:zod", "scope:media", "devteam:unassigned"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/media-contracts",
+        "main": "libs/media-contracts/src/index.ts",
+        "tsConfig": "libs/media-contracts/tsconfig.lib.json",
+        "assets": ["libs/media-contracts/*.md"]
+      }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "options": {
+        "command": "eslint --config tools/node/configs/eslint.config.js libs/media-contracts",
+        "cwd": "."
+      }
+    },
+    "type-check": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*.ts",
+        "{projectRoot}/tsconfig*.json",
+        "{workspaceRoot}/tsconfig.json",
+        "^production"
+      ],
+      "options": {
+        "command": "tsc -b --noEmit libs/media-contracts/tsconfig.json",
+        "cwd": "."
+      }
+    },
+    "format": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "prettier --write --ignore-path ../../.gitignore --ignore-path ../../.prettierignore .",
+        "cwd": "libs/media-contracts"
+      }
+    },
+    "format-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "prettier --check --ignore-path ../../.gitignore --ignore-path ../../.prettierignore .",
+        "cwd": "libs/media-contracts"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "options": {
+        "command": "jest --passWithNoTests",
+        "cwd": "libs/media-contracts"
+      }
+    }
+  }
+}

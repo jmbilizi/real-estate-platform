@@ -4,10 +4,12 @@ packages:
   # backend services that declare their own runtime dependencies, so that
   # `nx run <svc>:prune` can emit a pruned package.json + lockfile for a slim
   # production image (those targets require a project-level package.json)
+  - "apps/services/media-service"
   - "apps/services/property-service"
   - "apps/services/services-service"
   - "apps/services/social-service"
   # shared libs for web and mobile apps
+  - "libs/media-contracts"
   - "libs/property-contracts"
   - "libs/services-contracts"
   - "libs/social-contracts"
