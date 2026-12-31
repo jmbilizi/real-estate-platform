@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   createUploadRequestSchema,
   errorBodySchema,
+  internalMediaSchema,
   mediaFileSchema,
   uploadLinkSchema,
 } from '@media/contracts';
@@ -51,6 +52,40 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/media/files/{id}/complete': {
+        post: {
+          summary: 'Tell the service that the upload is done. The check starts',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '202': {
+              description: 'The check runs. Read the file to see the result.',
+              ...(json('MediaFile') as object),
+            },
+            '200': { description: 'The check is over.', ...(json('MediaFile') as object) },
+            '401': error('Sign in to continue.'),
+            '404': error('No such file for this account.'),
+            '503': error('No storage, or account-service did not answer.'),
+          },
+        },
+      },
+      '/media/{id}/{size}': {
+        get: {
+          summary: 'The stable address of a ready file. Redirects to a short link to one copy',
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            {
+              name: 'size',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', enum: ['small', 'medium', 'large'] },
+            },
+          ],
+          responses: {
+            '302': { description: 'A short link to the copy.' },
+            '404': error('The file is not ready, or does not exist.'),
+          },
+        },
+      },
       '/media/files/{id}': {
         get: {
           summary: 'Read the record of a file of the caller',
@@ -69,6 +104,7 @@ export function toOpenApiDocument(): OpenApiDocument {
         MediaFile: schema(mediaFileSchema),
         CreateUploadRequest: schema(createUploadRequestSchema),
         UploadLink: schema(uploadLinkSchema),
+        InternalMedia: schema(internalMediaSchema),
       },
     },
   };

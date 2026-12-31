@@ -1,22 +1,12 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { errorBody } from '@media/contracts';
 import { ACCOUNT_ID_PATTERN } from '../shared/account-id';
 import type { Queryable } from '../shared/db';
 import { asyncRoute } from '../shared/error-boundary';
+import { requireInternalKey } from '../shared/internal-key';
 import { eraseAccount } from './erase-account';
 
-const MINIMUM_KEY_LENGTH = 32;
-const BAD_KEY_BODY = errorBody('unauthenticated', 'A valid internal key is required.');
 const BAD_ID_BODY = errorBody('invalid_request', 'accountId is not a UUID.');
-
-const digest = (value: string): Buffer => createHash('sha256').update(value, 'utf8').digest();
-
-/** Constant time: both sides are hashed to one length first. */
-function isKeyValid(presented: string | undefined, key: string | undefined): boolean {
-  if (key === undefined || key.length < MINIMUM_KEY_LENGTH || !presented) return false;
-  return timingSafeEqual(digest(presented), digest(key));
-}
 
 export interface AccountErasureDeps {
   pool: Queryable;
@@ -35,11 +25,8 @@ export function createAccountErasureRouter(deps: AccountErasureDeps): Router {
 
   router.delete(
     '/internal/account/:accountId/data',
+    requireInternalKey(readKey),
     asyncRoute(async (req, res) => {
-      res.set('Cache-Control', 'no-store');
-      if (!isKeyValid(req.get('X-Internal-Key'), readKey())) {
-        return res.status(401).json(BAD_KEY_BODY);
-      }
       const accountId = req.params['accountId'] ?? '';
       if (!ACCOUNT_ID_PATTERN.test(accountId)) {
         return res.status(400).json(BAD_ID_BODY);

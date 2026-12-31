@@ -1,0 +1,185 @@
+import sharp from 'sharp';
+import request from 'supertest';
+import { S3Client } from '@aws-sdk/client-s3';
+import { createApp } from '../src/app';
+import { createCheckQueue } from '../src/checks/queue';
+import { checkFile } from '../src/checks/check-file';
+import { createPool } from '../src/shared/db';
+import { createS3Storage } from '../src/storage/storage';
+import { type FakeS3, startFakeS3 } from './support/fake-s3';
+
+/** Real Postgres (MEDIA_DB_*), an in-memory S3, the real AWS client and the real decoder. */
+const OWNER = '0190a000-0000-7000-8000-0000000000c1';
+const OTHER = '0190a000-0000-7000-8000-0000000000c2';
+const KEY = 'k'.repeat(40);
+const LIMITS = {
+  maxBytes: 200_000,
+  linkTtlSeconds: 600,
+  maxOpenUploads: 20,
+  maxFiles: 100,
+  maxPixels: 4_000_000,
+  purposes: ['homes_listing_photo'],
+};
+
+describe('upload, check and read', () => {
+  const pool = createPool();
+  let s3: FakeS3;
+  let app: ReturnType<typeof request>;
+  let idle: () => Promise<void>;
+  const as = (id: string) => ({ Cookie: `acct=${id}` });
+
+  beforeAll(async () => {
+    s3 = await startFakeS3();
+    const storage = createS3Storage(
+      new S3Client({
+        region: 'us-east-1',
+        endpoint: s3.endpoint,
+        forcePathStyle: true,
+        credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
+      }),
+      'bucket',
+    );
+    const checks = createCheckQueue((id) =>
+      checkFile({ pool, storage, maxBytes: LIMITS.maxBytes, maxPixels: LIMITS.maxPixels }, id),
+    );
+    idle = checks.idle;
+    app = request(
+      createApp({
+        pool,
+        storage,
+        checks,
+        limits: LIMITS,
+        internalKey: () => KEY,
+        introspection: {
+          introspect: async ({ cookie }) => ({
+            kind: 'account',
+            accountId: cookie?.replace('acct=', '') ?? '',
+            roles: [],
+          }),
+        },
+      }),
+    );
+  });
+  const clean = (): Promise<unknown> =>
+    pool.query('DELETE FROM media.media_files WHERE owner_account_id = ANY($1)', [[OWNER, OTHER]]);
+  beforeEach(async () => {
+    s3.objects.clear();
+    await clean();
+  });
+  afterAll(async () => {
+    await clean();
+    await pool.end();
+    await s3.close();
+  });
+
+  /** Asks for a link, PUTs the bytes to it and says the upload is done. */
+  async function upload(bytes: Buffer, contentType: string, declaredSize = bytes.length) {
+    const link = await app
+      .post('/media/uploads')
+      .set(as(OWNER))
+      .send({ purpose: 'homes_listing_photo', contentType, sizeBytes: declaredSize });
+    expect(link.status).toBe(201);
+    const put = await fetch(link.body.uploadUrl, { method: 'PUT', body: bytes });
+    expect(put.status).toBe(200);
+    expect((await app.post(`/media/files/${link.body.id}/complete`).set(as(OWNER))).status).toBe(
+      202,
+    );
+    await idle();
+    return (await app.get(`/media/files/${link.body.id}`).set(as(OWNER))).body;
+  }
+
+  it('makes a photo with GPS ready: three copies, no metadata, the upload deleted', async () => {
+    const input = await sharp({
+      create: { width: 1200, height: 800, channels: 3, background: '#39c' },
+    })
+      .jpeg()
+      .withExif({ IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '38/1 53/1 23/1' } })
+      .toBuffer();
+    const file = await upload(input, 'image/jpeg');
+    expect(file).toMatchObject({ state: 'ready', width: 1200, height: 800, rejectionReason: null });
+    expect(file.checkedAt).not.toBeNull();
+
+    const keys = [...s3.objects.keys()].filter((key) => key.includes(file.id));
+    expect(keys.sort()).toEqual(
+      ['large', 'medium', 'small'].map((name) => `ready/${OWNER}/${file.id}/${name}.webp`),
+    );
+    for (const key of keys)
+      expect((await sharp(s3.objects.get(key)).metadata()).exif).toBeUndefined();
+
+    const address = await app.get(`/media/${file.id}/small`);
+    expect(address.status).toBe(302);
+    expect(address.headers['location']).toContain(`ready/${OWNER}/${file.id}/small.webp`);
+    const internal = await app.get(`/internal/media/${file.id}`).set('X-Internal-Key', KEY);
+    expect(internal.body).toEqual({ id: file.id, ownerAccountId: OWNER, ready: true });
+  });
+
+  it('rejects a wrong type with a correct name, deletes it and says why', async () => {
+    const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#000' } })
+      .png()
+      .toBuffer();
+    const file = await upload(png, 'image/jpeg');
+    expect(file).toMatchObject({ state: 'rejected', rejectionReason: 'type_mismatch' });
+    expect([...s3.objects.keys()].filter((key) => key.includes(file.id))).toEqual([]);
+    expect((await app.get(`/media/${file.id}/small`)).status).toBe(404);
+    const internal = await app.get(`/internal/media/${file.id}`).set('X-Internal-Key', KEY);
+    expect(internal.body.ready).toBe(false);
+  });
+
+  it('rejects a file over the limit even if storage accepted it', async () => {
+    // The link asks for 100 bytes. The object that arrives is larger than the service limit.
+    const link = await app
+      .post('/media/uploads')
+      .set(as(OWNER))
+      .send({ purpose: 'homes_listing_photo', contentType: 'image/png', sizeBytes: 100 });
+    await fetch(link.body.uploadUrl, { method: 'PUT', body: Buffer.alloc(LIMITS.maxBytes + 1) });
+    await app.post(`/media/files/${link.body.id}/complete`).set(as(OWNER));
+    await idle();
+    const file = (await app.get(`/media/files/${link.body.id}`).set(as(OWNER))).body;
+    expect(file).toMatchObject({ state: 'rejected', rejectionReason: 'too_large' });
+    expect(s3.objects.size).toBe(0);
+  });
+
+  it('rejects a file whose size differs from the declared size', async () => {
+    const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#000' } })
+      .png()
+      .toBuffer();
+    const file = await upload(png, 'image/png', png.length + 5);
+    expect(file).toMatchObject({ state: 'rejected', rejectionReason: 'size_mismatch' });
+  });
+
+  it('rejects an image over the pixel limit', async () => {
+    const wide = await sharp({
+      create: { width: 3000, height: 3000, channels: 3, background: '#fff' },
+    })
+      .png()
+      .toBuffer();
+    expect(wide.length).toBeLessThan(LIMITS.maxBytes);
+    const file = await upload(wide, 'image/png');
+    expect(file).toMatchObject({ state: 'rejected', rejectionReason: 'too_many_pixels' });
+  });
+
+  it('answers 404 to another owner on read and on complete, and the file stays uploading', async () => {
+    const link = await app
+      .post('/media/uploads')
+      .set(as(OWNER))
+      .send({ purpose: 'homes_listing_photo', contentType: 'image/png', sizeBytes: 10 });
+    const id = link.body.id;
+    expect((await app.get(`/media/files/${id}`).set(as(OTHER))).status).toBe(404);
+    expect((await app.post(`/media/files/${id}/complete`).set(as(OTHER))).status).toBe(404);
+    expect((await app.get(`/media/files/${id}`).set(as(OWNER))).body.state).toBe('uploading');
+    expect((await app.get(`/media/${id}/small`)).status).toBe(404);
+  });
+
+  it('rejects a file that was never uploaded', async () => {
+    const link = await app
+      .post('/media/uploads')
+      .set(as(OWNER))
+      .send({ purpose: 'homes_listing_photo', contentType: 'image/png', sizeBytes: 10 });
+    await app.post(`/media/files/${link.body.id}/complete`).set(as(OWNER));
+    await idle();
+    expect((await app.get(`/media/files/${link.body.id}`).set(as(OWNER))).body).toMatchObject({
+      state: 'rejected',
+      rejectionReason: 'missing_upload',
+    });
+  });
+});

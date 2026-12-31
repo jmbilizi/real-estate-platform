@@ -5,6 +5,8 @@ export interface UploadLimits {
   linkTtlSeconds: number;
   maxOpenUploads: number;
   maxFiles: number;
+  /** The largest image that the check decodes. A 256 Mi pod needs a low number. */
+  maxPixels: number;
   purposes: readonly string[];
 }
 
@@ -22,6 +24,7 @@ export function limitsFromEnv(env: NodeJS.ProcessEnv = process.env): UploadLimit
     linkTtlSeconds: envInt('MEDIA_UPLOAD_LINK_TTL_SECONDS', 600),
     maxOpenUploads: envInt('MEDIA_MAX_OPEN_UPLOADS', 20),
     maxFiles: envInt('MEDIA_MAX_FILES_PER_ACCOUNT', 500),
+    maxPixels: envInt('MEDIA_MAX_PIXELS', 24_000_000),
     purposes: env['MEDIA_ALLOWED_PURPOSES']?.split(',').map((p) => p.trim()) ?? DEFAULT_PURPOSES,
   };
 }

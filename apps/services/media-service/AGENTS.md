@@ -15,6 +15,13 @@ its clean-up step and #1220 and the gateway ticket land.
 - Limits are configuration: `MEDIA_MAX_UPLOAD_BYTES`, `MEDIA_UPLOAD_LINK_TTL_SECONDS`,
   `MEDIA_MAX_OPEN_UPLOADS`, `MEDIA_MAX_FILES_PER_ACCOUNT`, `MEDIA_ALLOWED_PURPOSES`.
 - `requireAccount` asks account-service who the caller is. A file of another owner answers 404.
+- The check decodes with sharp (`MEDIA_MAX_PIXELS`, default 24 million, refuses a larger image
+  before the decode). One check runs at a time. Copies are WebP at 320, 800 and 1600 px with no
+  metadata. Only copies are served. The upload is deleted after the check.
+- A virus scan, when added, goes in `src/checks/scan.ts`. PRD 9 asks for one. The first version has
+  none.
+- `GET /media/:id/:size` is the media address. It redirects a `ready` file to a link of 60 seconds.
+- `sharp` needs a glibc image: Debian slim works, Alpine does not (root `AGENTS.md`).
 - Tests use `tests/support/fake-s3.ts`, an in-memory S3 stand-in. It needs no container.
 
 ## Layout

@@ -1,17 +1,13 @@
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { createPool } from '../src/shared/db';
-import type { Storage } from '../src/storage/storage';
+import { stubStorage } from './support/stub-storage';
 
 /** Real Postgres (MEDIA_DB_*), fake caller and storage. Proves the per-account limit in SQL. */
 const OWNER = '0190a000-0000-7000-8000-0000000000e2';
 const OTHER = '0190a000-0000-7000-8000-0000000000e3';
 const BODY = { purpose: 'homes_listing_photo', contentType: 'image/png', sizeBytes: 10 };
-const storage: Storage = {
-  uploadUrl: async (key) => `https://storage.test/${key}`,
-  downloadUrl: async () => '',
-  size: async () => null,
-};
+const storage = stubStorage();
 
 describe('upload limits in the database', () => {
   const pool = createPool();
@@ -26,6 +22,7 @@ describe('upload limits in the database', () => {
           linkTtlSeconds: 600,
           maxOpenUploads: 2,
           maxFiles: 3,
+          maxPixels: 1000,
           purposes: ['homes_listing_photo'],
         },
       }),

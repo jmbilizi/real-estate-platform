@@ -15,6 +15,7 @@ import type { UploadLimits } from '../shared/config';
 import type { Queryable } from '../shared/db';
 import { asyncRoute } from '../shared/error-boundary';
 import type { Storage } from '../storage/storage';
+import type { CheckQueue } from '../checks/queue';
 import { MEDIA_COLUMNS, type MediaRow, toMediaFile } from './media-row';
 
 export interface UploadDeps {
@@ -23,6 +24,7 @@ export interface UploadDeps {
   /** Null when no storage is configured. */
   storage: Storage | null;
   limits: UploadLimits;
+  checks: CheckQueue;
 }
 
 /** The key of the file as the browser uploads it. Part 2 deletes it after the check. */
@@ -39,14 +41,15 @@ const INSERT_WITHIN_LIMITS = `
          WHERE owner_account_id = $2 AND state NOT IN ('rejected', 'deleting')) < $8
   RETURNING id`;
 
-/** `POST /media/uploads` and `GET /media/files/:id`. Neither is in a gateway route yet. */
+/** The routes of the owner. None is in a gateway route yet. */
 export function createUploadsRouter(deps: UploadDeps): Router {
   const router = Router();
   const { pool, storage, limits } = deps;
-  router.use('/media', requireAccount(deps.introspection));
+  const account = requireAccount(deps.introspection);
 
   router.post(
     '/media/uploads',
+    account,
     asyncRoute(async (req, res) => {
       if (storage === null) return res.status(503).json(STORAGE_UNAVAILABLE_BODY);
       const parsed = createUploadRequestSchema.safeParse(req.body);
@@ -91,6 +94,7 @@ export function createUploadsRouter(deps: UploadDeps): Router {
 
   router.get(
     '/media/files/:id',
+    account,
     asyncRoute(async (req, res) => {
       const id = req.params['id'] ?? '';
       if (!ACCOUNT_ID_PATTERN.test(id)) return res.status(404).json(NOT_FOUND_BODY);
@@ -103,6 +107,38 @@ export function createUploadsRouter(deps: UploadDeps): Router {
       return row === undefined
         ? res.status(404).json(NOT_FOUND_BODY)
         : res.status(200).json(toMediaFile(row));
+    }),
+  );
+
+  // The browser calls this after the PUT. A repeat call runs the check again while the row is
+  // `checking`, so a check that a restart cut short can be retried.
+  router.post(
+    '/media/files/:id/complete',
+    account,
+    asyncRoute(async (req, res) => {
+      const id = req.params['id'] ?? '';
+      if (!ACCOUNT_ID_PATTERN.test(id)) return res.status(404).json(NOT_FOUND_BODY);
+      if (storage === null) return res.status(503).json(STORAGE_UNAVAILABLE_BODY);
+      const { rows } = (await pool.query(
+        `UPDATE media.media_files SET state = 'checking'
+         WHERE id = $1 AND owner_account_id = $2 AND state IN ('uploading', 'checking')
+         RETURNING ${MEDIA_COLUMNS}`,
+        [id, callerOf(res)],
+      )) as { rows: MediaRow[] };
+      const started = rows[0];
+      if (started !== undefined) {
+        deps.checks.enqueue(id);
+        return res.status(202).json(toMediaFile(started));
+      }
+      const { rows: current } = (await pool.query(
+        `SELECT ${MEDIA_COLUMNS} FROM media.media_files
+         WHERE id = $1 AND owner_account_id = $2 AND state IN ('ready', 'rejected')`,
+        [id, callerOf(res)],
+      )) as { rows: MediaRow[] };
+      const done = current[0];
+      return done === undefined
+        ? res.status(404).json(NOT_FOUND_BODY)
+        : res.status(200).json(toMediaFile(done));
     }),
   );
 
