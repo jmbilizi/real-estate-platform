@@ -414,7 +414,8 @@ pnpm exec nx build account-service     # Also: lint, type-check, format
     property-service at `http://property-service-svc:3002/`. A new service adds one entry and
     reverts alone. An environment that switches a service off drops its entry. A target that is
     configured but not running is not a failure of the delete: its calls fail, the row stays, and
-    the next sweep retries.
+    the next sweep retries. The first entry replaces the default, so a list names property-service
+    too. `tools/infra/erasure-targets.test.js` compares the list with the running services.
   - `ErasureSweepService` runs every minute, one scope and task for each target, so a slow or down
     target delays no other. It calls `DELETE {BaseUrl}/internal/account/{id}/data` with
     `X-Internal-Key` (`ACCOUNT_SERVICE_INTERNAL_KEY`, shared with the targets). Only a `2xx` removes
