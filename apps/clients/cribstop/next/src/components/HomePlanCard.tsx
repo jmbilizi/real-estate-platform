@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { HomePlan, HomePlanStage, SavedHome } from '@cribstop/property-contracts';
 import { HOME_PLAN_STAGES } from '@cribstop/property-contracts';
 import HomePlanTasks, { type TaskActions } from '@/components/HomePlanTasks';
@@ -9,6 +9,8 @@ import { STAGE_LABEL } from '@/components/home-plan-stages';
 /** The contract sets no range. A move date outside it is a typing slip. */
 export const MOVE_YEAR_MIN = 2020;
 export const MOVE_YEAR_MAX = 2100;
+/** A picked day saves after this pause. The field keeps focus after a pick, so no blur comes. */
+const DATE_PAUSE_MS = 1000;
 
 export interface HomeLine {
   title: string;
@@ -48,15 +50,11 @@ export default function HomePlanCard({
   const { title, notShown } = home;
   const [dateError, setDateError] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
-  // Controls stay enabled while a change saves, so focus stays. A second change is ignored.
-  const busyRef = useRef(busy);
-  busyRef.current = busy;
-  const send = (patch: Patch) => {
-    if (!busyRef.current) onPatch(patch);
-  };
-  const saveDate = (input: HTMLInputElement) => {
+  const dateField = useRef<HTMLInputElement>(null);
+  const saveDate = () => {
+    const input = dateField.current;
     // A half-typed date reads as '' with badInput. It must not clear the saved date.
-    if (input.validity.badInput) return;
+    if (!input || draft === null || input.validity.badInput) return;
     const value = input.value;
     if (value === (plan.moveDate ?? '')) {
       setDraft(null);
@@ -69,8 +67,15 @@ export default function HomePlanCard({
     }
     setDateError(false);
     setDraft(null);
-    send({ moveDate: value === '' ? null : value });
+    onPatch({ moveDate: value === '' ? null : value });
   };
+  const saveDateRef = useRef(saveDate);
+  saveDateRef.current = saveDate;
+  useEffect(() => {
+    if (draft === null) return;
+    const timer = setTimeout(() => saveDateRef.current(), DATE_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [draft]);
   return (
     <li className="rounded-2xl border border-surface-border bg-white p-4 sm:p-5" aria-busy={busy}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -88,7 +93,7 @@ export default function HomePlanCard({
             aria-label={`Stage, ${title}`}
             value={plan.stageSetByUser ? plan.stage : ''}
             onChange={(event) =>
-              send({
+              onPatch({
                 stage: event.target.value === '' ? null : (event.target.value as HomePlanStage),
               })
             }
@@ -105,6 +110,7 @@ export default function HomePlanCard({
         <label className="block text-sm font-medium text-ink">
           Move date
           <input
+            ref={dateField}
             type="date"
             aria-label={`Move date, ${title}`}
             aria-invalid={dateError}
@@ -112,12 +118,10 @@ export default function HomePlanCard({
             max={`${MOVE_YEAR_MAX}-12-31`}
             value={draft ?? plan.moveDate ?? ''}
             onChange={(event) => {
+              setDateError(false);
               setDraft(event.target.value);
-              // A picked day is a plain event and saves now. Typed digits save on blur.
-              const typed = event.nativeEvent instanceof InputEvent;
-              if (!typed) saveDate(event.target);
             }}
-            onBlur={(event) => saveDate(event.target)}
+            onBlur={saveDate}
             className="mt-1 block min-h-11 w-full rounded-lg border border-surface-border bg-white px-3 text-sm"
           />
           {dateError && (

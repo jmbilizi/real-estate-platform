@@ -101,6 +101,8 @@ beforeEach(() => {
   requestsRead.mockResolvedValue({ results: [] });
 });
 
+const HOME = '12 Oak St, Bowie, MD 20715';
+
 describe('MovePlanPage', () => {
   it('asks a signed-out visitor to sign in and reads nothing', async () => {
     mockUser = null;
@@ -205,9 +207,13 @@ describe('MovePlanPage', () => {
     (patchHomePlan as jest.Mock).mockClear();
 
     await waitFor(() => expect(date.closest('li')).toHaveAttribute('aria-busy', 'false'));
+    // A picked day keeps focus in the field. It saves after a pause.
     fireEvent.change(date, { target: { value: '2027-04-02' } });
-    await waitFor(() =>
-      expect(patchHomePlan).toHaveBeenCalledWith(aPlan(HOME_A).id, { moveDate: '2027-04-02' }),
+    expect(patchHomePlan).not.toHaveBeenCalled();
+    await waitFor(
+      () =>
+        expect(patchHomePlan).toHaveBeenCalledWith(aPlan(HOME_A).id, { moveDate: '2027-04-02' }),
+      { timeout: 3000 },
     );
   });
 
@@ -221,19 +227,36 @@ describe('MovePlanPage', () => {
     expect(patchHomePlan).not.toHaveBeenCalled();
   });
 
-  it('keeps focus on the stage control while the change saves, and ignores a second change', async () => {
+  it('sends a change made while another saves, in order, and shows both at once', async () => {
     plansRead.mockResolvedValue({ items: [aPlan(HOME_A)] });
     homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St')]);
-    let finish: (plan: HomePlan) => void = () => undefined;
-    (patchHomePlan as jest.Mock).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const finish: ((plan: HomePlan) => void)[] = [];
+    (patchHomePlan as jest.Mock).mockImplementation(
+      () => new Promise((resolve) => finish.push(resolve)),
+    );
     renderWithClient(<MovePlanPage />);
-    const stage = await screen.findByLabelText(/^Stage/);
-    stage.focus();
+    const date = await screen.findByLabelText(/^Move date/);
+    const stage = screen.getByLabelText(/^Stage/);
+    await userEvent.type(date, '2027-03-01');
     await userEvent.selectOptions(stage, 'touring');
-    await userEvent.selectOptions(stage, 'moving');
-    expect(stage).toHaveFocus();
+    await waitFor(() => expect(stage).toHaveValue('touring'));
+    expect(date).toHaveValue('2027-03-01');
     expect(patchHomePlan).toHaveBeenCalledTimes(1);
-    finish(aPlan(HOME_A));
+
+    const reads = plansRead.mock.calls.length;
+    const stored = { moveDate: '2027-03-01', stage: 'touring', stageSetByUser: true } as const;
+    plansRead.mockResolvedValue({ items: [aPlan(HOME_A, stored)] });
+    finish[0](aPlan(HOME_A));
+    await waitFor(() => expect(patchHomePlan).toHaveBeenCalledTimes(2));
+    expect((patchHomePlan as jest.Mock).mock.calls.map(([, patch]) => patch)).toEqual([
+      { moveDate: '2027-03-01' },
+      { stage: 'touring' },
+    ]);
+    // No read between the two: it would show the old stage.
+    expect(plansRead).toHaveBeenCalledTimes(reads);
+    finish[1](aPlan(HOME_A));
+    await waitFor(() => expect(plansRead).toHaveBeenCalledTimes(reads + 1));
+    expect(stage).toHaveValue('touring');
   });
 
   it('says so when a change fails', async () => {
@@ -243,6 +266,8 @@ describe('MovePlanPage', () => {
     renderWithClient(<MovePlanPage />);
     await userEvent.selectOptions(await screen.findByLabelText(/^Stage/), 'moving');
     expect(await screen.findByRole('alert')).toHaveTextContent('could not save');
+    // The page goes back to what the service holds.
+    await waitFor(() => expect(screen.getByLabelText(/^Stage/)).toHaveValue(''));
   });
 
   it('starts a plan from a saved home that has none', async () => {
@@ -321,16 +346,44 @@ describe('MovePlanPage', () => {
       expect(patchHomePlanTask).toHaveBeenCalledWith(aPlan(HOME_A).id, 'a', { hidden: false });
     });
 
-    it('keeps focus on the checkbox, and sends one call for a double click', async () => {
-      plansRead.mockResolvedValue({ items: [planWith([task('a')])] });
-      let finish: (plan: HomePlan) => void = () => undefined;
-      (patchHomePlanTask as jest.Mock).mockReturnValue(new Promise((r) => (finish = r)));
+    it('saves two quick checks in order, and shows both at once', async () => {
+      plansRead.mockResolvedValue({ items: [planWith([task('a'), task('b')])] });
+      const finish: ((plan: HomePlan) => void)[] = [];
+      (patchHomePlanTask as jest.Mock).mockImplementation(
+        () => new Promise((resolve) => finish.push(resolve)),
+      );
       await open();
-      const box = screen.getByRole('checkbox', { name: 'Task a' });
-      await userEvent.dblClick(box);
+      const box = screen.getByRole('checkbox', { name: 'Task b' });
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Task a' }));
+      await userEvent.click(box);
+      expect(await screen.findByText('2 of 2 tasks done')).toBeInTheDocument();
       expect(box).toHaveFocus();
       expect(patchHomePlanTask).toHaveBeenCalledTimes(1);
-      finish(aPlan(HOME_A));
+      finish[0](aPlan(HOME_A));
+      await waitFor(() => expect(patchHomePlanTask).toHaveBeenCalledTimes(2));
+      expect((patchHomePlanTask as jest.Mock).mock.calls.map((call) => call.slice(1))).toEqual([
+        ['a', { done: true }],
+        ['b', { done: true }],
+      ]);
+      expect(screen.getByText('2 of 2 tasks done')).toBeInTheDocument();
+      finish[1](aPlan(HOME_A));
+    });
+
+    it('sends one call for a double click on Hide, and one for each of two rows', async () => {
+      plansRead.mockResolvedValue({ items: [planWith([task('a'), task('b'), task('c')])] });
+      const finish: ((plan: HomePlan) => void)[] = [];
+      (patchHomePlanTask as jest.Mock).mockImplementation(
+        () => new Promise((resolve) => finish.push(resolve)),
+      );
+      await open();
+      const hide = (id: string) =>
+        screen.getByRole('button', { name: `Hide: Task ${id}, ${HOME}` });
+      await userEvent.dblClick(hide('a'));
+      await userEvent.click(hide('b'));
+      finish[0](aPlan(HOME_A));
+      await waitFor(() => expect(patchHomePlanTask).toHaveBeenCalledTimes(2));
+      finish[1](aPlan(HOME_A));
+      expect((patchHomePlanTask as jest.Mock).mock.calls.map(([, id]) => id)).toEqual(['a', 'b']);
     });
 
     it('moves focus to the next task after a hide, and to Tasks after the last one', async () => {

@@ -11,7 +11,8 @@ import { STAGE_LABEL } from '@/components/home-plan-stages';
 
 /** Each action resolves true when the service took the change. It never rejects. */
 export interface TaskActions {
-  patch: (taskId: string, change: { done?: boolean; hidden?: boolean }) => Promise<boolean>;
+  check: (taskId: string, done: boolean) => Promise<boolean>;
+  hide: (taskId: string, hidden: boolean) => Promise<boolean>;
   add: (title: string) => Promise<boolean>;
   remove: (taskId: string) => Promise<boolean>;
 }
@@ -43,6 +44,10 @@ export default function HomePlanTasks({
   const field = useRef<HTMLInputElement>(null);
   // After a hide or a remove, the row leaves the list. Focus moves to a task that stays.
   const focusNext = useRef<string | null | undefined>(undefined);
+  const [, rerender] = useState(0);
+  // Rows with a hide or a remove on its way, and an add on its way. A double click sends one call.
+  const pending = useRef(new Set<string>());
+  const adding = useRef(false);
   const hidden = plan.tasks.filter((task) => task.hidden).length;
   const shown = plan.tasks.filter((task) => showHidden || !task.hidden);
   const ordered = HOME_PLAN_STAGES.flatMap((stage) => shown.filter((task) => task.stage === stage));
@@ -58,11 +63,19 @@ export default function HomePlanTasks({
 
   /** Runs a change that removes a row from view, then focuses the next task, else the summary. */
   const leaving = async (task: HomePlanTask, run: () => Promise<boolean>) => {
-    const at = ordered.findIndex((t) => t.id === task.id);
-    const next = ordered[at + 1] ?? ordered[at - 1];
+    if (pending.current.has(task.id)) return;
+    pending.current.add(task.id);
     // With hidden tasks shown, a hidden template task stays in the list and keeps its focus.
     const stays = showHidden && task.kind === 'template';
-    if ((await run()) && !stays) focusNext.current = next?.id ?? null;
+    const at = ordered.findIndex((t) => t.id === task.id);
+    const next = [...ordered.slice(at + 1), ...ordered.slice(0, at).reverse()].find(
+      (t) => !pending.current.has(t.id),
+    );
+    const taken = await run();
+    pending.current.delete(task.id);
+    if (!taken || stays) return;
+    focusNext.current = next?.id ?? null;
+    rerender((n) => n + 1);
   };
 
   return (
@@ -85,10 +98,8 @@ export default function HomePlanTasks({
                   planId={plan.id}
                   task={task}
                   home={home}
-                  onCheck={(done) => void actions.patch(task.id, { done })}
-                  onHide={() =>
-                    void leaving(task, () => actions.patch(task.id, { hidden: !task.hidden }))
-                  }
+                  onCheck={(done) => void actions.check(task.id, done)}
+                  onHide={() => void leaving(task, () => actions.hide(task.id, !task.hidden))}
                   onRemove={() => void leaving(task, () => actions.remove(task.id))}
                 />
               ))}
@@ -106,9 +117,12 @@ export default function HomePlanTasks({
         onSubmit={async (event) => {
           event.preventDefault();
           const text = title.trim();
-          if (!text) return;
+          if (!text || adding.current) return;
+          adding.current = true;
+          const added = await actions.add(text);
+          adding.current = false;
           // The text stays when the call fails, so the user does not type it again.
-          if (await actions.add(text)) {
+          if (added) {
             setTitle('');
             field.current?.focus();
           }

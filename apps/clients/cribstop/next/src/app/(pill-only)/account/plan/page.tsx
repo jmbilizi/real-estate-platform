@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { ClipboardList } from 'lucide-react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,9 +19,11 @@ import {
 import {
   homeLineOptions,
   homePlansOptions,
+  planChange,
   planHomesOptions,
-  planKeys,
   planRequestsOptions,
+  settlePlans,
+  showPlanChange,
 } from '@/lib/query/home-plans';
 import HomePlanCard, { type HomeLine, savedTitle } from '@/components/HomePlanCard';
 import { SkeletonBar, SkeletonBlock } from '@/components/Skeleton';
@@ -73,6 +75,13 @@ function PlansSkeleton() {
   );
 }
 
+interface TaskChange {
+  planId: string;
+  run: () => Promise<HomePlan>;
+  /** The plan as it looks before the service answers. */
+  show?: (plan: HomePlan) => HomePlan;
+}
+
 function Plans({ account }: { account: string }) {
   const client = useQueryClient();
   const plans = useQuery(homePlansOptions(account));
@@ -87,46 +96,44 @@ function Plans({ account }: { account: string }) {
   const homeLines = useQueries({
     queries: (plans.data?.items ?? []).map((item) => homeLineOptions(item.homeId)),
   });
-  const refresh = () => client.invalidateQueries({ queryKey: planKeys.list(account) });
   const patch = useMutation({
     mutationFn: (v: { id: string; patch: Parameters<typeof patchHomePlan>[1] }) =>
       patchHomePlan(v.id, v.patch),
-    onSuccess: () => {
+    ...planChange,
+    onMutate: ({ id, patch: { stage, moveDate } }) => {
       setFailed(null);
-      return refresh();
+      return showPlanChange(client, account, id, (plan) => ({
+        ...plan,
+        stage: stage ?? plan.stage,
+        stageSetByUser: stage === undefined ? plan.stageSetByUser : stage !== null,
+        moveDate: moveDate === undefined ? plan.moveDate : moveDate,
+      }));
     },
     onError: failure,
+    onSettled: () => settlePlans(client, account),
   });
   const start = useMutation({
     mutationFn: (request: HomePlanCreateRequest) => createHomePlan(request),
-    onSuccess: () => {
-      setFailed(null);
-      return refresh();
-    },
+    ...planChange,
+    onMutate: () => setFailed(null),
     onError: failure,
+    onSettled: () => settlePlans(client, account),
   });
   const task = useMutation({
-    mutationFn: (run: () => Promise<HomePlan>) => run(),
-    onSuccess: () => {
+    mutationFn: ({ run }: TaskChange) => run(),
+    ...planChange,
+    onMutate: ({ planId, show }) => {
       setFailed(null);
-      return refresh();
+      return show && showPlanChange(client, account, planId, show);
     },
     onError: failure,
+    onSettled: () => settlePlans(client, account),
   });
-  // A second change while one saves is ignored, so a double click sends one call.
-  const taskBusy = useRef(false);
-  const runTask = async (run: () => Promise<HomePlan>) => {
-    if (taskBusy.current) return false;
-    taskBusy.current = true;
-    try {
-      await task.mutateAsync(run);
-      return true;
-    } catch {
-      return false;
-    } finally {
-      taskBusy.current = false;
-    }
-  };
+  const runTask = (change: TaskChange) =>
+    task.mutateAsync(change).then(
+      () => true,
+      () => false,
+    );
   if (plans.isPending || homes.isPending) return <PlansSkeleton />;
   if (plans.isError || homes.isError) {
     return (
@@ -190,9 +197,26 @@ function Plans({ account }: { account: string }) {
             busy={patch.isPending}
             onPatch={(change) => patch.mutate({ id: item.id, patch: change })}
             actions={{
-              patch: (taskId, change) => runTask(() => patchHomePlanTask(item.id, taskId, change)),
-              add: (title) => runTask(() => addHomePlanTask(item.id, { title })),
-              remove: (taskId) => runTask(() => deleteHomePlanTask(item.id, taskId)),
+              // A check shows at once. A hide waits for the service: a row that leaves at once
+              // moves the next row under a double click.
+              check: (taskId, done) =>
+                runTask({
+                  planId: item.id,
+                  run: () => patchHomePlanTask(item.id, taskId, { done }),
+                  show: (plan) => ({
+                    ...plan,
+                    tasks: plan.tasks.map((t) => (t.id === taskId ? { ...t, done } : t)),
+                  }),
+                }),
+              hide: (taskId, hidden) =>
+                runTask({
+                  planId: item.id,
+                  run: () => patchHomePlanTask(item.id, taskId, { hidden }),
+                }),
+              add: (title) =>
+                runTask({ planId: item.id, run: () => addHomePlanTask(item.id, { title }) }),
+              remove: (taskId) =>
+                runTask({ planId: item.id, run: () => deleteHomePlanTask(item.id, taskId) }),
             }}
           />
         ))}
