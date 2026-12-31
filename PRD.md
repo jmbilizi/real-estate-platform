@@ -129,14 +129,8 @@ Monitoring (External - Secured):
 | Observability        | Jaeger 1.76.0 all-in-one with BadgerDB persistence, externally accessible via Ingress with BCrypt auth, TLS termination, and security headers for production-grade monitoring                                                                                                                          |
 | Shared Libraries     | TypeScript across frontend/backend using Nx for shared models and utilities                                                                                                                                                                                                                            |
 
-**State on 2026-12-30.** The table above is the target. This is what exists now:
-
-| Service             | State                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------ |
-| `services-service`  | Runs on dev only. It serves the category catalog. No gateway route calls it yet                  |
-| `social-service`    | The app is in the repo, with an empty schema. It has no deploy entry, and no environment runs it |
-| `media-service`     | In review, not merged. No environment runs it                                                    |
-| `messaging-service` | Not built. The messages between a buyer and an agent are in `property-service` (Section 7)       |
+The table above is the target. `infra/deploy-control.yaml` says which service runs in which
+environment.
 
 `services-service` uses the schema `services` and `social-service` uses the schema `connect`, both
 in the database `messaging_db`. They share no code and no schema. Their gateway prefixes are
@@ -144,8 +138,8 @@ in the database `messaging_db`. They share no code and no schema. Their gateway 
 
 **Business lists are rows, not code (stakeholder ruling, 2026-12-30).** The service that owns a list
 stores it, and clients read it from the API. Service categories, Connect groups, post topics and
-move plan tasks follow this rule. A migration gives only the first rows. Only the category rows are
-on dev now. A client page is built after its API runs on dev.
+move plan tasks follow this rule. A migration gives only the first rows. A client page is built
+after its API runs on dev.
 
 ### 2.3 Asynchronous Eventing Backbone — Redis Pub/Sub vs. Redis Streams
 
@@ -403,8 +397,7 @@ A marketplace/directory of trusted professionals for every home, home-transactio
 homeownership, and real-estate-career need — see Section 5.
 
 The model is Airbnb Services: a provider publishes a service, and a service has offerings with
-prices. The categories come from the API (Section 5.8). On 2026-12-30 the tab still shows the
-waitlist page.
+prices. The categories come from the API (Section 5.8).
 
 ### 4.3 Connect tab
 
@@ -469,8 +462,8 @@ connects consumers with vetted professionals, and a directory where those profes
 rich, reviewable profiles. Where Airbnb lets guests browse and book a chef or photographer, Cribstop
 lets buyers, sellers, renters, homeowners, and aspiring professionals discover, request, and (where
 applicable) book the professionals they need at every stage of the home journey — from transaction
-through everyday ownership to building a real estate career — all inside the same account,
-messaging, and review system used for Homes.
+through everyday ownership to building a real estate career — all inside the same account and review
+system used for Homes.
 
 ### 5.1 Service categories & engagement models
 
@@ -505,9 +498,12 @@ supported market — DMV first) and routes to the appropriate model above.
    enter from a listing ("Book an inspection for this home"), from Connect (e.g., a
    Professional/Topic group), or — for non-transacting homeowners — from a
    maintenance/insurance/tax-appeal reminder.
-2. **Browse providers** — Ranked list/grid of provider cards: photo, name, category/specialty,
-   rating & review count, price range or "Free consultation," service area, and a **Verified**
-   badge. Filters: category, price, rating, availability, service area, language, specialty.
+2. **Browse services** — List/grid of service cards in a daily rotation. The order is the same for
+   every visitor on one day, and nobody can pay for a place in it. A paid placement stands apart and
+   always shows "Sponsored" or "Featured" (Section 5.10). A card has: photo, service, provider name,
+   category/specialty, rating & review count, price range or "Free consultation," service area, and
+   a **Verified** badge. Filters: category, price, rating, availability, service area, language,
+   specialty.
 3. **View provider profile** — Full profile (see 5.3) with services/packages, credentials,
    portfolio, reviews, and typical response time.
 4. **Request / Book** — Flow depends on the engagement model:
@@ -520,8 +516,8 @@ supported market — DMV first) and routes to the appropriate model above.
    - **Mentorship & guidance:** browse licensing/education requirements and mentor availability for
      a category → request mentorship or a "shadow a pro" session → mentor accepts and schedules → no
      payment required.
-5. **Communicate** — All follow-up happens in in-app messaging (Section 7), keeping a record tied to
-   the request.
+5. **Communicate** — All follow-up happens in in-app messages on the request. `services-service`
+   owns them (Section 7), so the record stays with the request.
 6. **Fulfillment** — Appointment reminders, status (Requested → Confirmed → Completed), and
    rescheduling/cancellation per provider policy.
 7. **Review** — After completion, a two-way review prompt (consumer rates provider; provider may
@@ -602,8 +598,8 @@ Each provider profile (mirroring an Airbnb host/service listing) includes:
 - **For non-transacting homeowners:** Home Maintenance & Repair, Home Insurance & Refinancing, and
   Property Tax Appeal & Valuation are discoverable directly from the Services tab and via periodic
   re-engagement notifications — not gated behind an active listing or transaction.
-- **Shared systems:** Account (identity/roles), Messaging (all provider–consumer chat), and the
-  media store (portfolios) are reused — not rebuilt.
+- **Shared systems:** Account (identity/roles) and the media store (portfolios) are reused — not
+  rebuilt. Messages on a service request belong to `services-service` (Section 7).
 
 See Section 4.6 for the full cross-tab value-loop matrix, including the Services → Homes and
 Services → Connect directions not covered above.
@@ -729,11 +725,11 @@ Exact pricing and packaging per category to be specified.
 
 ## 7. Messaging System Design
 
-This section is the target for a messaging service, which is not built. In the MVP, the service that
-owns a request also owns its messages:
+This section is the target design of a messaging service. The messages of a request belong to the
+service that owns the request:
 
-- **Homes:** the messages between a buyer and an agent on a lead are in `property-service`.
-- **Services:** the messages on a service request go in `services-service`. They are not built.
+- **Homes:** the messages between a buyer and an agent on a lead belong to `property-service`.
+- **Services:** the messages on a service request belong to `services-service`.
 
 ### 7.1 Data Model
 
@@ -808,10 +804,9 @@ differentiated by scope and role. Data model and order of work: `docs/connect-co
 - **Async processing:** a `media.uploaded` event on the **Redis Streams** event bus triggers
   thumbnailing/transcoding/virus-scan workers that emit `media.processed` when ready (Section 2.3).
 
-**First version of photo uploads (in review on 2026-12-30, not on dev).** `media-service` decodes
-each image and stores new copies with no metadata, GPS included. It serves only the copies and
-deletes the original. It does this in the service, with no event. **It has no virus scan.** The scan
-and the events above are a later step.
+**The first version has no virus scan.** `media-service` decodes each image, stores new copies with
+no metadata, GPS included, serves only the copies and deletes the original. The scan and the events
+above are a later step.
 
 ---
 
@@ -1019,8 +1014,8 @@ flag once approved (Section 5.4).
 
 **Connect**
 
-- Post engagement with **>30% of active users**; group participation; waitlist → active conversion;
-  Professional/Topic group participation and mentorship-request fulfillment rate.
+- Post engagement with **>30% of active users**; group participation; Professional/Topic group
+  participation and mentorship-request fulfillment rate.
 
 **Messaging reliability**
 
