@@ -10,6 +10,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   BadgeCheck,
   ChevronRight,
+  ClipboardList,
   Clock,
   Heart,
   Home,
@@ -508,6 +509,12 @@ const ACTIVITY_LINKS: { label: string; description: string; href: string; icon: 
     description: 'Your tour requests and messages, and the agent who accepted',
     href: '/account/requests',
     icon: MessageSquare,
+  },
+  {
+    label: 'My move plan',
+    description: 'A checklist, a stage and a move date for each saved home',
+    href: '/account/plan',
+    icon: ClipboardList,
   },
   {
     label: 'Saved',
