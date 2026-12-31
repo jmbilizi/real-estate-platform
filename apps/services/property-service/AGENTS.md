@@ -872,8 +872,7 @@ so this data lives here, keyed by account id like `saved_homes`.
 
 ## Move plans (`src/home-plans/`, #1092)
 
-`GET|POST /home-plans`, `GET|PATCH /home-plans/{id}`, `POST /home-plans/{id}/tasks` and
-`PATCH|DELETE /home-plans/{id}/tasks/{taskId}`. No gateway route ships with them.
+`GET|POST /home-plans` and `GET|PATCH /home-plans/{id}`. No gateway route ships with them.
 
 - `store.ts` is the only module that touches `home_plans` and `home_plan_tasks`. Every statement
   filters on `account_id`. A plan of another account, an unknown plan and a malformed id all answer
@@ -886,8 +885,8 @@ so this data lives here, keyed by account id like `saved_homes`.
 - `service_slug` names a Services category by slug only. There is no foreign key and no copy of the
   category list here. A slug that the Services API does not return shows as plain text in the web
   app.
-- A `home_plan_tasks` row with `template_id` is a mark (done, hidden) on a template task. It exists
-  after the first mark. A row with `title` is a task the user added (30 at most).
+- A `home_plan_tasks` row with `template_id` is a mark (done, hidden) on a template task. A row with
+  `title` is a task the user added. The task routes (#1092, second PR) write them.
 - `home_id` is the home id of #386, with no foreign key. A plan stays when its listing leaves the
   market. A create needs a saved home or a request of the account, else 404.
 - `stage` is null until the user sets it. The response shows `looking` and `stageSetByUser: false`.

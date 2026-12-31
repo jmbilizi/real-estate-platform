@@ -40,8 +40,6 @@ describe('toOpenApiDocument', () => {
       '/home-feed',
       '/home-plans',
       '/home-plans/{id}',
-      '/home-plans/{id}/tasks',
-      '/home-plans/{id}/tasks/{taskId}',
       '/listings',
       '/listings/batch',
       '/listings/brokers',

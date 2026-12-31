@@ -4,8 +4,6 @@ import {
   homePlanCreateRequestSchema,
   type HomePlanList,
   homePlanPatchRequestSchema,
-  homePlanTaskCreateRequestSchema,
-  homePlanTaskPatchRequestSchema,
   idSchema,
   SIGN_IN_REQUIRED_BODY,
 } from '@cribstop/property-contracts';
@@ -13,15 +11,7 @@ import type { z } from 'zod';
 import type { IntrospectionClient } from '../inquiries/account-introspection';
 import type { ReadPool } from '../listings/repository';
 import { authenticate, PRIVATE_CACHE_CONTROL } from '../saved/identity';
-import {
-  addHomePlanTask,
-  createHomePlan,
-  deleteHomePlanTask,
-  getHomePlan,
-  listHomePlans,
-  patchHomePlan,
-  patchHomePlanTask,
-} from './store';
+import { createHomePlan, getHomePlan, listHomePlans, patchHomePlan } from './store';
 
 /**
  * The move plan resource of the Property API (#1092). It follows `src/looking-for/`: the account id
@@ -32,9 +22,6 @@ import {
 
 const UNAVAILABLE = {
   error: { code: 'unavailable', message: 'Plans are briefly unavailable. Try again.' },
-} as const;
-const LIMIT_BODY = {
-  error: { code: 'conflict', message: 'This plan holds the most tasks you can add.' },
 } as const;
 
 const asyncRoute =
@@ -140,61 +127,6 @@ export function createHomePlansRouter(deps: HomePlansRouterDeps): Router {
       const patch = parseBody(homePlanPatchRequestSchema, req.body, res);
       if (patch === null) return;
       const plan = await patchHomePlan(pool, accountId, id, patch);
-      if (plan === null) return notFound(res);
-      res.status(200).json(plan);
-    }),
-  );
-
-  router.post(
-    '/home-plans/:id/tasks',
-    asyncRoute(async (req, res) => {
-      const accountId = await requireAccount(req, res);
-      if (accountId === null) return;
-      const id = planIdOf(req);
-      if (id === null) return notFound(res);
-      const request = parseBody(homePlanTaskCreateRequestSchema, req.body, res);
-      if (request === null) return;
-      const plan = await addHomePlanTask(pool, accountId, id, request.title, request.stage);
-      if (plan === null) return notFound(res);
-      if (plan === 'limit_reached') {
-        res.status(409).json(LIMIT_BODY);
-        return;
-      }
-      res.status(201).json(plan);
-    }),
-  );
-
-  router.patch(
-    '/home-plans/:id/tasks/:taskId',
-    asyncRoute(async (req, res) => {
-      const accountId = await requireAccount(req, res);
-      if (accountId === null) return;
-      const id = planIdOf(req);
-      if (id === null) return notFound(res);
-      const patch = parseBody(homePlanTaskPatchRequestSchema, req.body, res);
-      if (patch === null) return;
-      const plan = await patchHomePlanTask(
-        pool,
-        accountId,
-        id,
-        String(req.params.taskId).toLowerCase(),
-        patch,
-      );
-      if (plan === null) return notFound(res);
-      res.status(200).json(plan);
-    }),
-  );
-
-  router.delete(
-    '/home-plans/:id/tasks/:taskId',
-    asyncRoute(async (req, res) => {
-      const accountId = await requireAccount(req, res);
-      if (accountId === null) return;
-      const id = planIdOf(req);
-      const plan =
-        id === null
-          ? null
-          : await deleteHomePlanTask(pool, accountId, id, String(req.params.taskId).toLowerCase());
       if (plan === null) return notFound(res);
       res.status(200).json(plan);
     }),

@@ -1,12 +1,10 @@
 import {
-  HOME_PLAN_CUSTOM_TASKS_MAX,
   HOME_PLAN_STAGES,
   type HomePlan,
   type HomePlanCreateRequest,
   type HomePlanPatchRequest,
   type HomePlanStage,
   type HomePlanTask,
-  type HomePlanTaskPatchRequest,
 } from '@cribstop/property-contracts';
 import type { ReadClient } from '../listings/repository';
 
@@ -196,82 +194,6 @@ export async function patchHomePlan(
   );
   const row = result.rows[0];
   return row === undefined ? null : toPlan(db, row);
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/** A mark on a template task or on a task the user added. Null when the plan or the task is not found. */
-export async function patchHomePlanTask(
-  db: ReadClient,
-  accountId: string,
-  planId: string,
-  taskId: string,
-  patch: HomePlanTaskPatchRequest,
-): Promise<HomePlan | null> {
-  const plan = await planRow(db, accountId, planId);
-  if (plan === null) return null;
-  const values = [planId, taskId, patch.done ?? null, patch.hidden ?? null];
-  if (UUID.test(taskId)) {
-    const updated = await db.query(
-      `UPDATE home_plan_tasks SET done = COALESCE($3::boolean, done), hidden = COALESCE($4::boolean, hidden)
-        WHERE plan_id = $1 AND id = $2 AND template_id IS NULL
-        RETURNING 1`,
-      values,
-    );
-    if (updated.rows.length === 0) return null;
-  } else {
-    const written = await db.query(
-      `INSERT INTO home_plan_tasks (plan_id, template_id, done, hidden)
-       SELECT $1::uuid, t.id, COALESCE($3::boolean, false), COALESCE($4::boolean, false)
-         FROM plan_task_templates t
-        WHERE t.id = $2 AND t.active
-          AND (t.intent IS NULL OR t.intent = $5)
-          AND (cardinality(t.states) = 0 OR $6 = ANY(t.states))
-       ON CONFLICT (plan_id, template_id) WHERE template_id IS NOT NULL
-       DO UPDATE SET done = COALESCE($3::boolean, home_plan_tasks.done),
-                     hidden = COALESCE($4::boolean, home_plan_tasks.hidden)
-       RETURNING 1`,
-      [...values, plan.intent, plan.state],
-    );
-    if (written.rows.length === 0) return null;
-  }
-  return toPlan(db, plan);
-}
-
-/** Null when the plan is not found. `limit_reached` past the cap of tasks the user added. */
-export async function addHomePlanTask(
-  db: ReadClient,
-  accountId: string,
-  planId: string,
-  title: string,
-  stage: HomePlanStage | undefined,
-): Promise<HomePlan | 'limit_reached' | null> {
-  const plan = await planRow(db, accountId, planId);
-  if (plan === null) return null;
-  const inserted = await db.query(
-    `INSERT INTO home_plan_tasks (plan_id, title, stage)
-     SELECT $1::uuid, $2::text, $3::text
-      WHERE (SELECT count(*) FROM home_plan_tasks WHERE plan_id = $1 AND template_id IS NULL) < $4
-     RETURNING 1`,
-    [planId, title, stage ?? plan.stage ?? 'looking', HOME_PLAN_CUSTOM_TASKS_MAX],
-  );
-  return inserted.rows.length === 0 ? 'limit_reached' : toPlan(db, plan);
-}
-
-/** Only a task the user added can go. A template task is hidden instead. */
-export async function deleteHomePlanTask(
-  db: ReadClient,
-  accountId: string,
-  planId: string,
-  taskId: string,
-): Promise<HomePlan | null> {
-  const plan = await planRow(db, accountId, planId);
-  if (plan === null || !UUID.test(taskId)) return null;
-  const removed = await db.query(
-    'DELETE FROM home_plan_tasks WHERE plan_id = $1 AND id = $2 AND template_id IS NULL RETURNING 1',
-    [planId, taskId],
-  );
-  return removed.rows.length === 0 ? null : toPlan(db, plan);
 }
 
 /** Account deletion (#803). The tasks go with the plan. Idempotent. */

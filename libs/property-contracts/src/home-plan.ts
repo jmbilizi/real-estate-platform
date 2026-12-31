@@ -18,9 +18,6 @@ export const HOME_PLAN_STAGES = [
 export const homePlanStageSchema = z.enum(HOME_PLAN_STAGES);
 export type HomePlanStage = z.infer<typeof homePlanStageSchema>;
 
-export const HOME_PLAN_CUSTOM_TASKS_MAX = 30;
-export const HOME_PLAN_TASK_TITLE_MAX = 120;
-
 const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -44,18 +41,6 @@ export const homePlanPatchRequestSchema = z
   })
   .refine((body) => body.stage !== undefined || body.moveDate !== undefined, 'send a field');
 export type HomePlanPatchRequest = z.infer<typeof homePlanPatchRequestSchema>;
-
-export const homePlanTaskCreateRequestSchema = z.strictObject({
-  title: z.string().trim().min(1).max(HOME_PLAN_TASK_TITLE_MAX),
-  /** Defaults to the stage of the plan. */
-  stage: homePlanStageSchema.optional(),
-});
-export type HomePlanTaskCreateRequest = z.infer<typeof homePlanTaskCreateRequestSchema>;
-
-export const homePlanTaskPatchRequestSchema = z
-  .strictObject({ done: z.boolean().optional(), hidden: z.boolean().optional() })
-  .refine((body) => body.done !== undefined || body.hidden !== undefined, 'send a field');
-export type HomePlanTaskPatchRequest = z.infer<typeof homePlanTaskPatchRequestSchema>;
 
 export const homePlanTaskSchema = z.strictObject({
   /** The template id (a stable slug) for a template task, else a UUID for a task the user added. */
