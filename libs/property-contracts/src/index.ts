@@ -25,3 +25,4 @@ export * from './buyer-requests';
 export * from './analytics-event';
 export * from './city-stats';
 export * from './lead-messages';
+export * from './cities';

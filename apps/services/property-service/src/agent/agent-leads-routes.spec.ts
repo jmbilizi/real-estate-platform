@@ -98,6 +98,7 @@ const leadRow = (status: string) => ({
   accepted_at: status === 'assigned' ? null : NOW,
   kind: 'message',
   status,
+  unread_messages: '0',
   account_id: BUYER_ACCOUNT,
   phone: '202-555-0143',
   message: 'Is it still available?',

@@ -103,6 +103,8 @@ interface MessageRow {
   sender_role: LeadMessageSender;
   body: string;
   created_at: Date;
+  /** The full-precision time. A JS `Date` keeps milliseconds, so a cursor built from it lags. */
+  created_raw: string;
 }
 
 const toMessage = (row: MessageRow): LeadMessage => ({
@@ -121,7 +123,7 @@ async function findMessages(
 ): Promise<MessageRow[]> {
   const agentScope = viewer.side === 'agent';
   const { rows } = await db.query<MessageRow>(
-    `SELECT id, sender_role, body, created_at FROM lead_messages
+    `SELECT id, sender_role, body, created_at, created_at::text AS created_raw FROM lead_messages
       WHERE lead_id = $1 ${agentScope ? 'AND assignment_id = $2' : ''}
       ORDER BY created_at, id`,
     agentScope ? [leadId, ctx.assignmentId] : [leadId],
@@ -148,7 +150,7 @@ export async function readThread(
       `INSERT INTO lead_message_state (lead_id, ${column}) VALUES ($1, $2)
        ON CONFLICT (lead_id) DO UPDATE
           SET ${column} = greatest(lead_message_state.${column}, EXCLUDED.${column})`,
-      [leadId, newest.created_at],
+      [leadId, newest.created_raw],
     );
   }
   return { state: stateOf(ctx), messages: rows.map(toMessage) };
@@ -229,7 +231,7 @@ export async function sendMessage(
     const { rows } = await client.query<MessageRow>(
       `INSERT INTO lead_messages (lead_id, assignment_id, sender_role, sender_account_id, body)
        VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, sender_role, body, created_at`,
+       RETURNING id, sender_role, body, created_at, created_at::text AS created_raw`,
       [leadId, ctx.assignmentId, viewer.side, senderAccountId, body],
     );
     const row = rows[0];

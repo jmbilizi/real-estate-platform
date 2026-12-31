@@ -51,6 +51,8 @@ export const buyerRequestSchema = z.object({
    */
   listing: listingCardSchema.nullable(),
   status: buyerRequestStatusSchema,
+  /** Messages from the agent that the buyer has not read. */
+  unreadMessages: z.number().int().nonnegative(),
   /**
    * Null unless an active agent holds the request and accepted it. Also null when account-service
    * cannot supply the agent's email.

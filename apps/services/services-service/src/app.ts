@@ -1,7 +1,12 @@
 import express, { type Express } from 'express';
 import { NOT_FOUND_BODY } from '@services/contracts';
 import { createAccountErasureRouter } from './account-erasure/routes';
+import { createCategoryRouter } from './categories/routes';
 import { toOpenApiDocument } from './openapi/openapi';
+import {
+  type IntrospectionClient,
+  introspectionClientFromEnv,
+} from './shared/account-introspection';
 import type { Queryable } from './shared/db';
 import { envInt } from './shared/env';
 import { errorBoundary } from './shared/error-boundary';
@@ -10,6 +15,8 @@ export interface CreateAppOptions {
   pool: Queryable;
   /** The key for `/internal/*`. Defaults to `ACCOUNT_SERVICE_INTERNAL_KEY`. */
   internalKey?: () => string | undefined;
+  /** Defaults to the client for account-service. */
+  introspection?: IntrospectionClient;
   readyTimeoutMs?: number;
 }
 
@@ -56,6 +63,12 @@ export function createApp(options: CreateAppOptions): Express {
   });
 
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
+  app.use(
+    createCategoryRouter({
+      pool,
+      introspection: options.introspection ?? introspectionClientFromEnv(),
+    }),
+  );
 
   app.use((_req, res) => {
     res.status(404).json(NOT_FOUND_BODY);

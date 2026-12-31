@@ -35,6 +35,9 @@ function LeadCard({
         <div className="flex flex-wrap items-center gap-1.5">
           <StatusBadge status={lead.status} />
           <span className="text-xs text-ink-muted">{KIND_LABEL[lead.kind]}</span>
+          {lead.unreadMessages > 0 && (
+            <span className="badge bg-brand text-white">{lead.unreadMessages} new</span>
+          )}
         </div>
         <p className="text-xs text-ink-muted">
           <time dateTime={lead.assignedAt}>{formatAge(lead.assignedAt)}</time> ago
