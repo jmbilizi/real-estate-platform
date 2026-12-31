@@ -11,8 +11,10 @@ import { patchHomePlan } from '@/lib/api/home-plans';
 import {
   homeLineOptions,
   homePlansOptions,
+  planChange,
   planHomesOptions,
-  planKeys,
+  settlePlans,
+  showPlanChange,
 } from '@/lib/query/home-plans';
 import HomePlanCard, { type HomeLine, savedTitle } from '@/components/HomePlanCard';
 import { SkeletonBar, SkeletonBlock } from '@/components/Skeleton';
@@ -74,15 +76,21 @@ function Plans({ account }: { account: string }) {
   const homeLines = useQueries({
     queries: (plans.data?.items ?? []).map((item) => homeLineOptions(item.homeId)),
   });
-  const refresh = () => client.invalidateQueries({ queryKey: planKeys.list(account) });
   const patch = useMutation({
     mutationFn: (v: { id: string; patch: Parameters<typeof patchHomePlan>[1] }) =>
       patchHomePlan(v.id, v.patch),
-    onSuccess: () => {
+    ...planChange,
+    onMutate: ({ id, patch: { stage, moveDate } }) => {
       setFailed(false);
-      return refresh();
+      return showPlanChange(client, account, id, (plan) => ({
+        ...plan,
+        stage: stage ?? plan.stage,
+        stageSetByUser: stage === undefined ? plan.stageSetByUser : stage !== null,
+        moveDate: moveDate === undefined ? plan.moveDate : moveDate,
+      }));
     },
     onError: failure,
+    onSettled: () => settlePlans(client, account),
   });
   if (plans.isPending || homes.isPending) return <PlansSkeleton />;
   if (plans.isError || homes.isError) {
