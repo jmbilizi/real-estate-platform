@@ -1,6 +1,7 @@
 import express, { type Express } from 'express';
 import { NOT_FOUND_BODY } from '@services/contracts';
 import { createAccountErasureRouter } from './account-erasure/routes';
+import { createCategoryRouter } from './categories/routes';
 import { toOpenApiDocument } from './openapi/openapi';
 import type { Queryable } from './shared/db';
 import { envInt } from './shared/env';
@@ -56,6 +57,7 @@ export function createApp(options: CreateAppOptions): Express {
   });
 
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
+  app.use(createCategoryRouter({ pool }));
 
   app.use((_req, res) => {
     res.status(404).json(NOT_FOUND_BODY);

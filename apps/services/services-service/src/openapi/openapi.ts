@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { errorBodySchema } from '@services/contracts';
+import { errorBodySchema, publicCategoryListSchema } from '@services/contracts';
 
 export interface OpenApiDocument {
   openapi: '3.0.3';
@@ -23,7 +23,28 @@ export function toOpenApiDocument(): OpenApiDocument {
       version: '1.0.0',
       description: 'Professional services marketplace.',
     },
-    paths: {},
-    components: { schemas: { ErrorBody: schema(errorBodySchema) } },
+    paths: {
+      '/services/categories': {
+        get: {
+          summary: 'The categories that consumers can use, in order, with their children.',
+          responses: {
+            '200': {
+              description: 'OK',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/PublicCategoryList' },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    components: {
+      schemas: {
+        ErrorBody: schema(errorBodySchema),
+        PublicCategoryList: schema(publicCategoryListSchema),
+      },
+    },
   };
 }

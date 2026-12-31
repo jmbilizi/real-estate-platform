@@ -6,9 +6,11 @@ packages:
   # production image (those targets require a project-level package.json)
   - "apps/services/property-service"
   - "apps/services/services-service"
+  - "apps/services/social-service"
   # shared libs for web and mobile apps
   - "libs/property-contracts"
   - "libs/services-contracts"
+  - "libs/social-contracts"
   - "libs/gateway-contracts"
   - "libs/event-contracts"
   # - "libs/expo-next"

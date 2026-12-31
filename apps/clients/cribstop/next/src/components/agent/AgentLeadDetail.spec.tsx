@@ -5,6 +5,7 @@ import * as api from '@/lib/api/agent-leads';
 
 const push = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+jest.mock('@/lib/context', () => ({ useApp: () => ({ user: null }) }));
 jest.mock('@/lib/api/agent-leads', () => ({
   fetchAgentLead: jest.fn(),
   acceptLead: jest.fn(),

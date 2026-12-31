@@ -1,0 +1,33 @@
+# yaml-language-server: disable
+# Services Service Deployment Patch for Hetzner Prod Environment
+# Two replicas, not three: nothing calls the service yet, and the worker memory is short.
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: services-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: services-service
+  template:
+    spec:
+      initContainers:
+        - name: migrate
+          image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/services-service:latest
+          imagePullPolicy: IfNotPresent
+      containers:
+        - name: api
+          image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/services-service:latest
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: "96Mi"
+              cpu: "25m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          env:
+            - name: NODE_ENV
+              value: "production"

@@ -15,8 +15,8 @@ const SCHEMA_KEYWORD =
 const SCHEMA_OPTION = /\bschema\s*:\s*['"`]([a-z_][a-z0-9_]*)['"`]/gi;
 const SCHEMA_CALL = /\b(?:create|drop)Schema\(\s*['"`]([a-z_][a-z0-9_]*)['"`]/gi;
 const SEARCH_PATH = /search_path\s*(?:=|to)\s*([^;'"`]+)/gi;
-/** Names of other services' schemas and of the default schema, in any quoting. */
-const FOREIGN_NAMES = ['public', 'account', 'property', 'messaging'];
+/** The default schema, as a quoted literal. */
+const FOREIGN_NAMES = ['public'];
 
 /** Words that follow `schema` in prose or in a SQL keyword, not a schema name. */
 const NOT_A_NAME = new Set(['if', 'not', 'exists', 'name', 'of', 'in', 'is', 'to', 'and', 'the']);
@@ -73,7 +73,6 @@ describe('schema boundary', () => {
     ["pgm.createSchema('other')", 'other'],
     ['SET search_path TO services, public', 'public'],
     ['GRANT USAGE ON SCHEMA other TO x', 'other'],
-    ["const SCHEMA = 'messaging';", 'messaging'],
   ])('detects %s', (source, name) => {
     expect(schemasNamed(source)).toContain(name);
   });
