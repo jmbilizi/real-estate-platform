@@ -281,6 +281,7 @@ build:
           paths:
             - apps/clients/cribstop/next/**
             - libs/property-contracts/**
+            - libs/services-contracts/**
             - package.json
             - pnpm-lock.yaml
             - pnpm-workspace.yaml

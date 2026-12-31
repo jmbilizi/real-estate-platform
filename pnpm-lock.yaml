@@ -216,6 +216,9 @@ importers:
       '@reduxjs/toolkit':
         specifier: ^2.10.1
         version: 2.12.0(react-redux@9.3.0(@types/react@19.2.14)(react@19.2.5)(redux@5.0.1))(react@19.2.5)
+      '@services/contracts':
+        specifier: workspace:*
+        version: link:../../../../libs/services-contracts
       '@tanstack/react-pacer':
         specifier: 0.24.1
         version: 0.24.1(react-dom@19.2.5(react@19.2.5))(react@19.2.5)

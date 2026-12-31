@@ -31,6 +31,8 @@ export const publicCategorySchema = publicChildCategorySchema.extend({
   children: z.array(publicChildCategorySchema),
 });
 export const publicCategoryListSchema = z.object({ categories: z.array(publicCategorySchema) });
+export type PublicChildCategory = z.infer<typeof publicChildCategorySchema>;
+export type PublicCategory = z.infer<typeof publicCategorySchema>;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 const iconSchema = z

@@ -4,18 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Search } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import ServiceCategoryIcon from '@/components/ServiceCategoryIcon';
 import { useApp } from '@/lib/context';
-
-const SERVICE_CATEGORIES = [
-  { id: 'agent', label: 'Real Estate Agent', icon: '🏠' },
-  { id: 'mortgage', label: 'Mortgage Lender', icon: '🏦' },
-  { id: 'inspector', label: 'Home Inspector', icon: '🔍' },
-  { id: 'contractor', label: 'Contractor', icon: '🔨' },
-  { id: 'mover', label: 'Moving Company', icon: '🚚' },
-  { id: 'cleaner', label: 'Cleaning Service', icon: '✨' },
-  { id: 'lawyer', label: 'Real Estate Attorney', icon: '⚖️' },
-  { id: 'appraiser', label: 'Appraiser', icon: '📋' },
-];
+import { serviceCategoriesOptions } from '@/lib/query/services';
 
 export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
   const { searchLocation, setSearchLocation } = useApp();
@@ -23,6 +15,7 @@ export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
   const [activeField, setActiveField] = useState<'what' | 'where' | null>(null);
   const [serviceType, setServiceType] = useState('');
   const barRef = useRef<HTMLDivElement>(null);
+  const categories = useQuery(serviceCategoriesOptions());
 
   useEffect(() => {
     if (!activeField) return;
@@ -56,7 +49,7 @@ export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
         >
           <p className="text-[11px] font-semibold text-ink leading-none mb-0.5">What</p>
           <p className={`text-sm truncate ${serviceType ? 'text-ink' : 'text-ink-muted'}`}>
-            {SERVICE_CATEGORIES.find((s) => s.id === serviceType)?.label || 'Service type'}
+            {categories.data?.find((c) => c.slug === serviceType)?.name || 'Service type'}
           </p>
         </button>
 
@@ -96,21 +89,41 @@ export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
             transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
             className="absolute top-full left-0 mt-3 w-72 bg-white rounded-2xl shadow-xl border border-surface-border p-2 z-50"
           >
-            {SERVICE_CATEGORIES.map((cat) => (
+            {categories.isPending && (
+              <p role="status" className="px-4 py-3 text-sm text-ink-muted">
+                Loading service types
+              </p>
+            )}
+            {categories.isError && (
+              <div role="alert" className="px-4 py-3 text-sm text-ink-muted">
+                The list of service types is not available right now.{' '}
+                <button
+                  type="button"
+                  className="font-medium text-ink underline"
+                  onClick={() => categories.refetch()}
+                >
+                  Try again
+                </button>
+              </div>
+            )}
+            {categories.data?.length === 0 && (
+              <p className="px-4 py-3 text-sm text-ink-muted">No service types are listed yet.</p>
+            )}
+            {categories.data?.map((cat) => (
               <button
                 key={cat.id}
                 onClick={() => {
-                  setServiceType(cat.id);
+                  setServiceType(cat.slug);
                   setActiveField('where');
                 }}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm transition-colors ${
-                  serviceType === cat.id
+                  serviceType === cat.slug
                     ? 'bg-brand/10 text-brand font-medium'
                     : 'text-ink hover:bg-surface-soft'
                 }`}
               >
-                <span className="text-lg">{cat.icon}</span>
-                {cat.label}
+                <ServiceCategoryIcon name={cat.icon} className="h-5 w-5" />
+                {cat.name}
               </button>
             ))}
           </motion.div>
