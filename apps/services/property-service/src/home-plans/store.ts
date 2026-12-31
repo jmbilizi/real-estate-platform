@@ -30,6 +30,8 @@ interface PlanRow {
 }
 
 interface TaskRow {
+  plan_id: string;
+  pos: number;
   id: string;
   kind: 'template' | 'custom';
   stage: HomePlanStage;
@@ -47,41 +49,53 @@ const PLAN_COLUMNS = `id, home_id, intent, state, stage,
 const iso = (value: Date | string): string => new Date(value).toISOString();
 const stageRank = (stage: HomePlanStage): number => HOME_PLAN_STAGES.indexOf(stage);
 
-async function tasksOf(db: ReadClient, plan: PlanRow): Promise<HomePlanTask[]> {
+/** The tasks of every plan in `plans`, in one query. A plan keeps only its own rows. */
+async function tasksOfPlans(
+  db: ReadClient,
+  plans: readonly PlanRow[],
+): Promise<Map<string, HomePlanTask[]>> {
+  const byPlan = new Map<string, HomePlanTask[]>(plans.map((plan) => [plan.id, []]));
+  if (plans.length === 0) return byPlan;
   const result = await db.query<TaskRow>(
-    `SELECT t.id, 'template' AS kind, t.stage, t.title, t.detail, t.source_url, t.service_slug,
-            COALESCE(s.done, false) AS done, COALESCE(s.hidden, false) AS hidden, t.position AS pos
-       FROM plan_task_templates t
-       LEFT JOIN home_plan_tasks s ON s.plan_id = $1 AND s.template_id = t.id
-      WHERE t.active
-        AND (t.intent IS NULL OR t.intent = $2)
-        AND (cardinality(t.states) = 0 OR $3 = ANY(t.states))
+    `SELECT p.id AS plan_id, t.id, 'template' AS kind, t.stage, t.title, t.detail, t.source_url,
+            t.service_slug, COALESCE(s.done, false) AS done, COALESCE(s.hidden, false) AS hidden,
+            t.position AS pos
+       FROM home_plans p
+       JOIN plan_task_templates t
+         ON t.active
+        AND (t.intent IS NULL OR t.intent = p.intent)
+        AND (cardinality(t.states) = 0 OR p.state = ANY(t.states))
+       LEFT JOIN home_plan_tasks s ON s.plan_id = p.id AND s.template_id = t.id
+      WHERE p.id = ANY($1::uuid[])
      UNION ALL
-     SELECT c.id::text, 'custom', c.stage, c.title, NULL, NULL, NULL, c.done, c.hidden, 1000
+     SELECT c.plan_id, c.id::text, 'custom', c.stage, c.title, NULL, NULL, NULL, c.done, c.hidden,
+            1000
        FROM home_plan_tasks c
-      WHERE c.plan_id = $1 AND c.template_id IS NULL
-      ORDER BY 3, 10, 1`,
-    [plan.id, plan.intent, plan.state],
+      WHERE c.plan_id = ANY($1::uuid[]) AND c.template_id IS NULL`,
+    [plans.map((plan) => plan.id)],
   );
-  return result.rows
-    .map(
-      (row): HomePlanTask => ({
-        id: row.id,
-        kind: row.kind,
-        stage: row.stage,
-        title: row.title,
-        detail: row.detail,
-        sourceUrl: row.source_url,
-        serviceSlug: row.service_slug,
-        done: row.done,
-        hidden: row.hidden,
-      }),
-    )
-    .sort((a, b) => stageRank(a.stage) - stageRank(b.stage));
+  const rows = [...result.rows].sort(
+    (a, b) => stageRank(a.stage) - stageRank(b.stage) || a.pos - b.pos || a.id.localeCompare(b.id),
+  );
+  for (const row of rows) {
+    byPlan.get(row.plan_id)?.push({
+      id: row.id,
+      kind: row.kind,
+      stage: row.stage,
+      title: row.title,
+      detail: row.detail,
+      sourceUrl: row.source_url,
+      serviceSlug: row.service_slug,
+      done: row.done,
+      hidden: row.hidden,
+    });
+  }
+  return byPlan;
 }
 
-async function toPlan(db: ReadClient, row: PlanRow): Promise<HomePlan> {
-  return {
+async function toPlans(db: ReadClient, rows: readonly PlanRow[]): Promise<HomePlan[]> {
+  const tasks = await tasksOfPlans(db, rows);
+  return rows.map((row) => ({
     id: row.id,
     homeId: row.home_id,
     intent: row.intent,
@@ -89,10 +103,14 @@ async function toPlan(db: ReadClient, row: PlanRow): Promise<HomePlan> {
     stage: row.stage ?? 'looking',
     stageSetByUser: row.stage !== null,
     moveDate: row.move_date,
-    tasks: await tasksOf(db, row),
+    tasks: tasks.get(row.id) ?? [],
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
-  };
+  }));
+}
+
+async function toPlan(db: ReadClient, row: PlanRow): Promise<HomePlan> {
+  return (await toPlans(db, [row]))[0] as HomePlan;
 }
 
 async function planRow(db: ReadClient, accountId: string, id: string): Promise<PlanRow | null> {
@@ -109,7 +127,7 @@ export async function listHomePlans(db: ReadClient, accountId: string): Promise<
       ORDER BY updated_at DESC, id DESC`,
     [accountId],
   );
-  return Promise.all(result.rows.map((row) => toPlan(db, row)));
+  return toPlans(db, result.rows);
 }
 
 export async function getHomePlan(

@@ -33,7 +33,8 @@ let listingId = '';
 const owner = randomUUID();
 const other = randomUUID();
 const requester = randomUUID();
-const accounts = [owner, other, requester];
+const multi = randomUUID();
+const accounts = [owner, other, requester, multi];
 
 const create = (account: string, home: string, intent = 'buy') =>
   axios.post('/home-plans', { homeId: home, intent }, as(account));
@@ -80,7 +81,10 @@ afterAll(async () => {
   await pool.query('DELETE FROM saved_homes WHERE account_id = ANY($1::uuid[])', [accounts]);
   await pool.query('DELETE FROM listing_inquiries WHERE account_id = ANY($1::uuid[])', [accounts]);
   await pool.query('DELETE FROM listings WHERE id = $1', [listingId]);
-  await pool.query('DELETE FROM properties WHERE id = $1', [homeId]);
+  await pool.query('DELETE FROM properties WHERE id = $1 OR address_key LIKE $2', [
+    homeId,
+    `e2e-plans-multi-${RUN}-%`,
+  ]);
   await stopIntrospectionStub(stub);
   await closePool();
 });
@@ -242,6 +246,62 @@ describe('home plans (#1092)', () => {
     const statuses = (await Promise.all(calls)).map((response) => response.status);
     expect(statuses.filter((status) => status === 201)).toHaveLength(HOME_PLAN_CUSTOM_TASKS_MAX);
     expect(statuses.filter((status) => status === 409)).toHaveLength(10);
+  });
+
+  it('keeps its own tasks and marks for each plan of an account', async () => {
+    const pool = getPool();
+    const homes: { id: string; state: string; intent: string }[] = [];
+    for (const [n, state, intent] of [
+      [1, 'VA', 'rent'],
+      [2, 'DC', 'buy'],
+      [3, 'MD', 'rent'],
+    ] as const) {
+      const row = await pool.query<{ id: string }>(
+        `INSERT INTO properties (address_raw, street_line, city, state, zip5, address_key, beds,
+                                 property_type, is_sample)
+         VALUES ('9 Plan Fixture St', '9 Plan Fixture St', 'Test City', $1, '21701', $2, 3,
+                 'Single Family', true) RETURNING id`,
+        [state, `e2e-plans-multi-${RUN}-${n}`],
+      );
+      const id = row.rows[0]?.id ?? '';
+      await pool.query('INSERT INTO saved_homes (account_id, property_id) VALUES ($1, $2)', [
+        multi,
+        id,
+      ]);
+      homes.push({ id, state, intent });
+    }
+    const created = [];
+    for (const home of homes) {
+      const response = await create(multi, home.id, home.intent);
+      expect(response.status).toBe(201);
+      created.push(response.data);
+    }
+    // A mark on the first plan only.
+    await pool.query(
+      'INSERT INTO home_plan_tasks (plan_id, template_id, done, hidden) ' +
+        "VALUES ($1, 'book-movers', true, true)",
+      [created[0].id],
+    );
+
+    const list = homePlanListSchema.parse((await axios.get('/home-plans', as(multi))).data).items;
+    const byHome = new Map(list.map((plan) => [plan.homeId, plan]));
+    const [va, dc, md] = homes.map((home) => byHome.get(home.id));
+    expect(list).toHaveLength(3);
+    expect(ids(va!)).toEqual(expect.arrayContaining(['license-address-va', 'read-full-lease']));
+    expect(ids(va!)).not.toContain('license-address-dc');
+    expect(ids(va!)).not.toContain('book-inspection');
+    expect(ids(dc!)).toEqual(expect.arrayContaining(['license-address-dc', 'book-inspection']));
+    expect(ids(dc!)).not.toContain('read-full-lease');
+    expect(ids(md!)).toEqual(expect.arrayContaining(['license-address-md', 'read-full-lease']));
+    expect(ids(md!)).not.toContain('license-address-va');
+    const mark = (plan: { tasks: { id: string; done: boolean; hidden: boolean }[] }) =>
+      plan.tasks.find((t) => t.id === 'book-movers');
+    expect(mark(va!)).toMatchObject({ done: true, hidden: true });
+    expect(mark(dc!)).toMatchObject({ done: false, hidden: false });
+    expect(mark(md!)).toMatchObject({ done: false, hidden: false });
+    // The list and the single read agree.
+    const single = (await axios.get(`/home-plans/${created[1].id}`, as(multi))).data;
+    expect(single.tasks).toEqual(dc!.tasks);
   });
 
   it('keeps the plan when the listing leaves the market', async () => {
