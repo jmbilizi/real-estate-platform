@@ -119,12 +119,10 @@ your lanes are cheapest- or mid-tier work.
   description is a release marker — `Release: MVP` (first-release gating) or `Release: post-MVP` —
   and the set of `Release: MVP` epics **is** the current first-release scope; the marker lines are
   the live record and win over anything else, including this file. (Context: the stakeholder ruled
-  on 2026-08-17 that the first release is a Homes-first MVP — the Homes funnel real end-to-end, with
-  Services and Connect as waitlist/gated-preview only — and that release scope is encoded in
-  milestone descriptions, not in a PRD section or roadmap doc.) Whenever you make or receive a
-  scope/sequencing ruling, record it by updating the relevant milestone description
-  (`gh:milestone -- update`) in the same pass — direction that lives only in a report is re-derived,
-  and possibly re-litigated, next session.
+  on 2026-12-29 that Homes, Services and Connect are all in the MVP. The milestone descriptions hold
+  the epics and their order.) Whenever you make or receive a scope/sequencing ruling, record it by
+  updating the relevant milestone description (`gh:milestone -- update`) in the same pass —
+  direction that lives only in a report is re-derived, and possibly re-litigated, next session.
 - The principal-engineer agent files `type:bug`/`type:chore` tickets into `Backlog` and
   `human-action` tickets (work only a human can do — secrets, sign-offs, external accounts) as it
   hits them. Grooming those is your job too: prioritize the bug/chore tickets on the same value bets
