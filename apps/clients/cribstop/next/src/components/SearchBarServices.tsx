@@ -91,12 +91,12 @@ export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
           >
             {categories.isPending && (
               <p role="status" className="px-4 py-3 text-sm text-ink-muted">
-                Loading kinds of work
+                Loading service types
               </p>
             )}
             {categories.isError && (
               <div role="alert" className="px-4 py-3 text-sm text-ink-muted">
-                We could not load the kinds of work.{' '}
+                The list of service types is not available right now.{' '}
                 <button
                   type="button"
                   className="font-medium text-ink underline"
@@ -107,7 +107,7 @@ export default function SearchBarServices({ onDone }: { onDone?: () => void }) {
               </div>
             )}
             {categories.data?.length === 0 && (
-              <p className="px-4 py-3 text-sm text-ink-muted">No kinds of work are listed yet.</p>
+              <p className="px-4 py-3 text-sm text-ink-muted">No service types are listed yet.</p>
             )}
             {categories.data?.map((cat) => (
               <button

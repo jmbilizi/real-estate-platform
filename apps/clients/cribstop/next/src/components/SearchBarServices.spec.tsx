@@ -46,7 +46,7 @@ describe('SearchBarServices', () => {
     const user = userEvent.setup();
     renderWithClient(<SearchBarServices />);
     await user.click(screen.getByRole('button', { name: /Service type/ }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('We could not load');
+    expect(await screen.findByRole('alert')).toHaveTextContent('not available right now');
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('button', { name: 'Moss Work' })).toBeInTheDocument();
   });

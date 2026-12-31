@@ -152,7 +152,7 @@ describe('ServicesPage', () => {
       category('moss', 'Moss Work', 'leaf'),
     ]);
     renderWithClient(<ServicesPage />);
-    const region = within(await screen.findByRole('region', { name: 'Kinds of work' }));
+    const region = within(await screen.findByRole('region', { name: 'Home services' }));
     expect(await region.findByText('Zebra Care')).toBeInTheDocument();
     expect(region.getByText('Moss Work')).toBeInTheDocument();
     expect(region.getByText('Stripes')).toBeInTheDocument();
@@ -161,23 +161,20 @@ describe('ServicesPage', () => {
     expect(region.getAllByText(/summary\./)).toHaveLength(2);
   });
 
-  it('notes the settlement services and only those', async () => {
-    mockedCategories.mockResolvedValue([
-      { ...category('zebra-lend', 'Zebra Lending'), settlementService: true },
-      category('moss', 'Moss Work'),
-    ]);
-    renderWithClient(<ServicesPage />);
-    expect(await screen.findAllByText(/Real estate settlement service/)).toHaveLength(1);
-  });
-
   it('shows a message and a retry when the API fails, and no list', async () => {
     mockedCategories.mockRejectedValueOnce(new ServicesCatalogError(503));
     const user = userEvent.setup();
     renderWithClient(<ServicesPage />);
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'We could not load the kinds of work',
+      'The list of services is not available right now.',
     );
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+    expect(
+      await within(consumer()).findByRole('button', { name: 'Join the Waitlist' }),
+    ).toBeInTheDocument();
+    expect(
+      within(provider()).getByRole('button', { name: 'Register your interest' }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Zebra Care')).toBeInTheDocument();
   });
@@ -185,7 +182,7 @@ describe('ServicesPage', () => {
   it('says so when the API holds no category', async () => {
     mockedCategories.mockResolvedValue([]);
     renderWithClient(<ServicesPage />);
-    expect(await screen.findByText(/No kinds of work are listed yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No services are listed yet/)).toBeInTheDocument();
   });
 
   it('says what a visitor can do today and keeps both sign-ups', async () => {

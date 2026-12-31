@@ -59,12 +59,6 @@ function CategoryCard({ category }: { category: PublicCategory }) {
       </span>
       <h3 className="mt-4 text-base font-semibold text-ink">{category.name}</h3>
       <p className="mt-1 text-sm text-ink-muted">{category.summary}</p>
-      {category.settlementService && (
-        <p className="mt-3 text-xs text-ink-muted">
-          Real estate settlement service. A referral disclosure shows here when professionals are
-          listed.
-        </p>
-      )}
       {category.children.length > 0 && (
         <p className="mt-3 text-xs text-ink-muted">
           {category.children.map((child) => child.name).join(', ')}
@@ -80,7 +74,7 @@ function CategoryList() {
   if (categories.isPending) {
     return (
       <div role="status" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <span className="sr-only">Loading the kinds of work</span>
+        <span className="sr-only">Loading the list of services</span>
         {Array.from({ length: 6 }, (_, i) => (
           <div key={i} className="h-36 animate-pulse rounded-lg bg-surface-soft" />
         ))}
@@ -90,8 +84,9 @@ function CategoryList() {
   if (categories.isError) {
     return (
       <div role="alert" className="mx-auto max-w-md text-center">
-        <p className="text-base font-semibold text-ink">We could not load the kinds of work</p>
-        <p className="mt-1 text-sm text-ink-muted">Check your connection and try again.</p>
+        <p className="text-base font-semibold text-ink">
+          The list of services is not available right now.
+        </p>
         <button
           type="button"
           className="btn-secondary mt-4 min-h-11"
@@ -105,7 +100,7 @@ function CategoryList() {
   if (categories.data.length === 0) {
     return (
       <p className="text-center text-sm text-ink-muted">
-        No kinds of work are listed yet. Join the waitlist below to hear when {PILLAR} opens.
+        No services are listed yet. Join the waitlist below to hear when {PILLAR} opens.
       </p>
     );
   }
@@ -134,8 +129,8 @@ export default function ServicesPage() {
             {BRAND.siteName} {PILLAR} is coming.
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-lg text-ink-muted">
-            These are the kinds of home work that professionals will list on {PILLAR}. {PILLAR} is
-            not open yet. No professionals are listed, and you cannot book or send a request today.
+            These are the home services you will find here. {PILLAR} is not open yet, so you cannot
+            book or send a request today.
           </p>
         </div>
       </section>
@@ -145,7 +140,7 @@ export default function ServicesPage() {
         className="page-gutter mx-auto max-w-6xl py-10 sm:py-14"
       >
         <h2 id="services-categories-heading" className="sr-only">
-          Kinds of work
+          Home services
         </h2>
         <CategoryList />
       </section>
