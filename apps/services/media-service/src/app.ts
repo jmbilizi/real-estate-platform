@@ -1,6 +1,13 @@
 import express, { type Express } from 'express';
 import { NOT_FOUND_BODY } from '@media/contracts';
 import { createAccountErasureRouter } from './account-erasure/routes';
+import { limitsFromEnv, type UploadLimits } from './shared/config';
+import {
+  type IntrospectionClient,
+  introspectionClientFromEnv,
+} from './shared/account-introspection';
+import { type Storage, storageFromEnv } from './storage/storage';
+import { createUploadsRouter } from './uploads/routes';
 import { toOpenApiDocument } from './openapi/openapi';
 import type { Queryable } from './shared/db';
 import { envInt } from './shared/env';
@@ -11,6 +18,10 @@ export interface CreateAppOptions {
   /** The key for `/internal/*`. Defaults to `ACCOUNT_SERVICE_INTERNAL_KEY`. */
   internalKey?: () => string | undefined;
   readyTimeoutMs?: number;
+  introspection?: IntrospectionClient;
+  /** Defaults to `MEDIA_STORAGE_*`. Null means no storage: upload routes answer 503. */
+  storage?: Storage | null;
+  limits?: UploadLimits;
 }
 
 const OPEN_API_DOCUMENT = toOpenApiDocument();
@@ -56,6 +67,14 @@ export function createApp(options: CreateAppOptions): Express {
   });
 
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
+  app.use(
+    createUploadsRouter({
+      pool,
+      introspection: options.introspection ?? introspectionClientFromEnv(),
+      storage: options.storage === undefined ? storageFromEnv() : options.storage,
+      limits: options.limits ?? limitsFromEnv(),
+    }),
+  );
 
   app.use((_req, res) => {
     res.status(404).json(NOT_FOUND_BODY);

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { errorBodySchema, mediaFileSchema } from '@media/contracts';
+import {
+  createUploadRequestSchema,
+  errorBodySchema,
+  mediaFileSchema,
+  uploadLinkSchema,
+} from '@media/contracts';
 
 export interface OpenApiDocument {
   openapi: '3.0.3';
@@ -10,6 +15,12 @@ export interface OpenApiDocument {
 
 /** `unrepresentable` keeps its default (throw), so a bad schema fails a test, not a reader. */
 const schema = (value: z.ZodType): unknown => z.toJSONSchema(value, { target: 'openapi-3.0' });
+
+const ref = (name: string): unknown => ({ $ref: `#/components/schemas/${name}` });
+const json = (name: string): unknown => ({
+  content: { 'application/json': { schema: ref(name) } },
+});
+const error = (description: string): unknown => ({ description, ...(json('ErrorBody') as object) });
 
 /**
  * Generated from `@media/contracts`. Add each public route to `paths`. `openapi.spec.ts`
@@ -23,9 +34,43 @@ export function toOpenApiDocument(): OpenApiDocument {
       version: '1.0.0',
       description: 'Upload links and file records for photos and other media.',
     },
-    paths: {},
+    paths: {
+      '/media/uploads': {
+        post: {
+          summary: 'Ask for a link to upload one file',
+          requestBody: { required: true, ...(json('CreateUploadRequest') as object) },
+          responses: {
+            '201': {
+              description: 'The link works for one file.',
+              ...(json('UploadLink') as object),
+            },
+            '400': error('Purpose, type or size is not valid.'),
+            '401': error('Sign in to continue.'),
+            '429': error('The account reached its file limit.'),
+            '503': error('No storage, or account-service did not answer.'),
+          },
+        },
+      },
+      '/media/files/{id}': {
+        get: {
+          summary: 'Read the record of a file of the caller',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'The file.', ...(json('MediaFile') as object) },
+            '401': error('Sign in to continue.'),
+            '404': error('No such file for this account.'),
+            '503': error('account-service did not answer.'),
+          },
+        },
+      },
+    },
     components: {
-      schemas: { ErrorBody: schema(errorBodySchema), MediaFile: schema(mediaFileSchema) },
+      schemas: {
+        ErrorBody: schema(errorBodySchema),
+        MediaFile: schema(mediaFileSchema),
+        CreateUploadRequest: schema(createUploadRequestSchema),
+        UploadLink: schema(uploadLinkSchema),
+      },
     },
   };
 }
