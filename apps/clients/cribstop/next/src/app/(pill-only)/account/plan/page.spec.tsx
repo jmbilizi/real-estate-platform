@@ -1,13 +1,15 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { HomePlan, SavedHome } from '@cribstop/property-contracts';
 import { renderWithClient } from '@/test/renderWithClient';
-import { createHomePlan, listHomePlans, patchHomePlan } from '@/lib/api/home-plans';
+import { listHomePlans, patchHomePlan } from '@/lib/api/home-plans';
+import { getHomeLine } from '@/lib/api/home-line';
 import { listAllSavedHomes } from '@/lib/api/saved-homes';
 import { openAuthModal } from '@/lib/auth-modal';
 import MovePlanPage from './page';
 
 jest.mock('@/lib/api/home-plans');
+jest.mock('@/lib/api/home-line', () => ({ getHomeLine: jest.fn() }));
 jest.mock('@/lib/api/saved-homes', () => ({ listAllSavedHomes: jest.fn() }));
 jest.mock('@/lib/auth-modal', () => ({ openAuthModal: jest.fn() }));
 let mockUser: { email: string } | null;
@@ -70,10 +72,12 @@ const aPlan = (homeId: string, over: Partial<HomePlan> = {}): HomePlan => ({
 });
 const plansRead = listHomePlans as jest.Mock;
 const homesRead = listAllSavedHomes as jest.Mock;
+const lineRead = getHomeLine as jest.Mock;
 
 beforeEach(() => {
   mockUser = { email: 'a@b.co' };
   jest.resetAllMocks();
+  lineRead.mockResolvedValue({ state: 'shown', title: '12 Oak St, Bowie, MD 20715' });
 });
 
 describe('MovePlanPage', () => {
@@ -107,41 +111,108 @@ describe('MovePlanPage', () => {
     expect(await screen.findByText(/12 Oak St/)).toBeInTheDocument();
   });
 
-  it('keeps the plan of a home with no listing, and says so', async () => {
+  it('says "no longer shown" only when the listing read says the home is gone', async () => {
     plansRead.mockResolvedValue({
       items: [aPlan(HOME_A), aPlan('0190a000-0000-7000-8000-0000000000a9', { id: 'p2' })],
     });
-    homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St', null)]);
+    homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St')]);
+    lineRead.mockImplementation(async (id: string) =>
+      id === HOME_A ? { state: 'shown', title: '12 Oak St, Bowie, MD 20715' } : { state: 'gone' },
+    );
     renderWithClient(<MovePlanPage />);
-    const items = await screen.findAllByRole('listitem');
-    expect(items[0]).toHaveTextContent('12 Oak St, Bowie, MD');
-    expect(items[0]).toHaveTextContent('This listing is no longer shown');
-    expect(items[1]).toHaveTextContent('This listing is no longer shown');
-    expect(items[0]).toHaveTextContent('1 of 2 tasks done');
+    const items = (await screen.findAllByRole('heading', { level: 2 })).map(
+      (heading) => heading.closest('li') as HTMLElement,
+    );
+    expect(await within(items[0]).findByText('12 Oak St, Bowie, MD 20715')).toBeInTheDocument();
+    expect(items[0]).not.toHaveTextContent('no longer shown');
+    expect(
+      await within(items[1]).findByText('This listing is no longer shown'),
+    ).toBeInTheDocument();
   });
 
-  it('sets the stage and the move date', async () => {
+  it('shows the address of a live home that is not saved', async () => {
+    plansRead.mockResolvedValue({ items: [aPlan(HOME_B)] });
+    homesRead.mockResolvedValue([]);
+    lineRead.mockResolvedValue({ state: 'shown', title: '9 Elm Ave, Laurel, MD 20707' });
+    renderWithClient(<MovePlanPage />);
+    expect(await screen.findByText('9 Elm Ave, Laurel, MD 20707')).toBeInTheDocument();
+    expect(screen.queryByText(/no longer shown/)).toBeNull();
+  });
+
+  it('makes no claim when the listing read fails', async () => {
+    plansRead.mockResolvedValue({ items: [aPlan(HOME_A), aPlan(HOME_B, { id: 'p2' })] });
+    homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St')]);
+    lineRead.mockRejectedValue(new Error('down'));
+    renderWithClient(<MovePlanPage />);
+    expect(await screen.findByText('12 Oak St, Bowie, MD')).toBeInTheDocument();
+    expect(screen.getByText('Home')).toBeInTheDocument();
+    expect(screen.queryByText(/no longer shown/)).toBeNull();
+  });
+
+  it('counts done and open over the tasks that are not hidden', async () => {
+    const hiddenDone = { ...aPlan(HOME_A).tasks[0], hidden: true };
+    plansRead.mockResolvedValue({
+      items: [
+        aPlan(HOME_A, { tasks: [hiddenDone, aPlan(HOME_A).tasks[1]] }),
+        aPlan(HOME_B, { id: 'p2', tasks: [hiddenDone] }),
+      ],
+    });
+    homesRead.mockResolvedValue([]);
+    renderWithClient(<MovePlanPage />);
+    expect(await screen.findByText('0 of 1 task done')).toBeInTheDocument();
+    expect(screen.getByText('No tasks')).toBeInTheDocument();
+  });
+
+  it('sets the stage, and the date only when a full date is picked or the field is left', async () => {
     plansRead.mockResolvedValue({ items: [aPlan(HOME_A)] });
     homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St')]);
     (patchHomePlan as jest.Mock).mockResolvedValue(aPlan(HOME_A));
     renderWithClient(<MovePlanPage />);
-    const item = await screen.findByRole('listitem');
-    expect(item).not.toHaveTextContent('no longer shown');
-    await userEvent.selectOptions(within(item).getByLabelText('Stage'), 'touring');
+    const stage = await screen.findByLabelText(/^Stage/);
+    expect(stage).toHaveAccessibleName(/12 Oak St/);
+    await userEvent.selectOptions(stage, 'touring');
     expect(patchHomePlan).toHaveBeenCalledWith(aPlan(HOME_A).id, { stage: 'touring' });
-    await userEvent.type(within(item).getByLabelText('Move date'), '2027-03-01');
-    expect(patchHomePlan).toHaveBeenLastCalledWith(aPlan(HOME_A).id, { moveDate: '2027-03-01' });
+    expect(stage).toBeEnabled();
+    (patchHomePlan as jest.Mock).mockClear();
+
+    const date = screen.getByLabelText(/^Move date/);
+    await userEvent.type(date, '2027-03-01');
+    expect(patchHomePlan).not.toHaveBeenCalled();
+    await userEvent.tab();
+    expect(patchHomePlan).toHaveBeenCalledTimes(1);
+    expect(patchHomePlan).toHaveBeenCalledWith(aPlan(HOME_A).id, { moveDate: '2027-03-01' });
+    (patchHomePlan as jest.Mock).mockClear();
+
+    await waitFor(() => expect(date.closest('li')).toHaveAttribute('aria-busy', 'false'));
+    fireEvent.change(date, { target: { value: '2027-04-02' } });
+    await waitFor(() =>
+      expect(patchHomePlan).toHaveBeenCalledWith(aPlan(HOME_A).id, { moveDate: '2027-04-02' }),
+    );
   });
 
-  it('starts a plan from a saved home that has none', async () => {
+  it('refuses a year outside the range and sends nothing', async () => {
     plansRead.mockResolvedValue({ items: [aPlan(HOME_A)] });
-    homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St'), aHome(HOME_B, '9 Elm Ave')]);
-    (createHomePlan as jest.Mock).mockResolvedValue(aPlan(HOME_B));
+    homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St')]);
     renderWithClient(<MovePlanPage />);
-    const section = await screen.findByRole('region', { name: 'Start a plan' });
-    expect(section).not.toHaveTextContent('12 Oak St');
-    await userEvent.click(within(section).getByRole('button', { name: 'Plan to rent' }));
-    expect(createHomePlan).toHaveBeenCalledWith({ homeId: HOME_B, intent: 'rent' });
+    await userEvent.type(await screen.findByLabelText(/^Move date/), '0002-03-01');
+    await userEvent.tab();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Pick a date from 2020 to 2100');
+    expect(patchHomePlan).not.toHaveBeenCalled();
+  });
+
+  it('keeps focus on the stage control while the change saves, and ignores a second change', async () => {
+    plansRead.mockResolvedValue({ items: [aPlan(HOME_A)] });
+    homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St')]);
+    let finish: (plan: HomePlan) => void = () => undefined;
+    (patchHomePlan as jest.Mock).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    renderWithClient(<MovePlanPage />);
+    const stage = await screen.findByLabelText(/^Stage/);
+    stage.focus();
+    await userEvent.selectOptions(stage, 'touring');
+    await userEvent.selectOptions(stage, 'moving');
+    expect(stage).toHaveFocus();
+    expect(patchHomePlan).toHaveBeenCalledTimes(1);
+    finish(aPlan(HOME_A));
   });
 
   it('says so when a change fails', async () => {
@@ -149,7 +220,7 @@ describe('MovePlanPage', () => {
     homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St')]);
     (patchHomePlan as jest.Mock).mockRejectedValue(new Error('x'));
     renderWithClient(<MovePlanPage />);
-    await userEvent.selectOptions(await screen.findByLabelText('Stage'), 'moving');
+    await userEvent.selectOptions(await screen.findByLabelText(/^Stage/), 'moving');
     expect(await screen.findByRole('alert')).toHaveTextContent('could not save');
   });
 });

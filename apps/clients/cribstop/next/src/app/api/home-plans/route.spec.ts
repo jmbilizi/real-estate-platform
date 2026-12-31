@@ -2,7 +2,7 @@
 import { NextRequest } from 'next/server';
 import { fetchGateway } from '@/app/api/_lib/gateway';
 import { GET, POST } from './route';
-import { GET as GET_ONE, PATCH } from './[id]/route';
+import { PATCH } from './[id]/route';
 
 jest.mock('@/app/api/_lib/gateway', () => ({ fetchGateway: jest.fn() }));
 jest.mock('@/app/api/_lib/refresh', () => ({ tryRefreshToken: jest.fn() }));
@@ -19,7 +19,8 @@ const call = (
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-const ctx = { params: Promise.resolve({ id: 'p 1' }) };
+const PLAN = '0190a000-0000-7000-8000-0000000000c1';
+const ctx = { params: Promise.resolve({ id: PLAN }) };
 
 beforeEach(() => mockFetch.mockReset());
 
@@ -59,10 +60,16 @@ describe('/api/home-plans', () => {
     mockFetch.mockResolvedValue(
       new Response(JSON.stringify({ detail: 'secret' }), { status: 404 }),
     );
-    const res = await GET_ONE(call('GET'), ctx);
+    const res = await PATCH(call('PATCH', { stage: 'touring' }), ctx);
     expect(res.status).toBe(404);
     expect(await res.text()).not.toContain('secret');
-    expect(mockFetch.mock.calls[0][0]).toBe('/property/home-plans/p%201');
+    expect(mockFetch.mock.calls[0][0]).toBe(`/property/home-plans/${PLAN}`);
+  });
+
+  it('answers 404 to a malformed plan id and calls no gateway', async () => {
+    const bad = { params: Promise.resolve({ id: '..' }) };
+    expect((await PATCH(call('PATCH', { stage: 'touring' }), bad)).status).toBe(404);
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it('forwards a stage and date patch, and rejects an empty or bad one', async () => {

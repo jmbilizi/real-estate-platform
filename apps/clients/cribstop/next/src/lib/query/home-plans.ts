@@ -1,4 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
+import { getHomeLine } from '@/lib/api/home-line';
 import { listHomePlans } from '@/lib/api/home-plans';
 import { listAllSavedHomes } from '@/lib/api/saved-homes';
 import { accountKeys } from '@/lib/query/account';
@@ -24,5 +25,14 @@ export function planHomesOptions(account: string) {
     queryFn: ({ signal }) => listAllSavedHomes(signal),
     staleTime: 0,
     refetchOnMount: 'always',
+  });
+}
+
+/** Public data keyed on the home. The cache clears when the account changes. */
+export function homeLineOptions(homeId: string) {
+  return queryOptions({
+    queryKey: ['home-line', homeId] as const,
+    queryFn: ({ signal }) => getHomeLine(homeId, signal),
+    staleTime: 60_000,
   });
 }

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { idSchema } from '@cribstop/property-contracts';
 import { fetchGatewayAsUser } from './authed-gateway';
 
 /** The part of a contract schema this relay uses. The web app does not depend on zod. */
@@ -53,4 +54,14 @@ export async function relayPlans(
     );
   }
   return NextResponse.json(data ?? {}, { status: upstream.status, headers: NO_STORE });
+}
+
+const NOT_FOUND = { error: { code: 'not_found', message: 'Plan not found.' } };
+
+/** A malformed id answers 404, so no odd path reaches the gateway. A task id is a slug or a UUID. */
+export function badPlanId(planId: string, taskId?: string): NextResponse | null {
+  const ok =
+    idSchema.safeParse(planId).success &&
+    (taskId === undefined || /^[A-Za-z0-9_-]{1,64}$/.test(taskId));
+  return ok ? null : NextResponse.json(NOT_FOUND, { status: 404, headers: NO_STORE });
 }

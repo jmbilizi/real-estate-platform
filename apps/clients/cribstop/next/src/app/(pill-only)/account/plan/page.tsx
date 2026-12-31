@@ -3,13 +3,18 @@
 import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { ClipboardList } from 'lucide-react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { HomePlan, HomePlanCreateRequest, SavedHome } from '@cribstop/property-contracts';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApp } from '@/lib/context';
 import { openAuthModal } from '@/lib/auth-modal';
-import { createHomePlan, patchHomePlan } from '@/lib/api/home-plans';
-import { homePlansOptions, planHomesOptions, planKeys } from '@/lib/query/home-plans';
-import HomePlanCard, { homeLine } from '@/components/HomePlanCard';
+import { AuthError } from '@/lib/api/account';
+import { patchHomePlan } from '@/lib/api/home-plans';
+import {
+  homeLineOptions,
+  homePlansOptions,
+  planHomesOptions,
+  planKeys,
+} from '@/lib/query/home-plans';
+import HomePlanCard, { type HomeLine, savedTitle } from '@/components/HomePlanCard';
 import { SkeletonBar, SkeletonBlock } from '@/components/Skeleton';
 import { ListingErrorState } from '@/components/listing/ListingStates';
 
@@ -62,6 +67,13 @@ function Plans({ account }: { account: string }) {
   const plans = useQuery(homePlansOptions(account));
   const homes = useQuery(planHomesOptions(account));
   const [failed, setFailed] = useState(false);
+  const failure = (error: unknown) => {
+    if (error instanceof AuthError) openAuthModal('login');
+    setFailed(true);
+  };
+  const homeLines = useQueries({
+    queries: (plans.data?.items ?? []).map((item) => homeLineOptions(item.homeId)),
+  });
   const refresh = () => client.invalidateQueries({ queryKey: planKeys.list(account) });
   const patch = useMutation({
     mutationFn: (v: { id: string; patch: Parameters<typeof patchHomePlan>[1] }) =>
@@ -70,17 +82,8 @@ function Plans({ account }: { account: string }) {
       setFailed(false);
       return refresh();
     },
-    onError: () => setFailed(true),
+    onError: failure,
   });
-  const start = useMutation({
-    mutationFn: (request: HomePlanCreateRequest) => createHomePlan(request),
-    onSuccess: () => {
-      setFailed(false);
-      return refresh();
-    },
-    onError: () => setFailed(true),
-  });
-
   if (plans.isPending || homes.isPending) return <PlansSkeleton />;
   if (plans.isError || homes.isError) {
     return (
@@ -93,9 +96,15 @@ function Plans({ account }: { account: string }) {
       />
     );
   }
-  const byId = new Map(homes.data.map((home) => [home.propertyId, home]));
-  const planned = new Set(plans.data.items.map((plan: HomePlan) => plan.homeId));
-  const startable = homes.data.filter((home) => !planned.has(home.propertyId));
+  const titleOf = new Map(homes.data.map((home) => [home.propertyId, savedTitle(home)]));
+  // The listing decides "no longer shown". A failed read shows the saved title and no claim.
+  const lineOf = (homeId: string, index: number): HomeLine => {
+    const read = homeLines[index]?.data;
+    return {
+      title: read?.title ?? titleOf.get(homeId) ?? 'Home',
+      notShown: read?.state === 'gone',
+    };
+  };
 
   return (
     <div className="space-y-6">
@@ -119,57 +128,16 @@ function Plans({ account }: { account: string }) {
         </div>
       )}
       <ul className="space-y-3">
-        {plans.data.items.map((item) => (
+        {plans.data.items.map((item, index) => (
           <HomePlanCard
             key={item.id}
             plan={item}
-            home={byId.get(item.homeId)}
+            home={lineOf(item.homeId, index)}
             busy={patch.isPending}
             onPatch={(change) => patch.mutate({ id: item.id, patch: change })}
           />
         ))}
       </ul>
-      {startable.length > 0 && (
-        <section aria-labelledby="start-plan">
-          <h2 id="start-plan" className="text-base font-semibold text-ink">
-            Start a plan
-          </h2>
-          <ul className="mt-2 divide-y divide-surface-border rounded-2xl border border-surface-border bg-white">
-            {startable.map((home) => (
-              <StartRow
-                key={home.propertyId}
-                home={home}
-                busy={start.isPending}
-                onStart={(intent) => start.mutate({ homeId: home.propertyId, intent })}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
     </div>
-  );
-}
-
-function StartRow({
-  home,
-  busy,
-  onStart,
-}: {
-  home: SavedHome;
-  busy: boolean;
-  onStart: (intent: 'buy' | 'rent') => void;
-}) {
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-      <span className="min-w-0 flex-1 text-sm text-ink">{homeLine(home).title}</span>
-      <span className="flex gap-2">
-        <button disabled={busy} onClick={() => onStart('buy')} className="btn-secondary min-h-11">
-          Plan to buy
-        </button>
-        <button disabled={busy} onClick={() => onStart('rent')} className="btn-secondary min-h-11">
-          Plan to rent
-        </button>
-      </span>
-    </li>
   );
 }
