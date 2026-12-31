@@ -8,18 +8,22 @@ adds the routes that it calls.
 
 ## Layout
 
-| Path                      | Contents                                               |
-| ------------------------- | ------------------------------------------------------ |
-| `src/account-erasure/`    | `DELETE /internal/account/:accountId/data`             |
-| `src/erase-account.ts`    | Deletes the rows of one account from schema `services` |
-| `src/shared/`             | Pool, environment helpers, error boundary              |
-| `src/openapi/`            | `/openapi.json`, generated from `@services/contracts`  |
-| `db/migrations/`          | Migrations of schema `services`                        |
-| `migrate.js`              | Migration entry point. Not in the webpack bundle       |
-| `libs/services-contracts` | Wire contract. See its `AGENTS.md`                     |
+| Path                      | Contents                                                |
+| ------------------------- | ------------------------------------------------------- |
+| `src/account-erasure/`    | `DELETE /internal/account/:accountId/data`              |
+| `src/erase-account.ts`    | Deletes the rows of one account from schema `services`  |
+| `src/shared/`             | Pool, environment helpers, error boundary               |
+| `src/categories/`         | The category catalog: public read (staff writes follow) |
+| `src/openapi/`            | `/openapi.json`, generated from `@services/contracts`   |
+| `db/migrations/`          | Migrations of schema `services`                         |
+| `migrate.js`              | Migration entry point. Not in the webpack bundle        |
+| `libs/services-contracts` | Wire contract. See its `AGENTS.md`                      |
 
 ## Rules
 
+- **Categories are data, not code.** Nothing in code names a category. The migration holds the first
+  rows, and staff change them through the API. A category is closed, never deleted. A slug never
+  changes. `@services/contracts` holds the shapes and the four engagement models only.
 - **Own schema only.** No code or migration names another schema. `src/schema-boundary.spec.ts`
   fails when one does.
 - **Name the schema in every runtime query** (`services.profiles`). The search path of the pool
