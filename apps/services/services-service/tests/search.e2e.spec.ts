@@ -179,10 +179,6 @@ describe('search of services on a real database', () => {
   it('hides a service that staff did not approve, and shows the approved version while a change waits', async () => {
     const { listingId } = await make(1);
     await api
-      .post('/services/providers/me')
-      .set(as(account(2)))
-      .send({});
-    await api
       .put('/services/providers/me')
       .set(as(account(2)))
       .send({
@@ -397,5 +393,153 @@ describe('search of services on a real database', () => {
       await setConsumers('home-maintenance-repair', true);
     }
     expect(ids(await search({ category: 'plumbing' }))).toEqual([listingId]);
+  });
+
+  describe('read one service', () => {
+    const read = (id: string): request.Test => api.get(`/services/listings/${id}`);
+
+    it('returns the public fields, the offerings in order and the checks, and no private data', async () => {
+      const { listingId } = await make(1, {
+        category: plumbing,
+        licence: true,
+        offerings: [
+          offering({ name: 'Second', amountCents: 9000 }),
+          offering({ name: 'Third', priceType: 'quote', amountCents: undefined }),
+        ],
+      });
+      const res = await read(listingId);
+      expect(res.status).toBe(200);
+      expect(res.headers['cache-control']).toBe('no-cache');
+      expect(Object.keys(res.body).sort()).toEqual(
+        [
+          'category',
+          'description',
+          'expertise',
+          'id',
+          'offerings',
+          'otherServices',
+          'placeMode',
+          'provider',
+          'title',
+        ].sort(),
+      );
+      expect(Object.keys(res.body.provider).sort()).toEqual(
+        [
+          'about',
+          'businessName',
+          'credentials',
+          'languages',
+          'servicePlaces',
+          'yearsInBusiness',
+        ].sort(),
+      );
+      expect(res.body.offerings.map((o: { name: string }) => o.name)).toEqual(['Second', 'Third']);
+      expect(res.body.provider).toMatchObject({
+        businessName: 'Provider 1',
+        yearsInBusiness: 7,
+        languages: ['English'],
+      });
+      expect(res.body.provider.credentials).toHaveLength(1);
+      expect(Object.keys(res.body.provider.credentials[0]).sort()).toEqual(
+        ['checkRegister', 'checkedAt', 'expiresOn', 'kind', 'state', 'type'].sort(),
+      );
+      const text = JSON.stringify(res.body);
+      for (const secret of [account(1), 'SECRET', 'staff_reason', 'accountId', 'email', 'phone']) {
+        expect(text).not.toContain(secret);
+      }
+    });
+
+    it('lists the other public services of the provider and never a hidden one', async () => {
+      const a = await make(1);
+      const extra = await api
+        .post('/services/listings/me')
+        .set(as(account(1)))
+        .send({
+          categoryId: cleaning,
+          title: 'Deep clean',
+          description: 'Deep.',
+          expertise: 'Ten years.',
+          placeMode: 'client_home',
+          offerings: [offering({ priceType: 'free', amountCents: undefined })],
+        });
+      const extraId = extra.body.id as string;
+      await api.post(`/services/listings/me/${extraId}/submit`).set(as(account(1)));
+      await inTransaction(pool, (tx) => publishListing(tx, extraId));
+      const other = await make(2);
+      const res = await read(a.listingId);
+      expect(res.body.otherServices).toEqual([
+        {
+          id: extraId,
+          title: 'Deep clean',
+          lowestPrice: { priceType: 'free', amountCents: null, currency: 'USD' },
+        },
+      ]);
+      expect((await read(other.listingId)).body.otherServices).toEqual([]);
+      await pool.query(
+        "UPDATE services.service_listings SET is_public = false, status = 'unpublished' WHERE id = $1",
+        [extraId],
+      );
+      expect((await read(a.listingId)).body.otherServices).toEqual([]);
+    });
+
+    it('gives 404 for each reason to hide a service, and for an id that is not a uuid', async () => {
+      const a = await make(1);
+      expect((await read(a.listingId)).status).toBe(200);
+      await pool.query(
+        "UPDATE services.service_listings SET is_public = false, status = 'unpublished' WHERE id = $1",
+        [a.listingId],
+      );
+      expect((await read(a.listingId)).status).toBe(404);
+      await pool.query(
+        "UPDATE services.service_listings SET is_public = true, status = 'approved' WHERE id = $1",
+        [a.listingId],
+      );
+      await pool.query(
+        "UPDATE services.service_providers SET is_public = false, status = 'unpublished' WHERE id = $1",
+        [a.providerId],
+      );
+      expect((await read(a.listingId)).status).toBe(404);
+      await pool.query(
+        "UPDATE services.service_providers SET is_public = true, status = 'approved' WHERE id = $1",
+        [a.providerId],
+      );
+      await setConsumers('cleaning', false);
+      expect((await read(a.listingId)).status).toBe(404);
+      await setConsumers('cleaning', true);
+      await pool.query(
+        "DELETE FROM services.service_provider_categories WHERE provider_id = $1 AND copy = 'published'",
+        [a.providerId],
+      );
+      expect((await read(a.listingId)).status).toBe(404);
+      expect((await read('not-a-uuid')).status).toBe(404);
+      expect((await read('0190a000-0000-7000-8000-00000000ffff')).status).toBe(404);
+    });
+
+    it('gives 404 for a required-licence service whose licence expired', async () => {
+      const { listingId, providerId } = await make(1, { category: plumbing, licence: true });
+      expect((await read(listingId)).status).toBe(200);
+      await pool.query(
+        'UPDATE services.service_provider_credentials SET expires_on = current_date - 1 WHERE provider_id = $1',
+        [providerId],
+      );
+      expect((await read(listingId)).status).toBe(404);
+    });
+
+    it('shows the approved copy while a change waits for review', async () => {
+      const { listingId } = await make(1);
+      await api
+        .put(`/services/listings/me/${listingId}`)
+        .set(as(account(1)))
+        .send({
+          title: 'Changed title',
+          description: 'x',
+          expertise: 'x',
+          placeMode: 'client_home',
+          offerings: [offering({ amountCents: 1 })],
+        });
+      const res = await read(listingId);
+      expect(res.body.title).toBe('Service 1');
+      expect(res.body.offerings[0].amountCents).toBe(15000);
+    });
   });
 });

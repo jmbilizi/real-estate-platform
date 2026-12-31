@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { categorySlugSchema } from './categories';
-import { CURRENCY, placeModeSchema, priceTypeSchema } from './listings';
+import { credentialKindSchema } from './credentials';
+import { CURRENCY, offeringViewSchema, placeModeSchema, priceTypeSchema } from './listings';
 import { placeKeySchema } from './providers';
 
 export const SEARCH_LIMIT_DEFAULT = 20;
@@ -62,3 +63,38 @@ export const searchPageSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 export type SearchPage = z.infer<typeof searchPageSchema>;
+
+/** A check that staff made and that has not expired. It never holds the credential number. */
+export const publicCredentialSchema = z.object({
+  kind: credentialKindSchema,
+  type: z.string(),
+  state: z.string().nullable(),
+  expiresOn: z.string().nullable(),
+  checkedAt: z.iso.datetime(),
+  checkRegister: z.string().nullable(),
+});
+
+/** One public service. It holds no id of the provider or the account and no contact data. */
+export const publicServiceSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  description: z.string(),
+  expertise: z.string(),
+  placeMode: placeModeSchema,
+  category: publicCategoryRefSchema,
+  /** In the order that the provider set. */
+  offerings: z.array(offeringViewSchema),
+  provider: z.object({
+    businessName: z.string(),
+    about: z.string(),
+    yearsInBusiness: z.number().int().nullable(),
+    languages: z.array(z.string()),
+    servicePlaces: z.array(placeKeySchema),
+    credentials: z.array(publicCredentialSchema),
+  }),
+  /** The other public services of this provider. */
+  otherServices: z.array(
+    z.object({ id: z.uuid(), title: z.string(), lowestPrice: lowestPriceSchema }),
+  ),
+});
+export type PublicService = z.infer<typeof publicServiceSchema>;

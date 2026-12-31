@@ -11,14 +11,15 @@ export interface Database extends Queryable {
   connect(): Promise<Queryable & { release(): void }>;
 }
 
-/** Runs `work` in one transaction. A throw rolls it back. */
+/** Runs `work` in one transaction. A throw rolls it back. `begin` sets the isolation or the mode. */
 export async function inTransaction<T>(
   db: Database,
   work: (client: Queryable) => Promise<T>,
+  begin = 'BEGIN',
 ): Promise<T> {
   const client = await db.connect();
   try {
-    await client.query('BEGIN');
+    await client.query(begin);
     const result = await work(client);
     await client.query('COMMIT');
     return result;
