@@ -683,9 +683,12 @@ namespace AccountService.Migrations
                     b.ToTable("NotificationPreferenceAudits", (string)null);
                 });
 
-            modelBuilder.Entity("AccountService.Models.PendingPropertyErasure", b =>
+            modelBuilder.Entity("AccountService.Models.PendingErasure", b =>
                 {
                     b.Property<string>("AccountId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Target")
                         .HasColumnType("text");
 
                     b.Property<int>("Attempts")
@@ -697,11 +700,11 @@ namespace AccountService.Migrations
                     b.Property<DateTime>("NextAttemptAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.HasKey("AccountId");
+                    b.HasKey("AccountId", "Target");
 
                     b.HasIndex("NextAttemptAt");
 
-                    b.ToTable("PendingPropertyErasures", (string)null);
+                    b.ToTable("PendingErasures", (string)null);
                 });
 
             modelBuilder.Entity("AccountService.Models.RecentlyViewedListing", b =>

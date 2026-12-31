@@ -2,10 +2,10 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { errorBody } from '@services/contracts';
 import { eraseAccount } from '../erase-account';
-import type { Queryable } from '../shared/db';
+import { ACCOUNT_ID_PATTERN } from '../shared/account-introspection';
+import type { Database } from '../shared/db';
 import { asyncRoute } from '../shared/error-boundary';
 
-const ACCOUNT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MINIMUM_KEY_LENGTH = 32;
 const BAD_KEY_BODY = errorBody('unauthenticated', 'A valid internal key is required.');
 const BAD_ID_BODY = errorBody('invalid_request', 'accountId is not a UUID.');
@@ -19,7 +19,7 @@ function isKeyValid(presented: string | undefined, key: string | undefined): boo
 }
 
 export interface AccountErasureDeps {
-  pool: Queryable;
+  pool: Database;
   /** Defaults to reading `ACCOUNT_SERVICE_INTERNAL_KEY` per request. */
   internalKey?: () => string | undefined;
 }

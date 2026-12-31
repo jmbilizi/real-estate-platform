@@ -128,7 +128,7 @@ namespace AccountService.Tests.Integration
             var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
             var db = scope.ServiceProvider.GetRequiredService<AccountDbContext>();
             var user = await users.FindByEmailAsync(email);
-            (await db.PendingPropertyErasures.AnyAsync(e => e.AccountId == user!.Id)).Should().BeTrue();
+            (await db.PendingErasures.AnyAsync(e => e.AccountId == user!.Id && e.Target == "property-service")).Should().BeTrue();
         }
 
         [Fact]

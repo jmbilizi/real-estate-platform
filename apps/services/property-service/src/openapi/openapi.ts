@@ -14,12 +14,20 @@ import {
   brokersResponseSchema,
   buyerRequestsEnvelopeSchema,
   buyerRequestsRequestSchema,
+  citiesRequestSchema,
+  citiesResponseSchema,
   cityStatsRequestSchema,
   cityStatsSchema,
   createAgentProfileRequestSchema,
   errorBodySchema,
   homeFeedRequestSchema,
   homeFeedResponseSchema,
+  homePlanCreateRequestSchema,
+  homePlanListSchema,
+  homePlanPatchRequestSchema,
+  homePlanSchema,
+  homePlanTaskCreateRequestSchema,
+  homePlanTaskPatchRequestSchema,
   idSchema,
   leadMessageRequestSchema,
   leadMessageSchema,
@@ -134,6 +142,7 @@ function componentSchemas() {
   registry.add(listingsMetaSchema, { id: 'ListingsMeta' });
   registry.add(suggestResponseSchema, { id: 'SuggestResponse' });
   registry.add(neighborhoodsResponseSchema, { id: 'NeighborhoodsResponse' });
+  registry.add(citiesResponseSchema, { id: 'CitiesResponse' });
   registry.add(zipsResponseSchema, { id: 'ZipsResponse' });
   registry.add(cityStatsSchema, { id: 'CityStats' });
   registry.add(brokersResponseSchema, { id: 'BrokersResponse' });
@@ -153,6 +162,12 @@ function componentSchemas() {
   registry.add(leadMessageSchema, { id: 'LeadMessage' });
   registry.add(leadMessageRequestSchema, { id: 'LeadMessageRequest' });
   registry.add(savedStateSchema, { id: 'SavedState' });
+  registry.add(homePlanCreateRequestSchema, { id: 'HomePlanCreateRequest' });
+  registry.add(homePlanPatchRequestSchema, { id: 'HomePlanPatchRequest' });
+  registry.add(homePlanTaskCreateRequestSchema, { id: 'HomePlanTaskCreateRequest' });
+  registry.add(homePlanTaskPatchRequestSchema, { id: 'HomePlanTaskPatchRequest' });
+  registry.add(homePlanSchema, { id: 'HomePlan' });
+  registry.add(homePlanListSchema, { id: 'HomePlanList' });
   registry.add(lookingForRequestSchema, { id: 'LookingForRequest' });
   registry.add(lookingForSchema, { id: 'LookingFor' });
   registry.add(lookingForListSchema, { id: 'LookingForList' });
@@ -222,6 +237,38 @@ const unauthenticatedResponse = {
   content: {
     'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } },
   },
+};
+
+/** The move plan routes (#1092) share these. Another account's plan reads as the same 404. */
+const planNotFoundResponse = {
+  description:
+    'No such plan for this account (`not_found`). Another account’s plan reads the same.',
+  content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } } },
+};
+const planBadRequestResponse = {
+  description: 'An unknown or invalid field (`invalid_request`).',
+  content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } } },
+};
+const planOk = (description: string) => ({
+  description,
+  content: { 'application/json': { schema: { $ref: '#/components/schemas/HomePlan' } } },
+});
+const planBody = (name: string) => ({
+  required: true,
+  content: { 'application/json': { schema: { $ref: `#/components/schemas/${name}` } } },
+});
+const planPath = (name: string) => ({
+  name,
+  in: 'path',
+  required: true,
+  schema: { type: 'string' },
+});
+const planErrors = {
+  '400': planBadRequestResponse,
+  '401': unauthenticatedResponse,
+  '404': planNotFoundResponse,
+  '503': unavailableResponse,
+  '500': serverErrorResponse,
 };
 
 const forbiddenResponse = {
@@ -429,6 +476,37 @@ export function toOpenApiDocument() {
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/NeighborhoodsResponse' },
+                },
+              },
+            },
+            '400': {
+              description: 'Unknown or invalid query parameter (`invalid_request`).',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } },
+              },
+            },
+            '500': serverErrorResponse,
+          },
+        },
+      },
+      '/listings/cities': {
+        get: {
+          operationId: 'getCities',
+          summary: 'Cities by listing count',
+          description:
+            'The cities of one or more states, with the number of homes each holds. The count ' +
+            'uses the rules of `GET /listings` with no status, so a city count equals the ' +
+            '`total` of that search. A sold home never counts, and `listingType=sold` counts ' +
+            'sold homes only. The order is the count, highest first, then the city name. ' +
+            '`minCount` defaults to 1. Page with `limit` and `offset`. `total` is the exact ' +
+            'count of matching cities, never clamped to `limit`.',
+          parameters: searchParameters(citiesRequestSchema),
+          responses: {
+            '200': {
+              description: 'Cities with a listing count at or above minCount.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/CitiesResponse' },
                 },
               },
             },
@@ -1002,6 +1080,100 @@ export function toOpenApiDocument() {
           },
         },
       },
+      '/home-plans': {
+        get: {
+          operationId: 'listHomePlans',
+          summary: 'The move plans of the signed-in account',
+          description:
+            'Requires sign-in. Returns only the calling account’s plans, newest change first. ' +
+            'The tasks of a plan come from rows that staff keep, by stage, buy or rent, and the ' +
+            'state of the home. The response is `private, no-store`.',
+          responses: {
+            '200': {
+              description: 'The plans of the account.',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/HomePlanList' } },
+              },
+            },
+            '401': unauthenticatedResponse,
+            '503': unavailableResponse,
+            '500': serverErrorResponse,
+          },
+        },
+        post: {
+          operationId: 'createHomePlan',
+          summary: 'Start the plan for a home',
+          description:
+            'Requires sign-in. The home must be saved by the account or hold a request of the ' +
+            'account, else the answer is 404. One plan exists for each account and home. A ' +
+            'repeat call returns the plan that exists (200) and keeps its intent.',
+          requestBody: planBody('HomePlanCreateRequest'),
+          responses: {
+            '200': planOk('The plan existed.'),
+            '201': planOk('The plan was created.'),
+            ...planErrors,
+          },
+        },
+      },
+      '/home-plans/{id}': {
+        get: {
+          operationId: 'getHomePlan',
+          summary: 'One move plan',
+          description: 'Requires sign-in.',
+          parameters: [planPath('id')],
+          responses: { '200': planOk('The plan.'), ...planErrors },
+        },
+        patch: {
+          operationId: 'patchHomePlan',
+          summary: 'Set the stage or the move date',
+          description:
+            'Requires sign-in. `stage` sets a stage by hand. `null` clears it. `moveDate` is one ' +
+            'date or `null`.',
+          parameters: [planPath('id')],
+          requestBody: planBody('HomePlanPatchRequest'),
+          responses: { '200': planOk('The plan after the change.'), ...planErrors },
+        },
+      },
+      '/home-plans/{id}/tasks': {
+        post: {
+          operationId: 'addHomePlanTask',
+          summary: 'Add a task to a plan',
+          description:
+            'Requires sign-in. The task belongs to the plan. A plan holds a limited number of ' +
+            'added tasks (409). `stage` defaults to the stage of the plan.',
+          parameters: [planPath('id')],
+          requestBody: planBody('HomePlanTaskCreateRequest'),
+          responses: {
+            '201': planOk('The plan with the new task.'),
+            '409': {
+              description: 'The plan holds the most added tasks (`conflict`).',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } },
+              },
+            },
+            ...planErrors,
+          },
+        },
+      },
+      '/home-plans/{id}/tasks/{taskId}': {
+        patch: {
+          operationId: 'patchHomePlanTask',
+          summary: 'Check or hide a task',
+          description:
+            'Requires sign-in. `taskId` is a template task id or the id of an added task.',
+          parameters: [planPath('id'), planPath('taskId')],
+          requestBody: planBody('HomePlanTaskPatchRequest'),
+          responses: { '200': planOk('The plan after the change.'), ...planErrors },
+        },
+        delete: {
+          operationId: 'deleteHomePlanTask',
+          summary: 'Remove a task that the user added',
+          description:
+            'Requires sign-in. A template task cannot be removed. Hide it with the patch route.',
+          parameters: [planPath('id'), planPath('taskId')],
+          responses: { '200': planOk('The plan after the change.'), ...planErrors },
+        },
+      },
       '/looking-for': {
         get: {
           operationId: 'listLookingFor',
@@ -1302,6 +1474,85 @@ export function toOpenApiDocument() {
               description: 'The lead.',
               content: {
                 'application/json': { schema: { $ref: '#/components/schemas/AgentLeadDetail' } },
+              },
+            },
+            '401': unauthenticatedResponse,
+            '403': forbiddenResponse,
+            '404': staffNotFoundResponse,
+            '503': unavailableResponse,
+            '500': serverErrorResponse,
+          },
+        },
+      },
+      '/agent/leads/{id}/messages': {
+        get: {
+          operationId: 'getAgentLeadMessages',
+          summary: 'The messages of the open assignment',
+          description:
+            'Requires the Agent role and an active agent profile. Only the texts of the open ' +
+            'assignment. A former agent and another agent get 404. A read clears the unread count ' +
+            'of the agent. `state` is `ended` when the buyer ended the talk. The response is ' +
+            '`private, no-store`.',
+          parameters: [staffLeadIdParameter],
+          responses: {
+            '200': {
+              description: 'The thread.',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/LeadThread' } },
+              },
+            },
+            '401': unauthenticatedResponse,
+            '403': forbiddenResponse,
+            '404': staffNotFoundResponse,
+            '503': unavailableResponse,
+            '500': serverErrorResponse,
+          },
+        },
+        post: {
+          operationId: 'sendAgentLeadMessage',
+          summary: 'Send a message to the buyer',
+          description:
+            'Requires the Agent role and an active agent profile. Allowed after the accept, ' +
+            'while the lead is `accepted`, `contacted`, `touring` or `under_contract`, and the ' +
+            'buyer has not ended the talk. At most 2,000 characters. At most 60 per hour.',
+          parameters: [staffLeadIdParameter],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': { schema: { $ref: '#/components/schemas/LeadMessageRequest' } },
+            },
+          },
+          responses: {
+            '201': {
+              description: 'The stored message.',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/LeadMessage' } },
+              },
+            },
+            '400': staffBadRequestResponse,
+            '401': unauthenticatedResponse,
+            '403': forbiddenResponse,
+            '404': staffNotFoundResponse,
+            '409': staffConflictResponse('The thread is `ended` or `read_only` (`conflict`).'),
+            '429': staffConflictResponse('Too many messages (`rate_limited`).'),
+            '503': unavailableResponse,
+            '500': serverErrorResponse,
+          },
+        },
+      },
+      '/staff/leads/{id}/messages': {
+        get: {
+          operationId: 'getStaffLeadMessages',
+          summary: 'The messages on a lead, for staff',
+          description:
+            'Requires the Admin or Moderator role. Every assignment, oldest first. Every read ' +
+            'writes a `lead_access_audit` row. A read moves no read cursor.',
+          parameters: [staffLeadIdParameter],
+          responses: {
+            '200': {
+              description: 'The thread.',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/LeadThread' } },
               },
             },
             '401': unauthenticatedResponse,

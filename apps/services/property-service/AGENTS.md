@@ -870,6 +870,32 @@ so this data lives here, keyed by account id like `saved_homes`.
 - Nothing removes these rows when account-service deletes an account. `saved_homes` has the same
   gap.
 
+## Move plans (`src/home-plans/`, #1092)
+
+`GET|POST /home-plans`, `GET|PATCH /home-plans/{id}`, `POST /home-plans/{id}/tasks` and
+`PATCH|DELETE /home-plans/{id}/tasks/{taskId}`. No gateway route ships with them.
+
+- `store.ts` is the only module that touches `home_plans` and `home_plan_tasks`. Every statement
+  filters on `account_id`. A plan of another account, an unknown plan and a malformed id all answer
+  the same 404.
+- **The task list is data.** `plan_task_templates` holds one row for each task: `stage`, `intent`
+  (null means buy and rent), `states` (empty means every state), `position`, `title`, `source_url`,
+  `service_slug` and `active`. A new task, or a task that changes by state or by buy or rent, is a
+  row and needs no release. The ticket put the text in code (`home-plan.ts`). The owner rule for
+  lists that staff change overrode it. The contracts file holds only the shapes.
+- `service_slug` names a Services category by slug only. There is no foreign key and no copy of the
+  category list here. A slug that the Services API does not return shows as plain text in the web
+  app.
+- A `home_plan_tasks` row with `template_id` is a mark (done, hidden) on a template task. It exists
+  after the first mark. A row with `title` is a task the user added (30 at most).
+- `home_id` is the home id of #386, with no foreign key. A plan stays when its listing leaves the
+  market. A create needs a saved home or a request of the account, else 404.
+- `stage` is null until the user sets it. The response shows `looking` and `stageSetByUser: false`.
+- Seed text rules: no business, no advice on price, contract terms or whether to buy, no steering
+  word, and an official source or none. `seed.spec.ts` guards the seed. A row that staff add later
+  is outside that guard, so staff apply the same rules.
+- Account erasure deletes the plans and their tasks (`eraseAccountHomePlans`).
+
 ## Staff roles (#628)
 
 - `src/staff/roles.ts` holds `requireRole(introspection, ...roles)`. It is any-of. `SuperAdmin`
@@ -991,6 +1017,10 @@ time.
   centroids and the photos come from that one read. A live-status request needs only
   `idx_listings_live_cards` and the collapse probes. Do not add a lookup that scans the cards once
   per group. A live text search here finds its cards in the text indexes, as the list does.
+- `GET /listings/cities` (#1264, `cities.ts`) counts cities from `idx_listings_live_cards` with the
+  default status filter and the collapse, so a count equals the `total` of a default search of that
+  city. Keep it equal: a change to the default filter of `GET /listings` changes this read too.
+  `tests/listings-cities.e2e.spec.ts` compares the two.
 - Not covered, so still slow on a cold cache: a neighborhoods read of sold records, sold with text,
   `amenities`, `bounds`, `boundary`, `area` and `officeKey`. They read the heap. A sold search with
   no place, or with a city and no state, reads the whole sold index. A search that matches most live

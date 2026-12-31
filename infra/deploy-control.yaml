@@ -85,6 +85,12 @@ environments:
         require_approval: false # No approval needed
         rollback_on_failure: false # Disabled in dev for manual investigation
 
+      services-service:
+        enabled: true # On in dev only (#1122)
+        auto_deploy: true
+        require_approval: false
+        rollback_on_failure: false
+
       bright-sync-worker:
         # The Bright MLS sync worker (#338). One long-running Deployment replaces the
         # bright-mls-ingest / bright-area-refresh / bright-area-reconcile CronJobs (#91, #331). It
@@ -189,6 +195,12 @@ environments:
         require_approval: false # Optional approval
         rollback_on_failure: false # Disabled for manual validation
 
+      services-service:
+        enabled: false # Off until the Services page ships (#1121)
+        auto_deploy: false
+        require_approval: false
+        rollback_on_failure: false
+
       bright-sync-worker:
         # Follows property-service, which is off in test. Only property-service's migrate
         # initContainer creates the sync tables, so the worker cannot run without it. Turn both on
@@ -281,6 +293,12 @@ environments:
         auto_deploy: false # Manual deployment only
         require_approval: true # Always require approval
         rollback_on_failure: false # Manual review recommended for production
+
+      services-service:
+        enabled: false # Off until the Services page ships (#1121)
+        auto_deploy: false
+        require_approval: true
+        rollback_on_failure: false
 
       bright-sync-worker:
         # The prod credential reads real licensed inventory. The deploy is manual and needs approval.

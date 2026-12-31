@@ -14,6 +14,7 @@ interface Recorded {
 interface Held {
   saved: number;
   looking: number;
+  plans: number;
   links: number;
   outboxUnsent: number;
   outboxSent: number;
@@ -25,6 +26,7 @@ interface Held {
 const EMPTY: Held = {
   saved: 0,
   looking: 0,
+  plans: 0,
   links: 0,
   outboxUnsent: 0,
   outboxSent: 0,
@@ -49,6 +51,7 @@ function createPool(initial: Partial<Held>) {
     let result: unknown[];
     if (sql.includes('saved_homes')) result = take('saved');
     else if (sql.includes('looking_for_preferences')) result = take('looking');
+    else if (sql.includes('home_plans')) result = take('plans');
     else if (sql.includes('analytics_account_links')) result = take('links');
     else if (sql.includes('INTO erased_accounts')) result = [];
     else if (sql.startsWith('DELETE FROM notification_outbox')) result = take('outboxUnsent');
@@ -87,6 +90,7 @@ const app = (pool: ReadPool, key: string | undefined = KEY) =>
 const ZERO_COUNTS = {
   savedHomes: 0,
   lookingForPreferences: 0,
+  homePlans: 0,
   analyticsAccountLinks: 0,
   notificationOutboxDeleted: 0,
   notificationOutboxAnonymised: 0,
@@ -100,6 +104,7 @@ describe('DELETE /internal/account/:accountId/data (#803, #992)', () => {
     const { pool, recorded, rows } = createPool({
       saved: 3,
       looking: 2,
+      plans: 8,
       links: 4,
       outboxUnsent: 5,
       outboxSent: 6,
@@ -112,6 +117,7 @@ describe('DELETE /internal/account/:accountId/data (#803, #992)', () => {
     expect(response.body).toEqual({
       savedHomes: 3,
       lookingForPreferences: 2,
+      homePlans: 8,
       analyticsAccountLinks: 4,
       notificationOutboxDeleted: 5,
       notificationOutboxAnonymised: 6,

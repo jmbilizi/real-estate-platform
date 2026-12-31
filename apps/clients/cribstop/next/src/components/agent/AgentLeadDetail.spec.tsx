@@ -5,6 +5,7 @@ import * as api from '@/lib/api/agent-leads';
 
 const push = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
+jest.mock('@/lib/context', () => ({ useApp: () => ({ user: null }) }));
 jest.mock('@/lib/api/agent-leads', () => ({
   fetchAgentLead: jest.fn(),
   acceptLead: jest.fn(),
@@ -24,6 +25,7 @@ const lead = (over: Partial<AgentLeadDetail> = {}): AgentLeadDetail => ({
   acceptedAt: null,
   kind: 'tour_request',
   status: 'assigned',
+  unreadMessages: 0,
   listing: {
     id: '22222222-2222-4222-8222-222222222222',
     title: '12 Oak St',

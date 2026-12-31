@@ -3,8 +3,8 @@
 Node.js + Express + PostgreSQL backend of the **Services** pillar (professional marketplace). Port
 **3004**. It owns the schema `services` in `messaging_db`.
 
-The service is not deployed yet. It has no Dockerfile, and no gateway route reaches it. #1121 adds
-the image and the deploy wiring, switched off.
+`infra/deploy-control.yaml` runs the service in dev only. No gateway route reaches it yet. Each page
+adds the routes that it calls.
 
 ## Layout
 
@@ -13,6 +13,7 @@ the image and the deploy wiring, switched off.
 | `src/account-erasure/`    | `DELETE /internal/account/:accountId/data`             |
 | `src/erase-account.ts`    | Deletes the rows of one account from schema `services` |
 | `src/shared/`             | Pool, environment helpers, error boundary              |
+| `src/categories/`         | The category catalog: public read, staff writes        |
 | `src/openapi/`            | `/openapi.json`, generated from `@services/contracts`  |
 | `db/migrations/`          | Migrations of schema `services`                        |
 | `migrate.js`              | Migration entry point. Not in the webpack bundle       |
@@ -20,6 +21,9 @@ the image and the deploy wiring, switched off.
 
 ## Rules
 
+- **Categories are data, not code.** Nothing in code names a category. The migration holds the first
+  rows, and staff change them through the API. A category is closed, never deleted. A slug never
+  changes. `@services/contracts` holds the shapes and the four engagement models only.
 - **Own schema only.** No code or migration names another schema. `src/schema-boundary.spec.ts`
   fails when one does.
 - **Name the schema in every runtime query** (`services.profiles`). The search path of the pool
@@ -34,6 +38,8 @@ the image and the deploy wiring, switched off.
   idempotent.
 - **Add each public route to `src/openapi/openapi.ts`.** `openapi.spec.ts` compares the document
   with the live router.
+- **An account-service outage is 503, never "signed out".** Handle `kind: 'unavailable'` in each use
+  of the introspection client. `requireRole` does this for staff routes.
 - Wrap an async handler in `asyncRoute`. Express 4 does not await it.
 
 ## Database

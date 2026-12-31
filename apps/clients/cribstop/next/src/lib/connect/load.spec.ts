@@ -1,15 +1,36 @@
+import { cityPlace, neighborhoodPlace } from './place';
+
 jest.mock('next/headers', () => ({ headers: jest.fn(async () => new Headers()) }));
 jest.mock('@/app/api/_lib/listings-gateway', () => ({
   clientIpOf: () => null,
   proxyListingsRead: jest.fn(),
 }));
 
-import { loadFreshness, type Read, resolvePlace } from './load';
+import {
+  loadCityNeighborhoods,
+  loadFreshness,
+  loadPlaceRows,
+  type Read,
+  resolvePlace,
+} from './load';
 
 const suggest = {
   suggestions: [{ kind: 'city', name: 'Alexandria', city: 'Alexandria', state: 'VA' }],
 };
 const envelope = (results: unknown[], total = results.length) => ({ results, total });
+const row = (name: string, total: number, city = 'Alexandria', state = 'VA') => ({
+  key: `${state}|${city}|${name}`.toLowerCase(),
+  name,
+  city,
+  state,
+  slug: name.toLowerCase().replace(/ /g, '-'),
+  total,
+  sale: total,
+  rent: 0,
+  centroid: null,
+  bounds: null,
+});
+
 describe('resolvePlace', () => {
   it('finds a city and its active count', async () => {
     const read: Read = async (path) => (path === '/suggest' ? suggest : envelope([], 42));
@@ -18,11 +39,32 @@ describe('resolvePlace', () => {
     expect(result.status === 'found' && result.place.key).toBe('va|alexandria');
   });
 
+  it('finds a neighborhood by slug within its city', async () => {
+    const read: Read = async (path) =>
+      path === '/suggest' ? suggest : { results: [row('Del Ray', 7)], total: 1 };
+    const result = await resolvePlace(
+      { kind: 'neighborhood', cityWords: 'alexandria', state: 'VA', slug: 'del-ray' },
+      read,
+    );
+    expect(result).toMatchObject({ status: 'found', activeCount: 7 });
+    expect(result.status === 'found' && result.place.key).toBe('va|alexandria|del ray');
+  });
+
   it('gives not-found for a city the data does not hold', async () => {
     const read: Read = async () => ({ suggestions: [] });
     expect(await resolvePlace({ kind: 'city', cityWords: 'nowhere', state: 'VA' }, read)).toEqual({
       status: 'not-found',
     });
+  });
+
+  it('gives not-found for an unknown neighborhood', async () => {
+    const read: Read = async (path) => (path === '/suggest' ? suggest : { results: [], total: 0 });
+    expect(
+      await resolvePlace(
+        { kind: 'neighborhood', cityWords: 'alexandria', state: 'VA', slug: 'zzz' },
+        read,
+      ),
+    ).toEqual({ status: 'not-found' });
   });
 
   it('gives error, never not-found, when the read fails', async () => {
@@ -55,6 +97,35 @@ describe('resolvePlace with a punctuated city', () => {
   });
 });
 
+describe('loadPlaceRows', () => {
+  const place = neighborhoodPlace('Del Ray', 'Alexandria', 'VA');
+
+  it('reads six rows with the filter and type of each, skipping totals', async () => {
+    const queries: URLSearchParams[] = [];
+    const read: Read = async (_p, q) => {
+      queries.push(q);
+      return envelope([{ id: 'x' }]);
+    };
+    const rows = await loadPlaceRows(place, read);
+    expect(rows).toHaveLength(6);
+    expect(rows.every((r) => r.status === 'ok')).toBe(true);
+    expect(queries.every((q) => q.get('neighborhood') === 'Del Ray')).toBe(true);
+    expect(queries.every((q) => q.get('skipTotal') === 'true')).toBe(true);
+    expect(queries.filter((q) => q.get('listedWithinDays') === '7')).toHaveLength(2);
+    expect(queries.filter((q) => q.get('priceReduced') === 'true')).toHaveLength(2);
+    expect(queries.filter((q) => q.get('openHouse') === 'true')).toHaveLength(2);
+    expect(queries.filter((q) => q.get('listingType') === 'rent')).toHaveLength(3);
+  });
+
+  it('marks one failed read and keeps the others', async () => {
+    let n = 0;
+    const read: Read = async () => (n++ === 0 ? null : envelope([]));
+    const rows = await loadPlaceRows(cityPlace('Alexandria', 'VA'), read);
+    expect(rows.filter((r) => r.status === 'failed')).toHaveLength(1);
+    expect(rows.filter((r) => r.status === 'ok')).toHaveLength(5);
+  });
+});
+
 describe('loadFreshness', () => {
   it('needs a date and a source', async () => {
     expect(
@@ -73,5 +144,27 @@ describe('loadFreshness', () => {
       })),
     ).toBeNull();
     expect(await loadFreshness(async () => null)).toBeNull();
+  });
+});
+
+describe('loadCityNeighborhoods', () => {
+  const place = cityPlace('Baltimore', 'MD');
+  const all = Array.from({ length: 250 }, (_, i) => row(`Hood ${i}`, 250 - i, 'Baltimore', 'MD'));
+  const read: Read = async (_path, query) => {
+    const offset = Number(query.get('offset'));
+    return envelope(all.slice(offset, offset + Number(query.get('limit'))), all.length);
+  };
+
+  it('reads every page of a city with more than one page', async () => {
+    const links = await loadCityNeighborhoods(place, read);
+    if (links.status !== 'ok') throw new Error('The list failed.');
+    expect(links.links).toHaveLength(250);
+    expect(links.links.at(-1)?.name).toBe('Hood 249');
+  });
+
+  it('fails the list when a later page fails, so a cut list never looks complete', async () => {
+    const broken: Read = (path, query) =>
+      query.get('offset') === '100' ? Promise.resolve(null) : read(path, query);
+    expect(await loadCityNeighborhoods(place, broken)).toEqual({ status: 'failed' });
   });
 });
