@@ -14,6 +14,7 @@ jest.mock('@/lib/connect/page-data', () => ({
 }));
 jest.mock('@/lib/connect/load', () => ({
   loadPlaceRows: jest.fn(async () => []),
+  loadCityNeighborhoods: jest.fn(async () => ({ status: 'ok', links: [] })),
 }));
 jest.mock('@/components/connect/PlaceView', () => ({
   __esModule: true,
@@ -22,7 +23,7 @@ jest.mock('@/components/connect/PlaceView', () => ({
 }));
 
 import { resolveRoute } from '@/lib/connect/page-data';
-import { cityPlace } from '@/lib/connect/place';
+import { cityPlace, neighborhoodPlace } from '@/lib/connect/place';
 import { placeMetadata, PlaceRoute } from '@/lib/connect/route';
 
 const resolve = resolveRoute as jest.Mock;
@@ -47,7 +48,7 @@ describe('place routes (#1076)', () => {
     expect((await placeMetadata('alexandria-va')).robots).toEqual({ index: false });
   });
 
-  it('renders a city place', async () => {
+  it('renders a city place and a neighborhood place', async () => {
     resolve.mockResolvedValue({
       status: 'found',
       place: cityPlace('Alexandria', 'VA'),
@@ -55,6 +56,14 @@ describe('place routes (#1076)', () => {
     });
     render(await PlaceRoute({ city: 'alexandria-va' }));
     expect(screen.getByRole('heading', { name: 'Alexandria, VA' })).toBeInTheDocument();
+
+    resolve.mockResolvedValue({
+      status: 'found',
+      place: neighborhoodPlace('Del Ray', 'Alexandria', 'VA'),
+      activeCount: 3,
+    });
+    render(await PlaceRoute({ city: 'alexandria-va', neighborhood: 'del-ray-neighborhood' }));
+    expect(screen.getByRole('heading', { name: 'Del Ray, Alexandria' })).toBeInTheDocument();
   });
 
   it('indexes a place with listings, with a canonical URL', async () => {

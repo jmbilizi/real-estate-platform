@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { aListingCardRow } from '@/test/fixtures';
-import { cityPlace } from '@/lib/connect/place';
+import { cityPlace, neighborhoodPlace } from '@/lib/connect/place';
 import type { PlaceRow } from '@/lib/connect/load';
 import PlaceView, { PlaceError } from './PlaceView';
 
@@ -8,8 +8,9 @@ const mockApp = { toggleSave: jest.fn(), isSaved: () => false, user: null, sessi
 jest.mock('@/lib/context', () => ({ useApp: () => mockApp }));
 const mockToast = jest.fn();
 jest.mock('@/lib/useToast', () => ({ useToast: () => ({ toast: mockToast }) }));
+const refresh = jest.fn();
 jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), refresh }),
   usePathname: () => '/connect/alexandria-va',
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -37,6 +38,7 @@ const failed = (id: string): PlaceRow => ({
 });
 
 const city = cityPlace('Alexandria', 'VA');
+const links = <p data-testid="slot">neighborhood list slot</p>;
 
 describe('PlaceView (#1076)', () => {
   it('renders only the rows that hold listings, each titled by type', () => {
@@ -45,6 +47,7 @@ describe('PlaceView (#1076)', () => {
         place={city}
         activeCount={20}
         freshness={fresh}
+        neighborhoodsSlot={links}
         rows={[
           { ...ok('r1', 'new', 'sale', 2), title: 'New this week: homes for sale' },
           { ...ok('r2', 'price-cuts', 'sale', 0), title: 'Price cuts: homes for sale' },
@@ -68,6 +71,7 @@ describe('PlaceView (#1076)', () => {
         place={city}
         activeCount={20}
         freshness={fresh}
+        neighborhoodsSlot={links}
         rows={[ok('r1', 'new', 'sale', 0), ok('r2', 'new', 'rent', 0)]}
       />,
     );
@@ -86,6 +90,7 @@ describe('PlaceView (#1076)', () => {
         place={city}
         activeCount={20}
         freshness={fresh}
+        neighborhoodsSlot={links}
         rows={[failed('r1'), ok('r2', 'new', 'rent', 0)]}
       />,
     );
@@ -93,21 +98,40 @@ describe('PlaceView (#1076)', () => {
     expect(screen.getByText('Tap to retry')).toBeInTheDocument();
   });
 
-  it('links to homes for sale and for rent in the city', () => {
-    render(<PlaceView place={city} activeCount={20} freshness={fresh} rows={[]} />);
-    expect(screen.getByRole('link', { name: 'Homes for sale in Alexandria, VA' })).toHaveAttribute(
-      'href',
-      expect.stringContaining('/homes-for-sale'),
+  it('shows the neighborhood list on a city page and a link to the city on a neighborhood page', () => {
+    const { rerender } = render(
+      <PlaceView
+        place={city}
+        activeCount={20}
+        freshness={fresh}
+        neighborhoodsSlot={links}
+        rows={[]}
+      />,
     );
-    expect(screen.getByRole('link', { name: 'Homes for rent in Alexandria, VA' })).toHaveAttribute(
-      'href',
-      expect.stringContaining('/homes-for-rent'),
+    expect(screen.getByTestId('slot')).toBeInTheDocument();
+
+    rerender(
+      <PlaceView
+        place={neighborhoodPlace('Del Ray', 'Alexandria', 'VA')}
+        activeCount={12}
+        freshness={fresh}
+        neighborhoodsSlot={links}
+        rows={[]}
+      />,
     );
+    expect(screen.queryByTestId('slot')).toBeNull();
+    expect(screen.getByRole('link', { name: 'All of Alexandria, VA' })).toBeInTheDocument();
   });
 
   it('holds the posts notice, the waitlist button, and no member, post or count', () => {
     const { container } = render(
-      <PlaceView place={city} activeCount={20} freshness={fresh} rows={[]} />,
+      <PlaceView
+        place={city}
+        activeCount={20}
+        freshness={fresh}
+        neighborhoodsSlot={links}
+        rows={[]}
+      />,
     );
     expect(screen.getByRole('heading', { name: 'Posts' })).toBeInTheDocument();
     expect(screen.getByText(/Posting is not open yet/)).toBeInTheDocument();
@@ -116,7 +140,15 @@ describe('PlaceView (#1076)', () => {
   });
 
   it('dates the count, names the source and links the Fair Housing page', () => {
-    render(<PlaceView place={city} activeCount={1234} freshness={fresh} rows={[]} />);
+    render(
+      <PlaceView
+        place={city}
+        activeCount={1234}
+        freshness={fresh}
+        neighborhoodsSlot={null}
+        rows={[]}
+      />,
+    );
     expect(
       screen.getByText(
         'As of Dec 29, 2026, Alexandria, VA has 1,234 active listings, homes for sale and rentals together.',
@@ -131,7 +163,15 @@ describe('PlaceView (#1076)', () => {
   });
 
   it('shows no figure when the feed date is unknown', () => {
-    render(<PlaceView place={city} activeCount={1234} freshness={null} rows={[]} />);
+    render(
+      <PlaceView
+        place={city}
+        activeCount={1234}
+        freshness={null}
+        neighborhoodsSlot={null}
+        rows={[]}
+      />,
+    );
     expect(screen.queryByText(/active listings/)).toBeNull();
   });
 
