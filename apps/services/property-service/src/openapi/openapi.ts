@@ -14,6 +14,8 @@ import {
   brokersResponseSchema,
   buyerRequestsEnvelopeSchema,
   buyerRequestsRequestSchema,
+  citiesRequestSchema,
+  citiesResponseSchema,
   cityStatsRequestSchema,
   cityStatsSchema,
   createAgentProfileRequestSchema,
@@ -134,6 +136,7 @@ function componentSchemas() {
   registry.add(listingsMetaSchema, { id: 'ListingsMeta' });
   registry.add(suggestResponseSchema, { id: 'SuggestResponse' });
   registry.add(neighborhoodsResponseSchema, { id: 'NeighborhoodsResponse' });
+  registry.add(citiesResponseSchema, { id: 'CitiesResponse' });
   registry.add(zipsResponseSchema, { id: 'ZipsResponse' });
   registry.add(cityStatsSchema, { id: 'CityStats' });
   registry.add(brokersResponseSchema, { id: 'BrokersResponse' });
@@ -429,6 +432,37 @@ export function toOpenApiDocument() {
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/NeighborhoodsResponse' },
+                },
+              },
+            },
+            '400': {
+              description: 'Unknown or invalid query parameter (`invalid_request`).',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } },
+              },
+            },
+            '500': serverErrorResponse,
+          },
+        },
+      },
+      '/listings/cities': {
+        get: {
+          operationId: 'getCities',
+          summary: 'Cities by listing count',
+          description:
+            'The cities of one or more states, with the number of homes each holds. The count ' +
+            'uses the rules of `GET /listings` with no status, so a city count equals the ' +
+            '`total` of that search. A sold home never counts, and `listingType=sold` counts ' +
+            'sold homes only. The order is the count, highest first, then the city name. ' +
+            '`minCount` defaults to 1. Page with `limit` and `offset`. `total` is the exact ' +
+            'count of matching cities, never clamped to `limit`.',
+          parameters: searchParameters(citiesRequestSchema),
+          responses: {
+            '200': {
+              description: 'Cities with a listing count at or above minCount.',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/CitiesResponse' },
                 },
               },
             },
