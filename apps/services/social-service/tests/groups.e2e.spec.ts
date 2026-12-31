@@ -26,9 +26,9 @@ describe('groups', () => {
     const keys = async () =>
       (await app.get('/connect/groups')).body.groups.map((g: { groupKey: string }) => g.groupKey);
     const all = await keys();
-    expect(all).toEqual(
-      expect.arrayContaining(['aspiring-agents-dmv', 'contractor-network', 'landlords']),
-    );
+    const seeded = ['aspiring-agents-dmv', 'contractor-network', 'first-time-buyers', 'landlords'];
+    // Another suite can add groups, so compare the order of the seeded ones only.
+    expect(all.filter((key: string) => seeded.includes(key))).toEqual(seeded);
 
     await pool.query("UPDATE connect.groups SET is_open = false WHERE group_key = 'landlords'");
     expect(await keys()).toEqual(all.filter((key: string) => key !== 'landlords'));
