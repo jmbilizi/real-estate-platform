@@ -4,6 +4,7 @@ export default {
   testEnvironment: 'node',
   // #940. Clock guard: TEST_CLOCK_OFFSET_DAYS moves the system clock ahead.
   setupFiles: ['../../../tools/node/configs/jest-clock-offset.js'],
+  setupFilesAfterEnv: ['../../../tools/node/configs/jest-loopback-supertest.js'],
   transform: {
     '^.+\\.[tj]s$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.spec.json' }],
   },

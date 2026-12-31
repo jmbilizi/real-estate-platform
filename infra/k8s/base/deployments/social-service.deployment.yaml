@@ -1,0 +1,149 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: social-service
+  namespace: default
+  labels:
+    app: social-service
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: social-service
+  template:
+    metadata:
+      labels:
+        app: social-service
+    spec:
+      # #1038: spread replicas across nodes and move them off a dead node in 30 s, not the 300 s
+      # default. ScheduleAnyway keeps a one-node cluster schedulable.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: social-service
+          matchLabelKeys:
+            - pod-template-hash
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+      # Longer than the preStop sleep, so the drain finishes before SIGKILL.
+      terminationGracePeriodSeconds: 30
+      initContainers:
+        - name: migrate
+          # migrate.js retries a database that is not ready, so a cold cluster does not fail the
+          # deploy.
+          image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/social-service:latest
+          imagePullPolicy: IfNotPresent
+          command: ["node", "migrate.js"]
+          env:
+            - name: SOCIAL_DB_HOST
+              value: "postgres-svc"
+            - name: SOCIAL_DB_PORT
+              value: "5432"
+            # The database and its user keep the name of the planned messaging service (#1144).
+            - name: SOCIAL_DB_NAME
+              value: "messaging_db"
+            - name: SOCIAL_DB_USER
+              value: "messaging_service_db_user"
+            - name: MESSAGING_SERVICE_DB_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: MESSAGING_SERVICE_DB_USER_PASSWORD
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "25m"
+            limits:
+              memory: "128Mi"
+              cpu: "200m"
+      containers:
+        - name: api
+          # CI substitutes the owner and the repository. Local development uses the Skaffold image.
+          image: ghcr.io/GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY_NAME/social-service:latest
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: "96Mi"
+              cpu: "25m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          ports:
+            - name: http
+              containerPort: 3003
+              protocol: TCP
+          env:
+            - name: PORT
+              value: "3003"
+            - name: SOCIAL_DB_HOST
+              value: "postgres-svc"
+            - name: SOCIAL_DB_PORT
+              value: "5432"
+            - name: SOCIAL_DB_NAME
+              value: "messaging_db"
+            - name: SOCIAL_DB_USER
+              value: "messaging_service_db_user"
+            - name: MESSAGING_SERVICE_DB_USER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: MESSAGING_SERVICE_DB_USER_PASSWORD
+            - name: ACCOUNT_SERVICE_INTROSPECT_URL
+              value: "http://account-service-svc:8080/internal/account/introspect"
+            - name: ACCOUNT_SERVICE_INTROSPECT_TIMEOUT_MS
+              value: "2000"
+            - name: ACCOUNT_SERVICE_CONTACTS_URL
+              value: "http://account-service-svc:8080/internal/account/contacts"
+            - name: ACCOUNT_SERVICE_CONTACTS_TIMEOUT_MS
+              value: "1500"
+            # Shared internal key. account-service sends it to
+            # DELETE /internal/account/:accountId/data (#1090).
+            - name: ACCOUNT_SERVICE_INTERNAL_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: account-service-secret
+                  key: ACCOUNT_SERVICE_INTERNAL_KEY
+          # #755: keeps the pod serving while the Service endpoints drop it (see api-gateway).
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "10"]
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3003
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            # Checks the database, so a pod that cannot reach Postgres receives no traffic.
+            httpGet:
+              path: /health/ready
+              port: 3003
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 3003
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12

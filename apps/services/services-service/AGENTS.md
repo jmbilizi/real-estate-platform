@@ -11,16 +11,16 @@ state. Add the Swagger entry when the service runs in every environment.
 
 ## Layout
 
-| Path                      | Contents                                                |
-| ------------------------- | ------------------------------------------------------- |
-| `src/account-erasure/`    | `DELETE /internal/account/:accountId/data`              |
-| `src/erase-account.ts`    | Deletes the rows of one account from schema `services`  |
-| `src/shared/`             | Pool, environment helpers, error boundary               |
-| `src/categories/`         | The category catalog: public read (staff writes follow) |
-| `src/openapi/`            | `/openapi.json`, generated from `@services/contracts`   |
-| `db/migrations/`          | Migrations of schema `services`                         |
-| `migrate.js`              | Migration entry point. Not in the webpack bundle        |
-| `libs/services-contracts` | Wire contract. See its `AGENTS.md`                      |
+| Path                      | Contents                                               |
+| ------------------------- | ------------------------------------------------------ |
+| `src/account-erasure/`    | `DELETE /internal/account/:accountId/data`             |
+| `src/erase-account.ts`    | Deletes the rows of one account from schema `services` |
+| `src/shared/`             | Pool, environment helpers, error boundary              |
+| `src/categories/`         | The category catalog: public read, staff writes        |
+| `src/openapi/`            | `/openapi.json`, generated from `@services/contracts`  |
+| `db/migrations/`          | Migrations of schema `services`                        |
+| `migrate.js`              | Migration entry point. Not in the webpack bundle       |
+| `libs/services-contracts` | Wire contract. See its `AGENTS.md`                     |
 
 ## Rules
 

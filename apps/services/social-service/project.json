@@ -126,6 +126,13 @@
         "command": "node migrate.js down",
         "cwd": "apps/services/social-service"
       }
+    },
+    "container-build": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node tools/docker/build-image.js {projectName} --tag={args.tag}",
+        "cwd": "."
+      }
     }
   }
 }

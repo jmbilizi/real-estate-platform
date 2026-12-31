@@ -66,6 +66,12 @@ environments:
         require_approval: false # No approval needed
         rollback_on_failure: false # Disabled in dev for manual investigation
 
+      social-service:
+        enabled: false # Switched off until the dev deploy of #1147
+        auto_deploy: false
+        require_approval: false
+        rollback_on_failure: false
+
       account-service:
         enabled: true
         auto_deploy: true # Auto-deploy in dev
@@ -171,6 +177,12 @@ environments:
         require_approval: false # Optional approval
         rollback_on_failure: false # Disabled for manual validation
 
+      social-service:
+        enabled: false # Switched off until the dev deploy of #1147
+        auto_deploy: false
+        require_approval: false
+        rollback_on_failure: false
+
       account-service:
         enabled: false # Not yet deployed to test
         auto_deploy: false # Manual deployment in test
@@ -263,6 +275,12 @@ environments:
         auto_deploy: false # Manual deployment only
         require_approval: true # Always require approval
         rollback_on_failure: false # Manual review recommended for production
+
+      social-service:
+        enabled: false # Switched off until the dev deploy of #1147
+        auto_deploy: false
+        require_approval: true
+        rollback_on_failure: false
 
       account-service:
         enabled: true # First Homes production deploy

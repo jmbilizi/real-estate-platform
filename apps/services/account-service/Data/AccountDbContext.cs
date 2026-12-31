@@ -44,7 +44,7 @@ internal class AccountDbContext(DbContextOptions<AccountDbContext> options)
 
     public DbSet<SecureAccountToken> SecureAccountTokens => Set<SecureAccountToken>();
 
-    public DbSet<PendingPropertyErasure> PendingPropertyErasures => Set<PendingPropertyErasure>();
+    public DbSet<PendingErasure> PendingErasures => Set<PendingErasure>();
 
     public DbSet<TrustedDevice> TrustedDevices => Set<TrustedDevice>();
 
@@ -352,11 +352,11 @@ internal class AccountDbContext(DbContextOptions<AccountDbContext> options)
             entity.HasIndex(t => t.UserId);
         });
 
-        // No FK to AspNetUsers, so the row outlives a hard delete of the account (#803).
-        builder.Entity<PendingPropertyErasure>(entity =>
+        // No FK to AspNetUsers, so the row outlives a hard delete of the account (#803, #1090).
+        builder.Entity<PendingErasure>(entity =>
         {
-            entity.ToTable("PendingPropertyErasures");
-            entity.HasKey(e => e.AccountId);
+            entity.ToTable("PendingErasures");
+            entity.HasKey(e => new { e.AccountId, e.Target });
             entity.HasIndex(e => e.NextAttemptAt);
         });
 

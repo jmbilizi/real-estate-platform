@@ -1,5 +1,7 @@
 import { type NextFunction, type Request, type Response, Router } from 'express';
 import {
+  type CitiesRequest,
+  citiesRequestSchema,
   type CityStatsRequest,
   cityStatsRequestSchema,
   type ErrorBody,
@@ -30,6 +32,7 @@ import {
 import { PRIVATE_CACHE_CONTROL, type SavedStateReader, withSavedFlags } from '../saved/identity';
 import { withReadTimeout } from '../home-feed/candidates';
 import type { GalleryLoader } from './gallery-loader';
+import { getCities } from './cities';
 import { getCityStats } from './city-stats';
 import { getBrokerGroups, getZipGroups } from './group-counts';
 import { findMapPins } from './map-query';
@@ -107,6 +110,7 @@ function safeParameterName(name: string): string {
 
 function parseQuery(schema: typeof searchRequestSchema, query: unknown): ParseResult<SearchRequest>;
 function parseQuery(schema: typeof mapRequestSchema, query: unknown): ParseResult<MapRequest>;
+function parseQuery(schema: typeof citiesRequestSchema, query: unknown): ParseResult<CitiesRequest>;
 function parseQuery(
   schema: typeof suggestRequestSchema,
   query: unknown,
@@ -132,6 +136,7 @@ function parseQuery(
     | typeof searchRequestSchema
     | typeof cityStatsRequestSchema
     | typeof mapRequestSchema
+    | typeof citiesRequestSchema
     | typeof neighborhoodsRequestSchema
     | typeof listingGroupsRequestSchema
     | typeof listingsByIdsRequestSchema
@@ -140,6 +145,7 @@ function parseQuery(
 ): ParseResult<
   | SearchRequest
   | MapRequest
+  | CitiesRequest
   | NeighborhoodsRequest
   | ListingGroupsRequest
   | SuggestRequest
@@ -445,6 +451,23 @@ export function createListingsRouter(
       // Same cache policy as /listings/meta: an aggregate read from an index or the search view, safe for the
       // shared cache to hold far longer than the browser does.
       res.set('Cache-Control', META_CACHE_CONTROL).status(200).json(envelope);
+    }),
+  );
+
+  // #1264. Registered before `/listings/:id` for the same reason as the routes above.
+  router.get(
+    '/listings/cities',
+    asyncRoute(async (req: Request, res: Response) => {
+      const parsed = parseQuery(citiesRequestSchema, req.query);
+      if (!parsed.ok) {
+        res.status(400).json(parsed.body);
+        return;
+      }
+      const request = parsed.value;
+      const envelope = await shared(`cities:${JSON.stringify(request)}`, () =>
+        getCities(pool, request),
+      );
+      res.set('Cache-Control', LISTINGS_CACHE_CONTROL).status(200).json(envelope);
     }),
   );
 

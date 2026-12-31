@@ -36,3 +36,10 @@ export const SIGN_IN_REQUIRED_BODY = errorBody('unauthenticated', 'Sign in to co
 export const FORBIDDEN_BODY = errorBody('forbidden', 'This account cannot use this resource.');
 /** account-service did not answer, so the session is unknown. It is not a sign-out. */
 export const UNAVAILABLE_BODY = errorBody('unavailable', 'This is briefly unavailable. Try again.');
+/** A unique value, such as a slug, is taken. */
+export const CONFLICT_BODY = errorBody('conflict', 'That value is already in use.');
+/** The caller changed a row with an old version. */
+export const STALE_VERSION_BODY = errorBody(
+  'conflict',
+  'Another change came first. Reload and try again.',
+);

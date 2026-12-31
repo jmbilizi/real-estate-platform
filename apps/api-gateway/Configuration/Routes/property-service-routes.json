@@ -53,6 +53,31 @@
       }
     },
     {
+      "UpstreamPathTemplate": "/property/listings/cities",
+      "UpstreamHttpMethod": ["GET"],
+      "DownstreamPathTemplate": "/listings/cities",
+      "DownstreamScheme": "http",
+      "DownstreamHostAndPorts": [
+        {
+          "Host": "property-service-svc",
+          "Port": 3002
+        }
+      ],
+      "Priority": 2,
+      "RateLimitOptions": {
+        "EnableRateLimiting": true,
+        "Period": "1m",
+        "PeriodTimespan": 60,
+        "Limit": 120
+      },
+      "QoSOptions": {
+        "Timeout": 5000,
+        "MinimumThroughput": 5,
+        "SamplingDuration": 45000,
+        "BreakDuration": 5000
+      }
+    },
+    {
       "UpstreamPathTemplate": "/property/listings/batch",
       "UpstreamHttpMethod": ["POST"],
       "DownstreamPathTemplate": "/listings/batch",
