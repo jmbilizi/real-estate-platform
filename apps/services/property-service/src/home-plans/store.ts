@@ -8,7 +8,7 @@ import {
   type HomePlanTask,
   type HomePlanTaskPatchRequest,
 } from '@cribstop/property-contracts';
-import type { ReadClient } from '../listings/repository';
+import type { ReadClient, ReadPool } from '../listings/repository';
 
 /**
  * THE ONLY MODULE THAT TOUCHES `home_plans` AND `home_plan_tasks` (#1092). Every statement is scoped
@@ -240,22 +240,45 @@ export async function patchHomePlanTask(
 
 /** Null when the plan is not found. `limit_reached` past the cap of tasks the user added. */
 export async function addHomePlanTask(
-  db: ReadClient,
+  pool: ReadPool,
   accountId: string,
   planId: string,
   title: string,
   stage: HomePlanStage | undefined,
 ): Promise<HomePlan | 'limit_reached' | null> {
-  const plan = await planRow(db, accountId, planId);
-  if (plan === null) return null;
-  const inserted = await db.query(
-    `INSERT INTO home_plan_tasks (plan_id, title, stage)
-     SELECT $1::uuid, $2::text, $3::text
-      WHERE (SELECT count(*) FROM home_plan_tasks WHERE plan_id = $1 AND template_id IS NULL) < $4
-     RETURNING 1`,
-    [planId, title, stage ?? plan.stage ?? 'looking', HOME_PLAN_CUSTOM_TASKS_MAX],
-  );
-  return inserted.rows.length === 0 ? 'limit_reached' : toPlan(db, plan);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    // The row lock makes parallel adds of one plan wait. Each count then sees the earlier inserts.
+    const locked = await client.query<PlanRow>(
+      `SELECT ${PLAN_COLUMNS} FROM home_plans WHERE account_id = $1 AND id = $2 FOR UPDATE`,
+      [accountId, planId],
+    );
+    const plan = locked.rows[0];
+    if (plan === undefined) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    const inserted = await client.query(
+      `INSERT INTO home_plan_tasks (plan_id, title, stage)
+       SELECT $1::uuid, $2::text, $3::text
+        WHERE (SELECT count(*) FROM home_plan_tasks WHERE plan_id = $1 AND template_id IS NULL) < $4
+       RETURNING 1`,
+      [planId, title, stage ?? plan.stage ?? 'looking', HOME_PLAN_CUSTOM_TASKS_MAX],
+    );
+    if (inserted.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return 'limit_reached';
+    }
+    await client.query('UPDATE home_plans SET updated_at = now() WHERE id = $1', [planId]);
+    await client.query('COMMIT');
+    return toPlan(client, plan);
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 /** Only a task the user added can go. A template task is hidden instead. */

@@ -234,14 +234,14 @@ describe('home plans (#1092)', () => {
     expect((await axios.post(`${base}/tasks`, { title: ' ' }, as(owner))).status).toBe(400);
   });
 
-  it('limits the tasks that the user adds', async () => {
+  it('limits the tasks that the user adds, also for parallel calls', async () => {
     const plan = (await axios.get('/home-plans', as(owner))).data.items[0];
-    let last = 201;
-    for (let i = 0; i < HOME_PLAN_CUSTOM_TASKS_MAX + 1; i += 1) {
-      last = (await axios.post(`/home-plans/${plan.id}/tasks`, { title: `T${i}` }, as(owner)))
-        .status;
-    }
-    expect(last).toBe(409);
+    const calls = Array.from({ length: HOME_PLAN_CUSTOM_TASKS_MAX + 10 }, (_, i) =>
+      axios.post(`/home-plans/${plan.id}/tasks`, { title: `T${i}` }, as(owner)),
+    );
+    const statuses = (await Promise.all(calls)).map((response) => response.status);
+    expect(statuses.filter((status) => status === 201)).toHaveLength(HOME_PLAN_CUSTOM_TASKS_MAX);
+    expect(statuses.filter((status) => status === 409)).toHaveLength(10);
   });
 
   it('keeps the plan when the listing leaves the market', async () => {
