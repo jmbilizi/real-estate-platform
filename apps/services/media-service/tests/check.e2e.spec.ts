@@ -6,7 +6,7 @@ import { createCheckQueue } from '../src/checks/queue';
 import { checkFile } from '../src/checks/check-file';
 import { requeueStuck } from '../src/checks/check-file';
 import { createPool } from '../src/shared/db';
-import { createS3Storage } from '../src/storage/storage';
+import { createS3Storage, type Storage } from '../src/storage/storage';
 import { type FakeS3, startFakeS3 } from './support/fake-s3';
 import { allPixels } from './support/stub-storage';
 
@@ -26,8 +26,20 @@ const LIMITS = {
 describe('upload, check and read', () => {
   const pool = createPool();
   let s3: FakeS3;
+  let theStorage: Storage;
   let app: ReturnType<typeof request>;
   let idle: () => Promise<void>;
+  // A check on its own queue, like a second replica.
+  const runCheck = (id: string): Promise<void> => {
+    const queue = createCheckQueue((fileId) =>
+      checkFile(
+        { pool, storage: theStorage, maxBytes: LIMITS.maxBytes, maxPixels: LIMITS.maxPixels },
+        fileId,
+      ),
+    );
+    queue.enqueue(id);
+    return queue.idle();
+  };
   const as = (id: string) => ({ Cookie: `acct=${id}` });
 
   beforeAll(async () => {
@@ -41,6 +53,7 @@ describe('upload, check and read', () => {
       }),
       'bucket',
     );
+    theStorage = storage;
     const checks = createCheckQueue((id) =>
       checkFile({ pool, storage, maxBytes: LIMITS.maxBytes, maxPixels: LIMITS.maxPixels }, id),
     );
@@ -225,5 +238,52 @@ describe('upload, check and read', () => {
     const queued: string[] = [];
     await requeueStuck(pool, { enqueue: (id) => void queued.push(id), idle }, 300);
     expect(queued).toEqual([link.body.id]);
+  });
+
+  it('two checks of one file at once leave a ready row whose three copies exist', async () => {
+    const input = await sharp({
+      create: { width: 400, height: 300, channels: 3, background: '#a52' },
+    })
+      .jpeg()
+      .toBuffer();
+    const link = await app
+      .post('/media/uploads')
+      .set(as(OWNER))
+      .send({ purpose: 'homes_listing_photo', contentType: 'image/jpeg', sizeBytes: input.length });
+    await fetch(link.body.uploadUrl, { method: 'PUT', body: input });
+    await pool.query("UPDATE media.media_files SET state = 'checking' WHERE id = $1", [
+      link.body.id,
+    ]);
+
+    // Two replicas, two queues, one row.
+    await Promise.all([runCheck(link.body.id), runCheck(link.body.id)]);
+
+    const file = (await app.get(`/media/files/${link.body.id}`).set(as(OWNER))).body;
+    expect(file.state).toBe('ready');
+    for (const name of ['small', 'medium', 'large']) {
+      expect(s3.objects.has(`ready/${OWNER}/${link.body.id}/${name}.webp`)).toBe(true);
+    }
+    const attempts = await pool.query(
+      'SELECT check_attempts FROM media.media_files WHERE id = $1',
+      [link.body.id],
+    );
+    expect(attempts.rows[0].check_attempts).toBe(1);
+  });
+
+  it('rejects a row that was claimed 3 times already as check_failed, without a decode', async () => {
+    const link = await app
+      .post('/media/uploads')
+      .set(as(OWNER))
+      .send({ purpose: 'homes_listing_photo', contentType: 'image/png', sizeBytes: 5 });
+    await fetch(link.body.uploadUrl, { method: 'PUT', body: Buffer.from('12345') });
+    await pool.query(
+      `UPDATE media.media_files SET state = 'checking', check_attempts = 3,
+         check_claimed_at = now() - interval '10 minutes' WHERE id = $1`,
+      [link.body.id],
+    );
+    await runCheck(link.body.id);
+    const file = (await app.get(`/media/files/${link.body.id}`).set(as(OWNER))).body;
+    expect(file).toMatchObject({ state: 'rejected', rejectionReason: 'check_failed' });
+    expect([...s3.objects.keys()].filter((key) => key.includes(link.body.id))).toEqual([]);
   });
 });

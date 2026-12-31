@@ -26,6 +26,11 @@ its clean-up step and #1220 and the gateway ticket land.
 - The timer (`startCleanup`) queues uploads older than `MEDIA_UNFINISHED_UPLOAD_SECONDS` (24 h) and
   rejected files older than `MEDIA_REJECTED_RETENTION_SECONDS` (1 h).
   `MEDIA_CLEANUP_INTERVAL_SECONDS` sets the period.
+- **A check claims the row first** (`check_claimed_at`, `check_attempts`, a 300 s lease), in one
+  statement, so two replicas never check one file together. No transaction is open during the work.
+  The fourth claim rejects the file as `check_failed` without a decode, so a photo that crashes the
+  process is not retried for ever. A decode error rejects as `not_an_image`. Any other error throws,
+  and the retry handles it.
 - A virus scan, when added, goes in `src/checks/scan.ts`. PRD 9 asks for one. The first version has
   none.
 - `GET /media/:id/:size` is the media address. It redirects a `ready` file to a link of 60 seconds.
@@ -116,6 +121,7 @@ requests that run during a check.
 
 ## Storage lifecycle rule (needed)
 
-The bucket needs a lifecycle rule that deletes objects under `uploads/` after 1 day (#1218). A PUT
+The bucket needs a lifecycle rule that deletes objects under `uploads/` after 1 day (#1218). The
+rule is required before the service is switched on, because the erasure promise depends on it. A PUT
 with a link that is still valid (up to 10 minutes) can store the original file, with its GPS data,
 after the check or after an erasure. No row points to that object, so the service cannot find it.
