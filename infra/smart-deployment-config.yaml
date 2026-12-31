@@ -108,6 +108,22 @@ services:
     kubectl_labels:
       app: inference
 
+  social-service:
+    type: application
+    description: "Connect backend (Node.js, #1144)"
+    resources:
+      - infra/k8s/base/deployments/social-service.deployment.yaml
+      - infra/k8s/base/services/social-service.service.yaml
+      - infra/k8s/base/networkpolicies/social-service.networkpolicy.yaml
+      - infra/k8s/hetzner/dev/patches/deployments/social-service.deployment.yaml
+      - infra/k8s/hetzner/test/patches/deployments/social-service.deployment.yaml
+      - infra/k8s/hetzner/test/poddisruptionbudgets/social-service.poddisruptionbudget.yaml
+      - infra/k8s/hetzner/prod/patches/deployments/social-service.deployment.yaml
+      - infra/k8s/hetzner/prod/poddisruptionbudgets/social-service.poddisruptionbudget.yaml
+      - infra/k8s/podman/local/patches/deployments/social-service.deployment.yaml
+    kubectl_labels:
+      app: social-service
+
   account-service:
     type: application
     description: "Account identity service (.NET 10.0 Minimal API)"

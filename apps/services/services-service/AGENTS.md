@@ -3,8 +3,8 @@
 Node.js + Express + PostgreSQL backend of the **Services** pillar (professional marketplace). Port
 **3004**. It owns the schema `services` in `messaging_db`.
 
-The service is not deployed yet. It has no Dockerfile, and no gateway route reaches it. #1121 adds
-the image and the deploy wiring, switched off.
+`infra/deploy-control.yaml` runs the service in dev only. No gateway route reaches it yet. Each page
+adds the routes that it calls.
 
 ## Layout
 

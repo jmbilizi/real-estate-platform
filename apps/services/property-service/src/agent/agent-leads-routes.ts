@@ -6,11 +6,15 @@ import {
   FORBIDDEN_BODY,
   idSchema,
   INVALID_TRANSITION_BODY,
+  LEAD_MESSAGE_RATE_LIMITED_BODY,
   LEAD_NOT_FOUND_BODY,
+  LEAD_THREAD_CLOSED_BODY,
+  leadMessageRequestSchema,
   type LeadStatus,
 } from '@cribstop/property-contracts';
 import type { ContactsClient } from '../inquiries/account-contacts';
 import type { IntrospectionClient } from '../inquiries/account-introspection';
+import { readThread, sendMessage } from '../inquiries/lead-messages-store';
 import {
   changeLeadStatus,
   type ChangeLeadStatusInput,
@@ -94,6 +98,54 @@ export function createAgentLeadsRouter(deps: AgentLeadsRouterDeps): Router {
         return;
       }
       res.status(200).json(detail);
+    }),
+  );
+
+  /** The thread of the open assignment. A lead of another agent answers 404, as an unknown id does. */
+  router.get(
+    '/agent/leads/:id/messages',
+    guard,
+    asyncRoute(async (req, res) => {
+      const id = idSchema.safeParse(req.params.id);
+      const thread = id.success
+        ? await readThread(deps.pool, { side: 'agent', agentProfileId: profileOf(res) }, id.data)
+        : null;
+      if (thread === null) {
+        res.status(404).json(LEAD_NOT_FOUND_BODY);
+        return;
+      }
+      res.status(200).json(thread);
+    }),
+  );
+
+  router.post(
+    '/agent/leads/:id/messages',
+    guard,
+    asyncRoute(async (req, res) => {
+      const body = leadMessageRequestSchema.safeParse(req.body);
+      if (!body.success) {
+        res.status(400).json(invalidRequest(describeIssues(body.error.issues)));
+        return;
+      }
+      const id = idSchema.safeParse(req.params.id);
+      const result = id.success
+        ? await sendMessage(
+            deps.pool,
+            { side: 'agent', agentProfileId: profileOf(res) },
+            staffCallerOf(res).accountId,
+            id.data,
+            body.data.body,
+          )
+        : ({ ok: false, reason: 'not_found' } as const);
+      if (result.ok) {
+        res.status(201).json(result.message);
+      } else if (result.reason === 'not_found') {
+        res.status(404).json(LEAD_NOT_FOUND_BODY);
+      } else if (result.reason === 'rate_limited') {
+        res.set('Retry-After', '60').status(429).json(LEAD_MESSAGE_RATE_LIMITED_BODY);
+      } else {
+        res.status(409).json(LEAD_THREAD_CLOSED_BODY);
+      }
     }),
   );
 

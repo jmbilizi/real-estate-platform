@@ -27,10 +27,12 @@ guide.
   (multi-model-inference)
 - `apps/services/property-service/AGENTS.md` — Property Service (property-service)
 - `apps/services/services-service/AGENTS.md` — Services Service (services-service)
+- `apps/services/social-service/AGENTS.md` — Social Service (social-service)
 - `libs/event-contracts/AGENTS.md` — event-contracts (`@events/contracts`)
 - `libs/gateway-contracts/AGENTS.md` — gateway-contracts (`@cribstop/gateway-contracts`)
 - `libs/property-contracts/AGENTS.md` — property-contracts (`@cribstop/property-contracts`)
 - `libs/services-contracts/AGENTS.md` — services-contracts (`@services/contracts`)
+- `libs/social-contracts/AGENTS.md` — social-contracts (`@social/contracts`)
 
 <!-- project-guides:end -->
 
@@ -120,6 +122,12 @@ guide.
     unscoped name (`property-service`) byte-identical across Nx project, `package.json`, image,
     skaffold, and deploy-control. Everything is `"private": true`; internal dependencies are
     `workspace:*`.
+
+13. **Build a feature from the data up.** Business data lives in the service that owns it, and every
+    client reads it through the API. Never put a list of business objects in client code: a
+    category, a price, a plan, a rule. The page is the last step, not the first. Read the
+    `build-feature` skill before you plan, ticket, build or review a feature. `PRD.md` decides what
+    the product is. A ticket that departs from it needs a ruling of the stakeholder first.
 
 ## Writing Standard (ASD-STE100)
 
@@ -283,14 +291,14 @@ Provider mapping (Claude only — keep vendor names out of the rest of this guid
   reported out of scope, never confused with an unregistered one. Conflating the two is what made a
   single `auto_deploy: false` abort an entire deploy (#45).
 - **NetworkPolicy enforcement differs per cluster (#269).** `infra/k8s/base/networkpolicies/` limits
-  ingress to `property-service` (api-gateway and account-service, #803), `services-service`
-  (api-gateway and account-service) and `account-service` (api-gateway, property-service and
-  services-service). The Hetzner K3s clusters enforce it: K3s ships an embedded policy controller
-  and no cluster config disables it. The local Kind cluster does not: Kind v1.28 uses kindnet, which
-  ignores NetworkPolicy. A policy that blocks a caller fails on Hetzner only. When a new in-cluster
-  caller reaches one of these services, add its `app` label to the policy. The policies set no
-  egress rule, so DNS egress is unchanged. Kubelet probes come from the node and the policy allows
-  them.
+  ingress to `property-service` (api-gateway and account-service, #803), `services-service` and
+  `social-service` (api-gateway and account-service each) and `account-service` (api-gateway,
+  property-service, services-service and social-service). The Hetzner K3s clusters enforce it: K3s
+  ships an embedded policy controller and no cluster config disables it. The local Kind cluster does
+  not: Kind v1.28 uses kindnet, which ignores NetworkPolicy. A policy that blocks a caller fails on
+  Hetzner only. When a new in-cluster caller reaches one of these services, add its `app` label to
+  the policy. The policies set no egress rule, so DNS egress is unchanged. Kubelet probes come from
+  the node and the policy allows them.
 - **Deploy lanes are phased, derived from the manifests, not hardcoded.** A service owning an
   admission webhook that intercepts writes to a resource another service owns runs in an earlier
   phase. Today that means the `ingress-nginx` lane completes before the jaeger / api-gateway /

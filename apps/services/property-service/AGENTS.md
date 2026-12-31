@@ -609,6 +609,12 @@ database, which is why nearly all of the logic lives in them:
   `COALESCE(neighborhood, city)` either: it would make the neighborhood filter match city names.
 - **`street` and free-text `query` match the MASKED `address`**, never `street_line`. Filtering on
   the raw line and getting a masked row back hands the caller the address the seller opted out of.
+- **A street suffix matches in all its forms, as a whole word** (#1070): "Main St" and "Main Street"
+  find the same homes. `street-match.ts` builds the pattern at query time, and nothing is stored.
+  The forms are in `street-suffix.ts` of `@cribstop/property-contracts`. Suffixes that are also city
+  words (Hill, Grove, Heights) stay out of it.
+- **Only a US state or DC code at the end of `query` is a state** (#1070, `on-demand.ts`). `CT` with
+  no comma is Court. `NE` with no comma after a street suffix is a direction.
 - **`query` never searches `description`.** It is third-party MLS remarks carrying a moderation
   state; making it searchable turns "great for families" into a matchable term (PRD §6.3). It is an
   explicit non-goal in the OpenAPI description _and_ an assertion, because it will look like an
@@ -963,8 +969,8 @@ queries by the pages it reads after a Postgres restart (`EXPLAIN (ANALYZE, BUFFE
 time.
 
 - `cardSources` (`repository.ts`) builds the count and the page. A live-status search of one place
-  reads `idx_listings_live_place` only. A column that a new scope filter, sort or collapse rule
-  reads must be in that index, or every city search reads the heap again.
+  reads `idx_listings_live_cards` only (migration 076). A column that a new scope filter, sort or
+  collapse rule reads must be in that index, or every city search reads the heap again.
 - The page picks its ids first. Only those rows join `listing_search_v`, media, prices and open
   houses.
 - Index-only scans need a current visibility map. Migration 074 sets the autovacuum scale factors of
@@ -981,11 +987,22 @@ time.
   which never hides a sold record. The index holds only the columns that the common filters and the
   sorts read. `src/db/sold-place-index-migration.spec.ts` fails when a sort reads another column.
 - `listingType=all` means sale and rent. It never returns a sold record.
-- Not covered, so still slow on a cold cache: sold with text, `amenities`, `bounds`, `boundary`,
-  `area` and `officeKey`. They read the heap. A sold search with no place, or with a city and no
-  state, reads the whole sold index. A search that matches most live records (no filter, or the text
-  "in") is slow in the count, because the collapse probes every card. The map, neighborhoods and
-  group endpoints still read text through `listing_search_v`, and #1068 does not change them.
+- `GET /listings/neighborhoods` reads the cards once, from `cardSources` (#1102). The groups, the
+  centroids and the photos come from that one read. A live-status request needs only
+  `idx_listings_live_cards` and the collapse probes. Do not add a lookup that scans the cards once
+  per group. A live text search here finds its cards in the text indexes, as the list does.
+- `GET /listings/cities` (#1264, `cities.ts`) counts cities from `idx_listings_live_cards` with the
+  default status filter and the collapse, so a count equals the `total` of a default search of that
+  city. Keep it equal: a change to the default filter of `GET /listings` changes this read too.
+  `tests/listings-cities.e2e.spec.ts` compares the two.
+- Not covered, so still slow on a cold cache: a neighborhoods read of sold records, sold with text,
+  `amenities`, `bounds`, `boundary`, `area` and `officeKey`. They read the heap. A sold search with
+  no place, or with a city and no state, reads the whole sold index. A search that matches most live
+  records (no filter, or the text "in") is slow in the count, because the collapse probes every
+  card.
+- The map, the ZIP and broker groups, and a list with a wide viewport find the ids of a live text
+  search in the text indexes first (#1070, `viewWhere` in `text-match.ts`). Only the matches read
+  `listing_search_v`.
 
 ## One card per home (#716)
 
