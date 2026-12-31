@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import AreaLinks from '@/components/AreaLinks';
 import JsonLd from '@/components/JsonLd';
@@ -21,11 +22,17 @@ import PlaceRows from './PlaceRows';
 import RetryButton from './RetryButton';
 
 export function placeCrumbs(place: Place): Crumb[] {
-  return [
+  const city: Crumb = {
+    name: `${place.city}, ${place.state}`,
+    path: `/connect/${place.path.split('/')[2]}`,
+  };
+  const base: Crumb[] = [
     { name: 'Home', path: '/' },
     { name: BRAND.pillars.connect, path: '/connect' },
-    { name: place.label, path: place.path },
   ];
+  return place.kind === 'city'
+    ? [...base, city]
+    : [...base, city, { name: place.name, path: place.path }];
 }
 
 /** Server component. The first HTML holds the rows, so a crawler and a slow phone both read them. */
@@ -34,11 +41,14 @@ export default function PlaceView({
   activeCount,
   freshness,
   rows,
+  neighborhoodsSlot,
 }: {
   place: Place;
   activeCount: number | null;
   freshness: PlaceFreshness | null;
   rows: readonly PlaceRow[];
+  /** The city's neighborhood list. It streams in, because the read can be slow. */
+  neighborhoodsSlot: ReactNode;
 }) {
   const crumbs = placeCrumbs(place);
   const ld = breadcrumbJsonLd(publishableOrigin(), crumbs);
@@ -49,7 +59,12 @@ export default function PlaceView({
   const timeZone = timeZoneForState(place.state);
   const searchLinks = (['homes-for-sale', 'homes-for-rent'] as const).map((segment) => ({
     segment,
-    href: searchPath({ kind: 'city', city: place.city, state: place.state }, segment),
+    href: searchPath(
+      place.kind === 'city'
+        ? { kind: 'city', city: place.city, state: place.state }
+        : { kind: 'neighborhood', name: place.name, city: place.city, state: place.state },
+      segment,
+    ),
     label: segment === 'homes-for-sale' ? 'Homes for sale' : 'Homes for rent',
   }));
 
@@ -86,6 +101,16 @@ export default function PlaceView({
           </section>
         ) : (
           <PlaceRows rows={rows} />
+        )}
+
+        {place.kind === 'city' && neighborhoodsSlot}
+
+        {place.kind === 'neighborhood' && (
+          <p className="page-gutter pt-8 text-sm">
+            <Link href={place.cityPath} className="underline hover:text-ink">
+              {`All of ${place.city}, ${place.state}`}
+            </Link>
+          </p>
         )}
 
         <section className="page-gutter pt-10" aria-labelledby="posts-h">

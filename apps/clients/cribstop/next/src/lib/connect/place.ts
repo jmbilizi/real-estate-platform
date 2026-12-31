@@ -1,29 +1,53 @@
-import { citySegment, isCitySegment, type ListingType } from '@cribstop/property-contracts';
+import {
+  citySegment,
+  isCitySegment,
+  type ListingType,
+  neighborhoodKey,
+  slugify,
+} from '@cribstop/property-contracts';
 
 /**
- * Connect places (#1076). A place is a city that the listing data holds. Members cannot create
- * one. The place key is the identity that later posts attach to. A path slug is for display only.
+ * Connect places (#1076). A place is a city or a neighborhood that the listing data holds. Members
+ * cannot create one. The place key is the identity that later posts attach to. A path slug is for
+ * display only, because two cities can share a neighborhood slug.
  */
 
-export type Place = {
-  readonly kind: 'city';
-  readonly city: string;
-  readonly state: string;
-  /** `state|city`, lower case. */
-  readonly key: string;
-  readonly label: string;
-  readonly path: string;
-};
+export type Place =
+  | {
+      readonly kind: 'city';
+      readonly city: string;
+      readonly state: string;
+      /** `state|city`, lower case. */
+      readonly key: string;
+      readonly label: string;
+      readonly path: string;
+    }
+  | {
+      readonly kind: 'neighborhood';
+      readonly name: string;
+      readonly city: string;
+      readonly state: string;
+      /** `neighborhoodKey(...)`: `state|city|name`, lower case. */
+      readonly key: string;
+      readonly label: string;
+      readonly path: string;
+      readonly cityPath: string;
+    };
 
 const escapePart = (part: string): string =>
   part.toLowerCase().replace(/%/g, '%25').replace(/\|/g, '%7C');
 
+/** The key of a city place. It has two parts, so it never equals a neighborhood key. */
 export function cityKey(parts: { state: string; city: string }): string {
   return [parts.state, parts.city].map(escapePart).join('|');
 }
 
 export function cityPlacePath(city: string, state: string): string {
   return `/connect/${citySegment(city, state)}`;
+}
+
+export function neighborhoodPlacePath(name: string, city: string, state: string): string {
+  return `${cityPlacePath(city, state)}/${slugify(name)}-neighborhood`;
 }
 
 export function cityPlace(city: string, state: string): Place {
@@ -37,22 +61,47 @@ export function cityPlace(city: string, state: string): Place {
   };
 }
 
-export type PlaceSegments = {
-  readonly kind: 'city';
-  readonly cityWords: string;
-  readonly state: string;
-};
+export function neighborhoodPlace(name: string, city: string, state: string): Place {
+  return {
+    kind: 'neighborhood',
+    name,
+    city,
+    state,
+    key: neighborhoodKey({ state, city, name }),
+    label: `${name}, ${city}`,
+    path: neighborhoodPlacePath(name, city, state),
+    cityPath: cityPlacePath(city, state),
+  };
+}
+
+export type PlaceSegments =
+  | { readonly kind: 'city'; readonly cityWords: string; readonly state: string }
+  | {
+      readonly kind: 'neighborhood';
+      readonly cityWords: string;
+      readonly state: string;
+      readonly slug: string;
+    };
+
+const NEIGHBORHOOD_SEGMENT = /^([a-z0-9]+(?:-[a-z0-9]+)*)-neighborhood$/;
 
 /**
- * Parses the path segment below `/connect`. Returns null for a segment that cannot name a place,
- * and the route answers 404. The words are lower case. The loader resolves them to a real name.
+ * Parses the path segments below `/connect`. Returns null for a segment that cannot name a place,
+ * and the route answers 404. The words are lower case. The loader resolves them to real names.
  */
-export function parsePlaceSegments(citySeg: string): PlaceSegments | null {
+export function parsePlaceSegments(
+  citySeg: string,
+  neighborhoodSeg?: string,
+): PlaceSegments | null {
   const city = citySeg.toLowerCase();
   if (!isCitySegment(city)) return null;
   const tokens = city.split('-');
   const state = (tokens[tokens.length - 1] as string).toUpperCase();
-  return { kind: 'city', cityWords: tokens.slice(0, -1).join(' '), state };
+  const cityWords = tokens.slice(0, -1).join(' ');
+  if (neighborhoodSeg === undefined) return { kind: 'city', cityWords, state };
+  const match = NEIGHBORHOOD_SEGMENT.exec(neighborhoodSeg.toLowerCase());
+  if (!match) return null;
+  return { kind: 'neighborhood', cityWords, state, slug: match[1] as string };
 }
 
 /** The listing types a row covers. Each row title names its type. */
