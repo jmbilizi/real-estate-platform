@@ -731,6 +731,8 @@ service that owns the request:
 - **Homes:** the messages between a buyer and an agent on a lead belong to `property-service`.
 - **Services:** the messages on a service request belong to `services-service`.
 
+The messaging service comes later. It holds the chats that belong to no request.
+
 ### 7.1 Data Model
 
 All keys as UUIDs for scale.
@@ -804,9 +806,9 @@ differentiated by scope and role. Data model and order of work: `docs/connect-co
 - **Async processing:** a `media.uploaded` event on the **Redis Streams** event bus triggers
   thumbnailing/transcoding/virus-scan workers that emit `media.processed` when ready (Section 2.3).
 
-**The first version has no virus scan.** `media-service` decodes each image, stores new copies with
-no metadata, GPS included, serves only the copies and deletes the original. The scan and the events
-above are a later step.
+**The first version has no virus scan.** `media-service` will decode each image, store new copies
+with no metadata, GPS included, serve only the copies and delete the original. The scan and the
+events above are a later step.
 
 ---
 
