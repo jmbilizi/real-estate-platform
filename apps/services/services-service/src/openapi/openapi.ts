@@ -16,6 +16,7 @@ import {
   ownerProviderSchema,
   providerInputSchema,
   publicCategoryListSchema,
+  searchPageSchema,
   staffCategoryListSchema,
   staffCategorySchema,
   staffListingQueueSchema,
@@ -400,6 +401,24 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/services/search': {
+        get: {
+          summary:
+            'Public services for a category and a place, in daily rotation order. Approved versions only.',
+          parameters: [
+            { name: 'category', in: 'query', required: true, schema: { type: 'string' } },
+            { name: 'place', in: 'query', required: true, schema: { type: 'string' } },
+            { name: 'priceType', in: 'query', required: false, schema: { type: 'string' } },
+            { name: 'limit', in: 'query', required: false, schema: { type: 'integer' } },
+            { name: 'cursor', in: 'query', required: false, schema: { type: 'string' } },
+          ],
+          responses: {
+            '200': json('SearchPage'),
+            '400': error('The query or the cursor is not valid.'),
+            '404': error('The category does not exist.'),
+          },
+        },
+      },
     },
     components: {
       schemas: {
@@ -423,6 +442,7 @@ export function toOpenApiDocument(): OpenApiDocument {
         ListingContent: schema(listingContentSchema, 'input'),
         StaffListingQueue: schema(staffListingQueueSchema),
         StaffListing: schema(staffListingSchema),
+        SearchPage: schema(searchPageSchema),
         OwnerListing: schema(ownerListingSchema),
         OwnerListingList: schema(ownerListingListSchema),
         OwnerCredentialList: schema(ownerCredentialListSchema),
