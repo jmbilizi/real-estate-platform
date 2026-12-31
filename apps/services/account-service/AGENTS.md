@@ -405,16 +405,33 @@ pnpm exec nx build account-service     # Also: lint, type-check, format
   omitted. Each answer holds `allowed`, `suppressed` (the #664 list, email only), `emailConfirmed`
   and `unsubscribeToken` (only when asked, and only for email that needs consent). No gateway route.
   Hidden from OpenAPI.
-- **Account deletion removes property-service rows (#803).** `DELETE /account/profile` is the only
-  deletion today. It is a soft delete, and no restore route exists, so it is the trigger. No hard
-  delete or retention job exists. `PropertyErasureService.Stage` adds a `PendingPropertyErasures`
-  row to the same save as the delete. `PropertyErasureSweepService` runs every minute. It calls
-  `DELETE {PropertyErasure:BaseUrl}/internal/account/{id}/data` with `X-Internal-Key`
-  (`ACCOUNT_SERVICE_INTERNAL_KEY`, shared with property-service). A `2xx` removes the row. Any other
-  answer or a transport error keeps it and doubles the wait, up to six hours. An outage never blocks
-  the delete. The row has no foreign key, so a future hard delete keeps it. A future hard-delete job
-  needs no change here. Tests: `Tests/Helpers/PropertyErasureServiceTests.cs`,
-  `ProfileEndpointTests.DeleteProfile_QueuesThePropertyDataErasure`.
+- **Account deletion erases data in each configured target service (#803, #1090).**
+  `DELETE /account/profile` is the only deletion today. It is a soft delete, and no restore route
+  exists, so it is the trigger. No hard delete or retention job exists. `ErasureService.Stage` adds
+  one `PendingErasures` row for each target to the same save as the delete. The key is
+  `(AccountId, Target)`, so a repeat enqueue is a no-op.
+  - **Targets** are `AccountErasure:Targets`: a `Name` and a `BaseUrl` each. An empty list means
+    property-service at `http://property-service-svc:3002/`. A new service adds one entry and
+    reverts alone. An environment that switches a service off drops its entry. A target that is
+    configured but not running is not a failure of the delete: its calls fail, the row stays, and
+    the next sweep retries.
+  - `ErasureSweepService` runs every minute, one scope and task for each target, so a slow or down
+    target delays no other. It calls `DELETE {BaseUrl}/internal/account/{id}/data` with
+    `X-Internal-Key` (`ACCOUNT_SERVICE_INTERNAL_KEY`, shared with the targets). Only a `2xx` removes
+    the row. Any other answer (a `401` for an unusable key, a `5xx`) or a transport error keeps it
+    and doubles that row's wait, up to six hours. Each row has its own attempt count. The call is
+    idempotent, so a retry is safe.
+  - An empty list brings property-service back, so erasure cannot be switched off for all targets. A
+    target added later does not erase accounts deleted before it joined. Its own ticket handles
+    that.
+  - A tick starts a target only when its last pass ended. A slow target never holds a tick.
+  - A row of a target that left the list stays stored and is not called. It resumes when the target
+    returns. The row has no foreign key, so a future hard delete keeps it.
+  - The log names the target, the attempt count and a short failure label. It never holds the
+    account id, an email or the key.
+  - Down migration: it deletes the rows of other targets and keeps the property-service rows.
+  - Tests: `Tests/Helpers/ErasureServiceTests.cs`,
+    `ProfileEndpointTests.DeleteProfile_QueuesThePropertyDataErasure`.
 - Tests: `Tests/Integration/NotificationPreferencesEndpointTests.cs`,
   `NotificationConsentEndpointTests.cs`, `Tests/Helpers/UnsubscribeTokenServiceTests.cs`,
   `UnsubscribeTokenEdgeCaseTests.cs`. Gateway: `AccountNotificationRoutesTests`,
