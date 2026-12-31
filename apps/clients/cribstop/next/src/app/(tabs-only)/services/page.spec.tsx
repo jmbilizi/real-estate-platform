@@ -161,6 +161,15 @@ describe('ServicesPage', () => {
     expect(region.getAllByText(/summary\./)).toHaveLength(2);
   });
 
+  it('notes the settlement services and only those', async () => {
+    mockedCategories.mockResolvedValue([
+      { ...category('zebra-lend', 'Zebra Lending'), settlementService: true },
+      category('moss', 'Moss Work'),
+    ]);
+    renderWithClient(<ServicesPage />);
+    expect(await screen.findAllByText(/Real estate settlement service/)).toHaveLength(1);
+  });
+
   it('shows a message and a retry when the API fails, and no list', async () => {
     mockedCategories.mockRejectedValueOnce(new ServicesCatalogError(503));
     const user = userEvent.setup();

@@ -59,6 +59,12 @@ function CategoryCard({ category }: { category: PublicCategory }) {
       </span>
       <h3 className="mt-4 text-base font-semibold text-ink">{category.name}</h3>
       <p className="mt-1 text-sm text-ink-muted">{category.summary}</p>
+      {category.settlementService && (
+        <p className="mt-3 text-xs text-ink-muted">
+          Real estate settlement service. A referral disclosure shows here when professionals are
+          listed.
+        </p>
+      )}
       {category.children.length > 0 && (
         <p className="mt-3 text-xs text-ink-muted">
           {category.children.map((child) => child.name).join(', ')}
