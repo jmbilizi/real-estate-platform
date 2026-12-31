@@ -134,14 +134,14 @@ describe('search of services on a real database', () => {
     plumbing = await setOpenForProviders(api, admin, 'plumbing', true);
     await categoryId(api, 'cleaning');
   });
-  beforeEach(wipe);
+  beforeEach(wipe, 30000);
   afterAll(async () => {
     await setConsumers('cleaning', true);
     await wipe();
     await setOpenForProviders(api, admin, 'cleaning', false);
     await setOpenForProviders(api, admin, 'plumbing', false);
     await pool.end();
-  });
+  }, 30000);
 
   it('returns an approved service with exactly the public fields, and no private data', async () => {
     const { listingId } = await make(1);
@@ -318,6 +318,11 @@ describe('search of services on a real database', () => {
     expect(ids(await search({ priceType: 'free' }))).toEqual([free.listingId]);
     expect(ids(await search({ priceType: 'quote' }))).toEqual([quote.listingId]);
     expect(ids(await search({ priceType: 'from' }))).toEqual([]);
+    const fixed = await search({ priceType: 'fixed' });
+    const card = (fixed.body.services as { id: string; lowestPrice: object }[]).find(
+      (c) => c.id === priced.listingId,
+    );
+    expect(card?.lowestPrice).toEqual({ priceType: 'fixed', amountCents: 15000, currency: 'USD' });
   });
 
   it('orders by daily rotation whatever the price or a staff field, and pages with no gap and no repeat', async () => {
@@ -378,6 +383,19 @@ describe('search of services on a real database', () => {
   it('returns the services of the children when the parent category is searched', async () => {
     const { listingId } = await make(1, { category: plumbing, licence: true });
     expect(ids(await search({ category: 'home-maintenance-repair' }))).toEqual([listingId]);
+    expect(ids(await search({ category: 'plumbing' }))).toEqual([listingId]);
+  });
+
+  it('hides the services of the children when staff close the parent category', async () => {
+    const { listingId } = await make(1, { category: plumbing, licence: true });
+    expect(ids(await search({ category: 'plumbing' }))).toEqual([listingId]);
+    await setConsumers('home-maintenance-repair', false);
+    try {
+      expect((await search({ category: 'plumbing' })).body.services).toEqual([]);
+      expect((await search({ category: 'home-maintenance-repair' })).body.services).toEqual([]);
+    } finally {
+      await setConsumers('home-maintenance-repair', true);
+    }
     expect(ids(await search({ category: 'plumbing' }))).toEqual([listingId]);
   });
 });

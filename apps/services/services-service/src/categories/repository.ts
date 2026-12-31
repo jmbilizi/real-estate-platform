@@ -15,6 +15,13 @@ const COLUMNS = `id, slug, name, summary, icon, parent_id, sort_order, engagemen
   licence_rule, settlement_service, open_for_providers, open_for_consumers, created_at,
   updated_at`;
 
+/**
+ * The one rule for "a consumer can use this category". `c` is the category. A closed parent hides
+ * its children. Search and read share it with the public category list.
+ */
+export const OPEN_FOR_CONSUMERS = `c.open_for_consumers AND (c.parent_id IS NULL OR EXISTS (
+  SELECT 1 FROM services.service_categories pa WHERE pa.id = c.parent_id AND pa.open_for_consumers))`;
+
 interface Row {
   id: string;
   slug: string;
@@ -63,7 +70,7 @@ const toPublic = (row: Row): Omit<PublicCategory, 'children'> => ({
 /** Categories that consumers can use, with their open children. A closed parent hides its children. */
 export async function listPublic(pool: Queryable): Promise<PublicCategory[]> {
   const { rows } = await pool.query(
-    `SELECT ${COLUMNS} FROM ${TABLE} WHERE open_for_consumers ORDER BY sort_order, name, id`,
+    `SELECT ${COLUMNS} FROM ${TABLE} c WHERE ${OPEN_FOR_CONSUMERS} ORDER BY sort_order, name, id`,
   );
   const all = rows as Row[];
   return all

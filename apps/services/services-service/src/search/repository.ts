@@ -1,7 +1,7 @@
 import { CURRENCY, type SearchPage, type SearchQuery } from '@services/contracts';
 import { SEARCH_ORDER } from '@services/contracts';
 import type { Queryable } from '../shared/db';
-import { LOWEST_PRICE, VISIBLE } from './visible';
+import { lowestPrice, VISIBLE } from './visible';
 
 interface Cursor {
   d: string;
@@ -69,12 +69,9 @@ export async function searchServices(
        FROM services.service_listings l
        JOIN services.service_providers p ON p.id = l.provider_id
        JOIN services.service_categories c ON c.id = l.category_id
-       CROSS JOIN LATERAL (${LOWEST_PRICE}) lp
+       CROSS JOIN LATERAL (${lowestPrice('$4')}) lp
       WHERE l.category_id = ANY($1::uuid[]) AND ${VISIBLE}
         AND (p.published->'servicePlaces') ?| $2::text[]
-        AND ($4::text IS NULL OR EXISTS (
-              SELECT 1 FROM services.service_offerings f
-               WHERE f.listing_id = l.id AND f.copy = 'published' AND f.price_type = $4))
         AND ($5::text IS NULL OR (md5(l.id::text || $3::text), l.id::text) > ($5::text, $6::text))
       ORDER BY k, l.id
       LIMIT $7`,

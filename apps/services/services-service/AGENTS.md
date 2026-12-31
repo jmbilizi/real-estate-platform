@@ -50,6 +50,12 @@ the image and the deploy wiring, switched off.
   provider keeps a category that staff close later.
 - Wrap an async handler in `asyncRoute`. Express 4 does not await it.
 
+- **Search order is `daily_rotation`, and its sort cost grows with the matches.** Add a stored daily
+  rank when one category and place has more than about 20,000 matches. `VISIBLE` in
+  `src/search/visible.ts` is the one rule for a public service. `OPEN_FOR_CONSUMERS` in
+  `src/categories/repository.ts` is the one rule for an open category, and a closed parent closes
+  its children.
+
 ## Database
 
 - The database is `messaging_db` and its owner is `messaging_service_db_user`. Both names come from
