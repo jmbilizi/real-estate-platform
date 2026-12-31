@@ -6,6 +6,7 @@ resources:
   - ../../base
   # PodDisruptionBudgets for services with more than one replica (#954)
   - poddisruptionbudgets/api-gateway.poddisruptionbudget.yaml
+  - poddisruptionbudgets/social-service.poddisruptionbudget.yaml
   - poddisruptionbudgets/account-service.poddisruptionbudget.yaml
   - poddisruptionbudgets/services-service.poddisruptionbudget.yaml
   - poddisruptionbudgets/cribstop-web.poddisruptionbudget.yaml
@@ -30,6 +31,7 @@ patches:
   ## Deployments (stateless applications)
   - path: patches/deployments/api-gateway.deployment.yaml
   - path: patches/deployments/inference.deployment.yaml
+  - path: patches/deployments/social-service.deployment.yaml
   - path: patches/deployments/account-service.deployment.yaml
   - path: patches/deployments/property-service.deployment.yaml
   - path: patches/deployments/services-service.deployment.yaml

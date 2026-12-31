@@ -88,6 +88,21 @@ build:
             - apps/services/multi-model-inference/.pytest_cache/**
             - apps/services/multi-model-inference/.mypy_cache/**
 
+    - image: social-service
+      context: .
+      custom:
+        buildCommand: node tools/infra/skaffold-build.js
+        dependencies:
+          paths:
+            - apps/services/social-service/**
+            - libs/social-contracts/**
+            - package.json
+            - pnpm-lock.yaml
+            - pnpm-workspace.yaml
+          ignore:
+            - apps/services/social-service/node_modules/**
+            - apps/services/social-service/tests/**
+
     - image: account-service
       context: .
       custom:
@@ -186,6 +201,11 @@ portForward:
     port: 3004
     localPort: 3004
   - resourceType: service
+    resourceName: social-service-svc
+    namespace: default
+    port: 3003
+    localPort: 3003
+  - resourceType: service
     resourceName: postgres-svc
     namespace: default
     port: 5432
@@ -261,6 +281,7 @@ build:
           paths:
             - apps/clients/cribstop/next/**
             - libs/property-contracts/**
+            - libs/services-contracts/**
             - package.json
             - pnpm-lock.yaml
             - pnpm-workspace.yaml

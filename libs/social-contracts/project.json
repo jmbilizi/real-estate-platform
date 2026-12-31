@@ -1,0 +1,63 @@
+{
+  "name": "@social/contracts",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/social-contracts/src",
+  "projectType": "library",
+  "tags": ["runtime:node", "type:lib", "framework:zod", "scope:social", "devteam:unassigned"],
+  "targets": {
+    "build": {
+      "executor": "@nx/js:tsc",
+      "outputs": ["{options.outputPath}"],
+      "options": {
+        "outputPath": "dist/libs/social-contracts",
+        "main": "libs/social-contracts/src/index.ts",
+        "tsConfig": "libs/social-contracts/tsconfig.lib.json",
+        "assets": ["libs/social-contracts/*.md"]
+      }
+    },
+    "lint": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "options": {
+        "command": "eslint --config tools/node/configs/eslint.config.js libs/social-contracts",
+        "cwd": "."
+      }
+    },
+    "type-check": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/**/*.ts",
+        "{projectRoot}/tsconfig*.json",
+        "{workspaceRoot}/tsconfig.json",
+        "^production"
+      ],
+      "options": {
+        "command": "tsc -b --noEmit libs/social-contracts/tsconfig.json",
+        "cwd": "."
+      }
+    },
+    "format": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "prettier --write --ignore-path ../../.gitignore --ignore-path ../../.prettierignore .",
+        "cwd": "libs/social-contracts"
+      }
+    },
+    "format-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "prettier --check --ignore-path ../../.gitignore --ignore-path ../../.prettierignore .",
+        "cwd": "libs/social-contracts"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "options": {
+        "command": "jest --passWithNoTests",
+        "cwd": "libs/social-contracts"
+      }
+    }
+  }
+}

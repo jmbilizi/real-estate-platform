@@ -5,6 +5,7 @@ import { type NextFunction, type Request, type Response, Router } from 'express'
 import { eraseAccountAnalyticsLinks } from '../analytics/account-link';
 import type { TransactionalPool } from '../inquiries/lead-status-write';
 import type { Queryable } from '../inquiries/write';
+import { eraseAccountHomePlans } from '../home-plans/store';
 import { eraseAccountLookingFor } from '../looking-for/store';
 import { eraseAccountSavedHomes } from '../saved/store';
 import { eraseAccountAgent } from '../staff/agents-store';
@@ -12,7 +13,7 @@ import { eraseAccountOutbox } from './outbox-erasure';
 
 /**
  * `DELETE /internal/account/:accountId/data` (#803, #992). account-service calls it after an
- * account deletion. It removes the account's `saved_homes`, `looking_for_preferences` and
+ * account deletion. It removes the account's `saved_homes`, `looking_for_preferences`, `home_plans` (with their tasks) and
  * `analytics_account_links` rows and its unsent `notification_outbox` rows. Sent outbox rows lose
  * the recipient id and stay. The agent profile is pseudonymised, never deleted: it loses its
  * account link and becomes inactive, and keeps name, licence and brokerage for the 5-year
@@ -81,12 +82,14 @@ export function createAccountErasureRouter(deps: AccountErasureDeps): Router {
         eraseAccountAnalyticsLinks(deps.pool, accountId),
         eraseAccountOutbox(deps.pool, accountId),
         eraseAccountAgent(deps.pool, accountId),
+        eraseAccountHomePlans(deps.pool, accountId),
       ])
-        .then(([savedHomes, lookingForPreferences, analyticsLinks, outbox, agent]) => {
+        .then(([savedHomes, lookingForPreferences, analyticsLinks, outbox, agent, homePlans]) => {
           res.status(200).json({
             savedHomes,
             lookingForPreferences,
             analyticsAccountLinks: analyticsLinks,
+            homePlans,
             notificationOutboxDeleted: outbox.deleted,
             notificationOutboxAnonymised: outbox.anonymised,
             ...agent,

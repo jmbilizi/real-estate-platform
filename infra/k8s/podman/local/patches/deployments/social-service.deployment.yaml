@@ -1,0 +1,32 @@
+# yaml-language-server: disable
+# Social Service Deployment Patch for Podman Local Environment
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: social-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: social-service
+  template:
+    spec:
+      initContainers:
+        - name: migrate
+          image: social-service
+          imagePullPolicy: IfNotPresent
+      containers:
+        - name: api
+          image: social-service
+          imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              memory: "96Mi"
+              cpu: "25m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+          env:
+            - name: NODE_ENV
+              value: "development"

@@ -3,6 +3,7 @@ export default {
   preset: '../../../jest.preset.js',
   testEnvironment: 'node',
   setupFiles: ['../../../tools/node/configs/jest-clock-offset.js'],
+  setupFilesAfterEnv: ['../../../tools/node/configs/jest-loopback-supertest.js'],
   transform: {
     '^.+\\.[tj]s$': ['ts-jest', { tsconfig: '<rootDir>/tsconfig.spec.json' }],
   },

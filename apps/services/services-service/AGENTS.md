@@ -3,8 +3,11 @@
 Node.js + Express + PostgreSQL backend of the **Services** pillar (professional marketplace). Port
 **3004**. It owns the schema `services` in `messaging_db`.
 
-The service is not deployed yet. It has no Dockerfile, and no gateway route reaches it. #1121 adds
-the image and the deploy wiring, switched off.
+`infra/deploy-control.yaml` runs the service in dev only. The gateway route file
+`services-service-routes.json` carries each public route that a page calls. It has no
+`SwaggerEndPoints` and no `ServiceName`, because a Swagger entry for a service that is not deployed
+breaks the docs of every service. In test and prod the route fails and the web app shows its retry
+state. Add the Swagger entry when the service runs in every environment.
 
 ## Layout
 
