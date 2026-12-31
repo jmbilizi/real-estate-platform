@@ -18,6 +18,7 @@ import {
   officeInitial,
   PRICE_WITHHELD_COPY,
   telHref,
+  titleCasePlace,
 } from './listing-format';
 import { timeZoneForState } from './time-zone';
 
@@ -350,5 +351,17 @@ describe('agent card helpers (#571)', () => {
       ['Agent / Office', 'tel:3015550100'],
       ['Office', 'mailto:Office@Acme.example'],
     ]);
+  });
+});
+
+describe('titleCasePlace', () => {
+  it.each([
+    ['FREDERICK', 'Frederick'],
+    ["CAPTAIN'S COVE", "Captain's Cove"],
+    ["O'FALLON", "O'Fallon"],
+    ['HAVRE-DE-GRACE', 'Havre-De-Grace'],
+    ['Del Ray', 'Del Ray'],
+  ])('shows %s as %s', (raw, shown) => {
+    expect(titleCasePlace(raw)).toBe(shown);
   });
 });

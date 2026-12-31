@@ -702,3 +702,43 @@ describe('ListingDetailContent — response from a service without the #716 fiel
     expect(screen.queryByText('Listed since')).toBeNull();
   });
 });
+
+describe('ListingDetailContent — Connect place link (#1166)', () => {
+  const render1166 = async (listing: object) => {
+    const view = toListingDetailView(
+      aListingDetail({
+        listing: { status: 'Active', neighborhood: 'Del Ray', city: 'Alexandria', ...listing },
+      }),
+    );
+    await renderAndSettle(<ListingDetailContent listing={view} />);
+    return screen.getByRole('link', { name: /What is new in/ });
+  };
+
+  it('sits after the agent contact and the attribution, and shows no post text or count', async () => {
+    const link = await render1166({ source: 'brightMLS' });
+    const agentCard = screen.getByText(/Listing (Agent|Office)/);
+    const attribution = screen.getByText(/Bright MLS/i);
+    expect(agentCard.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      attribution.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(link.closest('[data-testid="buyer-agent-card"]')).toBeNull();
+    expect(link.textContent).not.toMatch(/\d|post|member|neighbors/i);
+  });
+
+  it('keeps the same text and URL when the address is withheld', async () => {
+    const shown = await render1166({});
+    const text = shown.textContent;
+    const href = shown.getAttribute('href');
+    document.body.innerHTML = '';
+    const withheld = await render1166({ address: null, latitude: null, longitude: null });
+    expect(withheld.textContent).toBe(text);
+    expect(withheld.getAttribute('href')).toBe(href);
+  });
+
+  it('shows no link for a home that is not active', async () => {
+    const view = toListingDetailView(aListingDetail({ listing: { status: 'Pending' } }));
+    await renderAndSettle(<ListingDetailContent listing={view} />);
+    expect(screen.queryByRole('link', { name: /What is new in/ })).toBeNull();
+  });
+});

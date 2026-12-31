@@ -33,6 +33,7 @@ export const UI_CLICK_ELEMENT_IDS = [
   'share_open',
   'tour_cta',
   'contact_cta',
+  'connect_place_link',
 ] as const;
 
 /** `web_vital` (#987). `value` is milliseconds for LCP and INP, and a unitless score for CLS. */

@@ -160,13 +160,16 @@ export function formatStreetAddress(
   return `${address}, ${city}, ${state} ${zip}`;
 }
 
-/** `"FREDERICK"` → `"Frederick"`. Feeds write place names upper case; display never does. */
-function titleCasePlace(value: string): string {
+/**
+ * `"FREDERICK"` → `"Frederick"`. Feeds write place names upper case; display never does. A single
+ * letter after an apostrophe stays lower case: `"CAPTAIN'S COVE"` → `"Captain's Cove"`.
+ */
+export function titleCasePlace(value: string): string {
   if (value !== value.toUpperCase()) return value;
   return value
     .toLowerCase()
     .replace(
-      /(^|[\s\-'/])([a-z])/g,
+      /(^|[\s\-/]|'(?=[a-z]{2}))([a-z])/g,
       (_, lead: string, letter: string) => lead + letter.toUpperCase(),
     );
 }
