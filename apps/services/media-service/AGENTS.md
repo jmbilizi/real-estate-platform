@@ -19,6 +19,13 @@ its clean-up step and #1220 and the gateway ticket land.
 - The check decodes with sharp. The pixel limit depends on the real type (see Memory). One check
   runs at a time. Copies are WebP at 320, 800 and 1600 px with no metadata. Only copies are served.
   The upload is deleted after the check.
+- **Delete the object, then the row.** The row holds the storage key. `sweepDeleting` retries three
+  times and leaves the row `deleting` when storage fails. The next sweep, or a repeat erasure call,
+  finishes it. The erasure route loops until no row is left, or answers 503 while a file remains, so
+  account-service retries. A row that fails goes to the back of the queue (`last_cleanup_attempt`).
+- The timer (`startCleanup`) queues uploads older than `MEDIA_UNFINISHED_UPLOAD_SECONDS` (24 h) and
+  rejected files older than `MEDIA_REJECTED_RETENTION_SECONDS` (1 h).
+  `MEDIA_CLEANUP_INTERVAL_SECONDS` sets the period.
 - **A check claims the row first** (`check_claimed_at`, `check_attempts`, a 300 s lease), in one
   statement, so two replicas never check one file together. No transaction is open during the work.
   The fourth claim rejects the file as `check_failed` without a decode, so a photo that crashes the
@@ -114,6 +121,7 @@ requests that run during a check.
 
 ## Storage lifecycle rule (needed)
 
-The bucket needs a lifecycle rule that deletes objects under `uploads/` after 1 day (#1218). A PUT
+The bucket needs a lifecycle rule that deletes objects under `uploads/` after 1 day (#1218). The
+rule is required before the service is switched on, because the erasure promise depends on it. A PUT
 with a link that is still valid (up to 10 minutes) can store the original file, with its GPS data,
 after the check or after an erasure. No row points to that object, so the service cannot find it.

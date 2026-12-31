@@ -50,6 +50,7 @@ export function createApp(options: CreateAppOptions): Express {
   const { pool } = options;
   const readyTimeoutMs = options.readyTimeoutMs ?? envInt('MEDIA_DB_READY_TIMEOUT_MS', 2000);
 
+  const storage = options.storage === undefined ? storageFromEnv() : options.storage;
   app.disable('x-powered-by');
   app.use(express.json({ limit: '32kb' }));
 
@@ -71,8 +72,7 @@ export function createApp(options: CreateAppOptions): Express {
     res.set('Cache-Control', 'public, max-age=300').status(200).json(OPEN_API_DOCUMENT);
   });
 
-  app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
-  const storage = options.storage === undefined ? storageFromEnv() : options.storage;
+  app.use(createAccountErasureRouter({ pool, storage, internalKey: options.internalKey }));
   const limits = options.limits ?? limitsFromEnv();
   const checks = options.checks ?? createFileChecks(pool, storage, limits);
   app.use(
