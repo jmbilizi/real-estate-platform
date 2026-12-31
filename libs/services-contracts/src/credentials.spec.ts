@@ -40,6 +40,7 @@ describe('credential contracts', () => {
         expiresOn: null,
         checkResult: null,
         checkedAt: null,
+        checkRegister: null,
         updatedAt: '2026-01-01T00:00:00.000Z',
       }).checkResult,
     ).toBeNull();

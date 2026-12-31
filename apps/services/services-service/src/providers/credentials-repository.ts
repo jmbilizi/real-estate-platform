@@ -13,11 +13,12 @@ export interface CredentialRow {
   expires_on: string | null;
   check_result: OwnerCredential['checkResult'];
   checked_at: Date | null;
+  check_register: string | null;
   updated_at: Date;
 }
 
 export const CREDENTIAL_COLUMNS = `id, category_id, kind, type, number, state,
-  to_char(expires_on, 'YYYY-MM-DD') AS expires_on, check_result, checked_at,
+  to_char(expires_on, 'YYYY-MM-DD') AS expires_on, check_result, checked_at, check_register,
   updated_at`;
 
 export const toCredential = (r: CredentialRow): OwnerCredential => ({
@@ -30,6 +31,7 @@ export const toCredential = (r: CredentialRow): OwnerCredential => ({
   expiresOn: r.expires_on,
   checkResult: r.check_result,
   checkedAt: r.checked_at ? r.checked_at.toISOString() : null,
+  checkRegister: r.check_register,
   updatedAt: r.updated_at.toISOString(),
 });
 
@@ -130,7 +132,7 @@ export function changeCredential(
     const { rows } = await tx.query(
       `UPDATE services.service_provider_credentials
           SET type = $2, number = $3, state = $4, expires_on = $5::date, check_result = NULL,
-              checked_at = NULL, updated_at = ${NEXT_UPDATED_AT}
+              checked_at = NULL, check_register = NULL, updated_at = ${NEXT_UPDATED_AT}
         WHERE id = $1 RETURNING ${CREDENTIAL_COLUMNS}`,
       [id, change.type, change.number, change.state ?? null, change.expiresOn ?? null],
     );

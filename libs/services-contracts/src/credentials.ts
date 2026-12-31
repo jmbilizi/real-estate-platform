@@ -47,6 +47,7 @@ export const ownerCredentialSchema = z.object({
   expiresOn: z.iso.date().nullable(),
   checkResult: credentialCheckResultSchema.nullable(),
   checkedAt: z.iso.datetime().nullable(),
+  checkRegister: z.string().nullable(),
   /** The version of the credential in milliseconds. Staff send it back with a check. */
   updatedAt: z.iso.datetime(),
 });
