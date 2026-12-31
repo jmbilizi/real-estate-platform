@@ -16,9 +16,9 @@ its clean-up step and #1220 and the gateway ticket land.
 - Limits are configuration: `MEDIA_MAX_UPLOAD_BYTES`, `MEDIA_UPLOAD_LINK_TTL_SECONDS`,
   `MEDIA_MAX_OPEN_UPLOADS`, `MEDIA_MAX_FILES_PER_ACCOUNT`, `MEDIA_ALLOWED_PURPOSES`.
 - `requireAccount` asks account-service who the caller is. A file of another owner answers 404.
-- The check decodes with sharp (`MEDIA_MAX_PIXELS`, default 24 million, refuses a larger image
-  before the decode). One check runs at a time. Copies are WebP at 320, 800 and 1600 px with no
-  metadata. Only copies are served. The upload is deleted after the check.
+- The check decodes with sharp. The pixel limit depends on the real type (see Memory). One check
+  runs at a time. Copies are WebP at 320, 800 and 1600 px with no metadata. Only copies are served.
+  The upload is deleted after the check.
 - A virus scan, when added, goes in `src/checks/scan.ts`. PRD 9 asks for one. The first version has
   none.
 - `GET /media/:id/:size` is the media address. It redirects a `ready` file to a link of 60 seconds.
@@ -80,3 +80,35 @@ pnpm exec nx run media-service:migrate-down
 pnpm exec nx serve media-service
 pnpm exec nx run media-service:e2e   # MEDIA_E2E_DISPOSABLE_DB=1 adds the down test
 ```
+
+## Memory
+
+Measured on 2026-12-31 on macOS (arm64, Node 20, sharp 0.34.5) with `/usr/bin/time -l`. The test
+process ran `processImage` once per file in a fresh process. It had an idle peak of 116 MB. The
+built service has an idle RSS of 87 MB. The files hold blocky noise (8 px blocks) and are all under
+15 MB. "Added" is the peak minus 116 MB.
+
+| Type                 | Megapixels               | Peak (MB)                   | Added (MB)                  |
+| -------------------- | ------------------------ | --------------------------- | --------------------------- |
+| JPEG baseline        | 24.5 / 36 / 50           | 132 / 126 / 130             | 16 / 10 / 14                |
+| JPEG progressive     | 24.5 / 36 / 50           | 190 / 225 / 272             | 74 / 109 / 156              |
+| PNG                  | 24.5 / 36 / 50 / 64      | 123 / 130 / 139 / 149       | 7 to 33                     |
+| PNG interlaced, RGBA | 10 / 15 / 24.5 / 36 / 50 | 223 / 250 / 287 / 330 / 400 | 107 / 134 / 171 / 214 / 284 |
+| WebP                 | 24.5 / 36 / 50 / 64      | 197 / 151 / 158 / 151       | 81 / 35 / 42 / 35           |
+
+A baseline JPEG is shrunk while libvips reads it. A progressive JPEG and an interlaced PNG need the
+whole image in memory. So the defaults are: JPEG 50 MP, progressive JPEG 36 MP, PNG 50 MP,
+interlaced PNG 10 MP, WebP 50 MP (`MEDIA_MAX_PIXELS_*`). A 24 MP phone photo (5712 x 4284) is a
+baseline JPEG and passes.
+
+Worst accepted file at the defaults: service idle 87 MB + input 15 MB + added 109 MB (progressive
+JPEG, 36 MP) = about 211 MB. An interlaced PNG of 10 MP gives about 209 MB. A 256 Mi limit holds
+with about 45 MB of margin. This is a process measurement on macOS, not a pod measurement. If #1220
+wants more margin, set the limit to 384 Mi. Not measured: 16-bit PNG, and the memory of other
+requests that run during a check.
+
+## Storage lifecycle rule (needed)
+
+The bucket needs a lifecycle rule that deletes objects under `uploads/` after 1 day (#1218). A PUT
+with a link that is still valid (up to 10 minutes) can store the original file, with its GPS data,
+after the check or after an erasure. No row points to that object, so the service cannot find it.

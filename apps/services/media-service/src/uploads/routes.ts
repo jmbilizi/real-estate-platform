@@ -123,7 +123,8 @@ export function createUploadsRouter(deps: UploadDeps): Router {
       if (!ACCOUNT_ID_PATTERN.test(id)) return res.status(404).json(NOT_FOUND_BODY);
       if (storage === null) return res.status(503).json(STORAGE_UNAVAILABLE_BODY);
       const { rows } = (await pool.query(
-        `UPDATE media.media_files SET state = 'checking'
+        `UPDATE media.media_files SET state = 'checking',
+           checking_since = CASE WHEN state = 'uploading' THEN now() ELSE checking_since END
          WHERE id = $1 AND owner_account_id = $2 AND state IN ('uploading', 'checking')
          RETURNING ${MEDIA_COLUMNS}`,
         [id, callerOf(res)],

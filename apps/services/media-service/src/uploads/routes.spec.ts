@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { createApp, type CreateAppOptions } from '../app';
 import type { IntrospectionClient, IntrospectionOutcome } from '../shared/account-introspection';
-import { stubStorage } from '../../tests/support/stub-storage';
+import { allPixels, stubStorage } from '../../tests/support/stub-storage';
 
 const OWNER = '0190a000-0000-7000-8000-0000000000a1';
 const FILE = '0190a000-0000-7000-8000-0000000000f1';
@@ -10,7 +10,7 @@ const limits = {
   linkTtlSeconds: 600,
   maxOpenUploads: 2,
   maxFiles: 5,
-  maxPixels: 1000,
+  maxPixels: allPixels(1000),
   purposes: ['homes_listing_photo'],
 };
 const BODY = { purpose: 'homes_listing_photo', contentType: 'image/jpeg', sizeBytes: 500 };

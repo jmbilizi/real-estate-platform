@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { createPool } from '../src/shared/db';
-import { stubStorage } from './support/stub-storage';
+import { allPixels, stubStorage } from './support/stub-storage';
 
 /** Real Postgres (MEDIA_DB_*), fake caller and storage. Proves the per-account limit in SQL. */
 const OWNER = '0190a000-0000-7000-8000-0000000000e2';
@@ -24,7 +24,7 @@ describe('upload limits in the database', () => {
           linkTtlSeconds: 600,
           maxOpenUploads: 2,
           maxFiles: 3,
-          maxPixels: 1000,
+          maxPixels: allPixels(1000),
           purposes: ['homes_listing_photo'],
         },
       }),

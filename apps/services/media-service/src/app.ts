@@ -1,5 +1,6 @@
 import express, { type Express } from 'express';
 import { NOT_FOUND_BODY } from '@media/contracts';
+import { createFileChecks } from './checks/check-file';
 import { createAccountErasureRouter } from './account-erasure/routes';
 import { limitsFromEnv, type UploadLimits } from './shared/config';
 import {
@@ -9,8 +10,7 @@ import {
 import { type Storage, storageFromEnv } from './storage/storage';
 import { createReadRouter } from './uploads/read-routes';
 import { createUploadsRouter } from './uploads/routes';
-import { checkFile } from './checks/check-file';
-import { type CheckQueue, createCheckQueue } from './checks/queue';
+import type { CheckQueue } from './checks/queue';
 import { toOpenApiDocument } from './openapi/openapi';
 import type { Queryable } from './shared/db';
 import { envInt } from './shared/env';
@@ -74,15 +74,7 @@ export function createApp(options: CreateAppOptions): Express {
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
   const storage = options.storage === undefined ? storageFromEnv() : options.storage;
   const limits = options.limits ?? limitsFromEnv();
-  const checks =
-    options.checks ??
-    createCheckQueue(async (id) => {
-      if (storage === null) return;
-      await checkFile(
-        { pool, storage, maxBytes: limits.maxBytes, maxPixels: limits.maxPixels },
-        id,
-      );
-    });
+  const checks = options.checks ?? createFileChecks(pool, storage, limits);
   app.use(
     createUploadsRouter({
       pool,
