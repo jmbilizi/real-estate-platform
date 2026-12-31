@@ -7,12 +7,21 @@ import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/rea
 import { useApp } from '@/lib/context';
 import { openAuthModal } from '@/lib/auth-modal';
 import { AuthError } from '@/lib/api/account';
-import { patchHomePlan } from '@/lib/api/home-plans';
+import type { HomePlan, HomePlanCreateRequest } from '@cribstop/property-contracts';
+import {
+  addHomePlanTask,
+  createHomePlan,
+  deleteHomePlanTask,
+  patchHomePlan,
+  patchHomePlanTask,
+  PlanApiError,
+} from '@/lib/api/home-plans';
 import {
   homeLineOptions,
   homePlansOptions,
   planChange,
   planHomesOptions,
+  planRequestsOptions,
   settlePlans,
   showPlanChange,
 } from '@/lib/query/home-plans';
@@ -20,6 +29,8 @@ import HomePlanCard, { type HomeLine, savedTitle } from '@/components/HomePlanCa
 import { SkeletonBar, SkeletonBlock } from '@/components/Skeleton';
 import { ListingErrorState } from '@/components/listing/ListingStates';
 
+const SAVE_FAILED = 'We could not save that change. Please try again.';
+const CAP_REACHED = 'This plan holds the most added tasks. Remove one to add another.';
 const noSubscription = () => () => undefined;
 
 /** One move plan for each saved home (#1167). */
@@ -64,14 +75,23 @@ function PlansSkeleton() {
   );
 }
 
+interface TaskChange {
+  planId: string;
+  run: () => Promise<HomePlan>;
+  /** The plan as it looks before the service answers. */
+  show?: (plan: HomePlan) => HomePlan;
+}
+
 function Plans({ account }: { account: string }) {
   const client = useQueryClient();
   const plans = useQuery(homePlansOptions(account));
   const homes = useQuery(planHomesOptions(account));
-  const [failed, setFailed] = useState(false);
+  // A failed request read never blocks the page. The saved homes still start a plan.
+  const requests = useQuery(planRequestsOptions(account));
+  const [failed, setFailed] = useState<string | null>(null);
   const failure = (error: unknown) => {
     if (error instanceof AuthError) openAuthModal('login');
-    setFailed(true);
+    setFailed(error instanceof PlanApiError && error.status === 409 ? CAP_REACHED : SAVE_FAILED);
   };
   const homeLines = useQueries({
     queries: (plans.data?.items ?? []).map((item) => homeLineOptions(item.homeId)),
@@ -81,7 +101,7 @@ function Plans({ account }: { account: string }) {
       patchHomePlan(v.id, v.patch),
     ...planChange,
     onMutate: ({ id, patch: { stage, moveDate } }) => {
-      setFailed(false);
+      setFailed(null);
       return showPlanChange(client, account, id, (plan) => ({
         ...plan,
         stage: stage ?? plan.stage,
@@ -92,6 +112,28 @@ function Plans({ account }: { account: string }) {
     onError: failure,
     onSettled: () => settlePlans(client, account),
   });
+  const start = useMutation({
+    mutationFn: (request: HomePlanCreateRequest) => createHomePlan(request),
+    ...planChange,
+    onMutate: () => setFailed(null),
+    onError: failure,
+    onSettled: () => settlePlans(client, account),
+  });
+  const task = useMutation({
+    mutationFn: ({ run }: TaskChange) => run(),
+    ...planChange,
+    onMutate: ({ planId, show }) => {
+      setFailed(null);
+      return show && showPlanChange(client, account, planId, show);
+    },
+    onError: failure,
+    onSettled: () => settlePlans(client, account),
+  });
+  const runTask = (change: TaskChange) =>
+    task.mutateAsync(change).then(
+      () => true,
+      () => false,
+    );
   if (plans.isPending || homes.isPending) return <PlansSkeleton />;
   if (plans.isError || homes.isError) {
     return (
@@ -104,7 +146,18 @@ function Plans({ account }: { account: string }) {
       />
     );
   }
-  const titleOf = new Map(homes.data.map((home) => [home.propertyId, savedTitle(home)]));
+  const titleOf = new Map<string, string>();
+  for (const { listing } of requests.data?.results ?? []) {
+    if (listing) {
+      titleOf.set(
+        listing.propertyId,
+        `${listing.address ? `${listing.address}, ` : ''}${listing.city}, ${listing.state}`,
+      );
+    }
+  }
+  for (const home of homes.data) titleOf.set(home.propertyId, savedTitle(home));
+  const planned = new Set(plans.data.items.map((plan) => plan.homeId));
+  const startable = [...titleOf].filter(([homeId]) => !planned.has(homeId));
   // The listing decides "no longer shown". A failed read shows the saved title and no claim.
   const lineOf = (homeId: string, index: number): HomeLine => {
     const read = homeLines[index]?.data;
@@ -116,9 +169,9 @@ function Plans({ account }: { account: string }) {
 
   return (
     <div className="space-y-6">
-      {failed && (
+      {failed !== null && (
         <p role="alert" className="rounded-lg bg-surface-alt px-4 py-3 text-sm text-ink">
-          We could not save that change. Please try again.
+          {failed}
         </p>
       )}
       {plans.data.items.length === 0 && (
@@ -128,7 +181,7 @@ function Plans({ account }: { account: string }) {
           </div>
           <h2 className="mt-4 text-lg font-semibold">No move plans yet</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-ink-muted">
-            Your plans show here, with a stage and a move date for each.
+            Save a home or send a request, then start a plan for it here.
           </p>
           <Link href="/account/favorites" className="btn-secondary mt-5 inline-flex min-h-11">
             Go to saved homes
@@ -143,9 +196,79 @@ function Plans({ account }: { account: string }) {
             home={lineOf(item.homeId, index)}
             busy={patch.isPending}
             onPatch={(change) => patch.mutate({ id: item.id, patch: change })}
+            actions={{
+              // A check shows at once. A hide waits for the service: a row that leaves at once
+              // moves the next row under a double click.
+              check: (taskId, done) =>
+                runTask({
+                  planId: item.id,
+                  run: () => patchHomePlanTask(item.id, taskId, { done }),
+                  show: (plan) => ({
+                    ...plan,
+                    tasks: plan.tasks.map((t) => (t.id === taskId ? { ...t, done } : t)),
+                  }),
+                }),
+              hide: (taskId, hidden) =>
+                runTask({
+                  planId: item.id,
+                  run: () => patchHomePlanTask(item.id, taskId, { hidden }),
+                }),
+              add: (title) =>
+                runTask({ planId: item.id, run: () => addHomePlanTask(item.id, { title }) }),
+              remove: (taskId) =>
+                runTask({ planId: item.id, run: () => deleteHomePlanTask(item.id, taskId) }),
+            }}
           />
         ))}
       </ul>
+      {startable.length > 0 && (
+        <section aria-labelledby="start-plan">
+          <h2 id="start-plan" className="text-base font-semibold text-ink">
+            Start a plan
+          </h2>
+          <ul className="mt-2 divide-y divide-surface-border rounded-2xl border border-surface-border bg-white">
+            {startable.map(([homeId, title]) => (
+              <StartRow
+                key={homeId}
+                title={title}
+                busy={start.isPending}
+                onStart={(intent) => start.mutate({ homeId, intent })}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
+  );
+}
+
+function StartRow({
+  title,
+  busy,
+  onStart,
+}: {
+  title: string;
+  busy: boolean;
+  onStart: (intent: 'buy' | 'rent') => void;
+}) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+      <span className="min-w-0 basis-full text-sm text-ink sm:flex-1 sm:basis-0">{title}</span>
+      <span className="flex gap-2">
+        {(['buy', 'rent'] as const).map((intent) => (
+          <button
+            key={intent}
+            aria-disabled={busy}
+            aria-label={`Plan to ${intent}, ${title}`}
+            onClick={() => {
+              if (!busy) onStart(intent);
+            }}
+            className="btn-secondary min-h-11"
+          >
+            {`Plan to ${intent}`}
+          </button>
+        ))}
+      </span>
+    </li>
   );
 }

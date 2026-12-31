@@ -16,6 +16,8 @@ namespace ApiGateway.Tests.Configuration
         [Theory]
         [InlineData("/property/home-plans", "/home-plans", "GET,POST")]
         [InlineData("/property/home-plans/{id}", "/home-plans/{id}", "GET,PATCH")]
+        [InlineData("/property/home-plans/{id}/tasks", "/home-plans/{id}/tasks", "POST")]
+        [InlineData("/property/home-plans/{id}/tasks/{taskId}", "/home-plans/{id}/tasks/{taskId}", "PATCH,DELETE")]
         public void TheRoute_IsRateLimited_NeverCached_AndReachesThePropertyService(
             string upstream, string downstream, string methods)
         {

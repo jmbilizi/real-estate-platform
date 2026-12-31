@@ -3,15 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { HomePlan, HomePlanStage, SavedHome } from '@cribstop/property-contracts';
 import { HOME_PLAN_STAGES } from '@cribstop/property-contracts';
-
-/** Display names of the stages. The enum is the contract's. A new stage fails the type here. */
-export const STAGE_LABEL: Record<HomePlanStage, string> = {
-  looking: 'Looking',
-  touring: 'Touring',
-  under_contract: 'Under contract',
-  moving: 'Moving',
-  settled: 'Settled',
-};
+import HomePlanTasks, { type TaskActions } from '@/components/HomePlanTasks';
+import { STAGE_LABEL } from '@/components/home-plan-stages';
 
 /** The contract sets no range. A move date outside it is a typing slip. */
 export const MOVE_YEAR_MIN = 2020;
@@ -46,11 +39,13 @@ export default function HomePlanCard({
   home,
   busy,
   onPatch,
+  actions,
 }: {
   plan: HomePlan;
   home: HomeLine;
   busy: boolean;
   onPatch: (patch: Patch) => void;
+  actions: TaskActions;
 }) {
   const { title, notShown } = home;
   const [dateError, setDateError] = useState(false);
@@ -136,6 +131,7 @@ export default function HomePlanCard({
           )}
         </label>
       </div>
+      <HomePlanTasks plan={plan} title={title} actions={actions} />
     </li>
   );
 }

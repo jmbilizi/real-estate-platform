@@ -3,6 +3,8 @@ import { NextRequest } from 'next/server';
 import { fetchGateway } from '@/app/api/_lib/gateway';
 import { GET, POST } from './route';
 import { PATCH } from './[id]/route';
+import { POST as ADD_TASK } from './[id]/tasks/route';
+import { DELETE as DELETE_TASK, PATCH as PATCH_TASK } from './[id]/tasks/[taskId]/route';
 
 jest.mock('@/app/api/_lib/gateway', () => ({ fetchGateway: jest.fn() }));
 jest.mock('@/app/api/_lib/refresh', () => ({ tryRefreshToken: jest.fn() }));
@@ -80,5 +82,44 @@ describe('/api/home-plans', () => {
     expect((await PATCH(call('PATCH', {}), ctx)).status).toBe(400);
     expect((await PATCH(call('PATCH', { moveDate: '2027-02-30' }), ctx)).status).toBe(400);
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('/api/home-plans/[id]/tasks', () => {
+  const taskCtx = { params: Promise.resolve({ id: PLAN, taskId: 't-1' }) };
+
+  it('forwards an add, and rejects an empty or long title before the gateway', async () => {
+    mockFetch.mockResolvedValue(new Response(JSON.stringify({ id: PLAN }), { status: 201 }));
+    expect((await ADD_TASK(call('POST', { title: 'Pack books' }), ctx)).status).toBe(201);
+    expect(mockFetch.mock.calls[0][0]).toBe(`/property/home-plans/${PLAN}/tasks`);
+    expect((await ADD_TASK(call('POST', { title: '  ' }), ctx)).status).toBe(400);
+    expect((await ADD_TASK(call('POST', { title: 'x'.repeat(121) }), ctx)).status).toBe(400);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the 409 of the added-task cap through', async () => {
+    mockFetch.mockResolvedValue(
+      new Response(JSON.stringify({ error: { code: 'conflict' } }), { status: 409 }),
+    );
+    expect((await ADD_TASK(call('POST', { title: 'More' }), ctx)).status).toBe(409);
+  });
+
+  it('forwards a mark patch and a delete', async () => {
+    mockFetch.mockResolvedValue(new Response(JSON.stringify({ id: PLAN })));
+    expect((await PATCH_TASK(call('PATCH', { done: true }), taskCtx)).status).toBe(200);
+    expect(mockFetch.mock.calls[0][0]).toBe(`/property/home-plans/${PLAN}/tasks/t-1`);
+    expect((await PATCH_TASK(call('PATCH', {}), taskCtx)).status).toBe(400);
+    expect((await DELETE_TASK(call('DELETE'), taskCtx)).status).toBe(200);
+    expect(mockFetch.mock.calls[1][1].method).toBe('DELETE');
+  });
+
+  it('answers 404 to a malformed plan or task id and calls no gateway', async () => {
+    mockFetch.mockClear();
+    const badPlan = { params: Promise.resolve({ id: '..' }) };
+    const badTask = { params: Promise.resolve({ id: PLAN, taskId: '../x' }) };
+    expect((await ADD_TASK(call('POST', { title: 'x' }), badPlan)).status).toBe(404);
+    expect((await PATCH_TASK(call('PATCH', { done: true }), badTask)).status).toBe(404);
+    expect((await DELETE_TASK(call('DELETE'), badTask)).status).toBe(404);
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 });

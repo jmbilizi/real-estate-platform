@@ -2,6 +2,7 @@ import { type QueryClient, queryOptions } from '@tanstack/react-query';
 import type { HomePlan, HomePlanList } from '@cribstop/property-contracts';
 import { getHomeLine } from '@/lib/api/home-line';
 import { listHomePlans } from '@/lib/api/home-plans';
+import { getMyRequests } from '@/lib/api/requests';
 import { listAllSavedHomes } from '@/lib/api/saved-homes';
 import { accountKeys } from '@/lib/query/account';
 
@@ -59,5 +60,15 @@ export function homeLineOptions(homeId: string) {
     queryKey: ['home-line', homeId] as const,
     queryFn: ({ signal }) => getHomeLine(homeId, signal),
     staleTime: 60_000,
+  });
+}
+
+/** The first page of the account's requests (20). A request names a home a plan can start from. */
+export function planRequestsOptions(account: string) {
+  return queryOptions({
+    queryKey: [...planKeys.list(account), 'requests'] as const,
+    queryFn: ({ signal }) => getMyRequests(1, signal),
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 }
