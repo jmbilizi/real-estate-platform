@@ -25,6 +25,7 @@ export interface SweepResult {
 }
 
 const ATTEMPTS = 3;
+const BATCH = 100;
 const defaultSleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -52,7 +53,7 @@ export async function sweepDeleting(
 ): Promise<SweepResult> {
   const { rows } = (await deps.pool.query(
     `SELECT id, owner_account_id, storage_key FROM media.media_files
-     WHERE state = 'deleting' AND ($1::uuid IS NULL OR owner_account_id = $1) ORDER BY created_at LIMIT 100`,
+     WHERE state = 'deleting' AND ($1::uuid IS NULL OR owner_account_id = $1) ORDER BY last_cleanup_attempt NULLS FIRST, created_at LIMIT ${BATCH}`,
     [accountId ?? null],
   )) as { rows: { id: string; owner_account_id: string; storage_key: string }[] };
 
@@ -77,6 +78,9 @@ export async function sweepDeleting(
     } catch (error) {
       console.error(`Clean-up of file ${row.id} failed. It stays queued.`, error);
       result.failed += 1;
+      await deps.pool
+        .query('UPDATE media.media_files SET last_cleanup_attempt = now() WHERE id = $1', [row.id])
+        .catch(() => undefined);
     }
   }
   return result;
@@ -94,6 +98,23 @@ async function withRetry(
       if (attempt === ATTEMPTS) throw error;
       await sleep(200 * 2 ** (attempt - 1));
     }
+  }
+}
+
+/**
+ * Sweeps until no row is left, so an account with more than 100 files is erased in one call.
+ * It stops when a pass deletes nothing: the rows that remain failed, and the caller sees them.
+ */
+export async function sweepAll(
+  deps: Parameters<typeof sweepDeleting>[0],
+  accountId?: string,
+): Promise<SweepResult> {
+  const total: SweepResult = { deleted: 0, failed: 0 };
+  for (;;) {
+    const pass = await sweepDeleting(deps, accountId);
+    total.deleted += pass.deleted;
+    total.failed = pass.failed;
+    if (pass.deleted === 0 || pass.deleted + pass.failed < BATCH) return total;
   }
 }
 

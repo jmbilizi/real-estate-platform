@@ -12,3 +12,12 @@ export function stubStorage(overrides: Partial<Storage> = {}): Storage {
     ...overrides,
   };
 }
+
+/** One pixel limit for every type, for tests. */
+export const allPixels = (limit: number) => ({
+  jpeg: limit,
+  jpegProgressive: limit,
+  png: limit,
+  pngInterlaced: limit,
+  webp: limit,
+});

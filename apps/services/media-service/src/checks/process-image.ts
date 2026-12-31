@@ -10,6 +10,25 @@ const FORMAT_TO_TYPE: Record<string, string> = {
   webp: 'image/webp',
 };
 
+/**
+ * The most pixels that the check decodes. The numbers come from a measurement of peak memory (see
+ * AGENTS.md). A baseline JPEG is shrunk while it is read, so it costs little. A progressive JPEG
+ * and an interlaced PNG need the whole image in memory, so they get a lower limit.
+ */
+export interface PixelLimits {
+  jpeg: number;
+  jpegProgressive: number;
+  png: number;
+  pngInterlaced: number;
+  webp: number;
+}
+
+function limitFor(type: string, progressive: boolean, limits: PixelLimits): number {
+  if (type === 'image/jpeg') return progressive ? limits.jpegProgressive : limits.jpeg;
+  if (type === 'image/png') return progressive ? limits.pngInterlaced : limits.png;
+  return limits.webp;
+}
+
 export type ProcessResult =
   | {
       ok: true;
@@ -31,25 +50,30 @@ sharp.concurrency(1);
 export async function processImage(
   input: Buffer,
   declaredType: string,
-  maxPixels: number,
+  maxPixels: PixelLimits,
 ): Promise<ProcessResult> {
   try {
-    const source = sharp(input, { limitInputPixels: maxPixels, failOn: 'error' });
-    const meta = await source.metadata();
+    // `metadata` reads the header only, so it needs no pixel limit. The limit comes after it.
+    const meta = await sharp(input, { limitInputPixels: false }).metadata();
     const realType = FORMAT_TO_TYPE[meta.format ?? ''];
     if (realType === undefined) return { ok: false, reason: 'unsupported_type' };
     if (realType !== declaredType) return { ok: false, reason: 'type_mismatch' };
     if (!meta.width || !meta.height) return { ok: false, reason: 'not_an_image' };
+    const limit = limitFor(realType, meta.isProgressive === true, maxPixels);
+    if (meta.width * meta.height > limit) return { ok: false, reason: 'too_many_pixels' };
 
     const copies = {} as Record<VariantName, Buffer>;
     for (const [name, side] of Object.entries(VARIANTS) as [VariantName, number][]) {
-      copies[name] = await sharp(input, { limitInputPixels: maxPixels, failOn: 'error' })
+      copies[name] = await sharp(input, { limitInputPixels: limit, failOn: 'error' })
         .rotate() // Applies the EXIF orientation, so the copy needs no tag.
         .resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true })
         .webp({ quality: 80 })
         .toBuffer();
     }
-    return { ok: true, width: meta.width, height: meta.height, copies };
+    // Orientation 5 to 8 turns the image by a quarter, so the stored size swaps too.
+    const turned = (meta.orientation ?? 1) >= 5;
+    const [width, height] = turned ? [meta.height, meta.width] : [meta.width, meta.height];
+    return { ok: true, width, height, copies };
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
     return { ok: false, reason: /pixel limit/i.test(message) ? 'too_many_pixels' : 'not_an_image' };

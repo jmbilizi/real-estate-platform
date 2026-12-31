@@ -1,7 +1,14 @@
 import sharp from 'sharp';
+import { limitsFromEnv } from '../shared/config';
 import { processImage, VARIANTS } from './process-image';
 
-const LIMIT = 24_000_000;
+const LIMIT = {
+  jpeg: 50_000_000,
+  jpegProgressive: 36_000_000,
+  png: 24_000_000,
+  pngInterlaced: 10_000_000,
+  webp: 24_000_000,
+};
 const photo = (width = 2000, height = 1000): sharp.Sharp =>
   sharp({ create: { width, height, channels: 3, background: '#c33' } });
 
@@ -75,7 +82,7 @@ describe('processImage', () => {
 
   it('refuses an image over the pixel limit before it decodes it', async () => {
     const input = await photo(100, 100).png().toBuffer();
-    expect(await processImage(input, 'image/png', 5000)).toEqual({
+    expect(await processImage(input, 'image/png', { ...LIMIT, png: 5000 })).toEqual({
       ok: false,
       reason: 'too_many_pixels',
     });
@@ -92,4 +99,44 @@ describe('processImage', () => {
     });
     expect(process.memoryUsage().rss - before).toBeLessThan(100 * 1024 * 1024);
   }, 60_000);
+
+  it('accepts a 24 MP phone photo (5712 x 4284) at the default limits', async () => {
+    const phone = await photo(5712, 4284).jpeg({ quality: 50 }).toBuffer();
+    const result = await processImage(phone, 'image/jpeg', limitsFromEnv({}).maxPixels);
+    expect(result.ok).toBe(true);
+  }, 60_000);
+
+  it('stores the size after the EXIF rotation: orientation 6 swaps width and height', async () => {
+    const portrait = await photo(300, 200).jpeg().withMetadata({ orientation: 6 }).toBuffer();
+    const result = await processImage(portrait, 'image/jpeg', LIMIT);
+    if (!result.ok) throw new Error(result.reason);
+    expect([result.width, result.height]).toEqual([200, 300]);
+    const meta = await sharp(result.copies.large).metadata();
+    expect([meta.width, meta.height]).toEqual([200, 300]);
+  });
+
+  it('keeps the size when the orientation is 1 or 3', async () => {
+    for (const orientation of [1, 3]) {
+      const input = await photo(300, 200).jpeg().withMetadata({ orientation }).toBuffer();
+      const result = await processImage(input, 'image/jpeg', LIMIT);
+      if (!result.ok) throw new Error(result.reason);
+      expect([result.width, result.height]).toEqual([300, 200]);
+    }
+  });
+
+  it('gives a progressive JPEG and an interlaced PNG a lower limit than a baseline file', async () => {
+    const limits = { ...LIMIT, jpegProgressive: 5000, pngInterlaced: 5000 };
+    const base = await photo(100, 100).jpeg().toBuffer();
+    const progressive = await photo(100, 100).jpeg({ progressive: true }).toBuffer();
+    const interlaced = await photo(100, 100).png({ progressive: true }).toBuffer();
+    expect((await processImage(base, 'image/jpeg', limits)).ok).toBe(true);
+    expect(await processImage(progressive, 'image/jpeg', limits)).toEqual({
+      ok: false,
+      reason: 'too_many_pixels',
+    });
+    expect(await processImage(interlaced, 'image/png', limits)).toEqual({
+      ok: false,
+      reason: 'too_many_pixels',
+    });
+  });
 });

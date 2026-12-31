@@ -4,9 +4,11 @@ import { S3Client } from '@aws-sdk/client-s3';
 import { createApp } from '../src/app';
 import { createCheckQueue } from '../src/checks/queue';
 import { checkFile } from '../src/checks/check-file';
+import { requeueStuck } from '../src/checks/check-file';
 import { createPool } from '../src/shared/db';
 import { createS3Storage } from '../src/storage/storage';
 import { type FakeS3, startFakeS3 } from './support/fake-s3';
+import { allPixels } from './support/stub-storage';
 
 /** Real Postgres (MEDIA_DB_*), an in-memory S3, the real AWS client and the real decoder. */
 const OWNER = '0190a000-0000-7000-8000-0000000000c1';
@@ -17,7 +19,7 @@ const LIMITS = {
   linkTtlSeconds: 600,
   maxOpenUploads: 20,
   maxFiles: 100,
-  maxPixels: 4_000_000,
+  maxPixels: allPixels(4_000_000),
   purposes: ['homes_listing_photo'],
 };
 
@@ -181,5 +183,47 @@ describe('upload, check and read', () => {
       state: 'rejected',
       rejectionReason: 'missing_upload',
     });
+  });
+
+  it('stores the size after rotation for a portrait phone photo', async () => {
+    const input = await sharp({
+      create: { width: 300, height: 200, channels: 3, background: '#555' },
+    })
+      .jpeg()
+      .withMetadata({ orientation: 6 })
+      .toBuffer();
+    const file = await upload(input, 'image/jpeg');
+    expect(file).toMatchObject({ state: 'ready', width: 200, height: 300 });
+  });
+
+  it('sets checking_since on complete and re-queues a row that waited more than 5 minutes', async () => {
+    const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#000' } })
+      .png()
+      .toBuffer();
+    const link = await app
+      .post('/media/uploads')
+      .set(as(OWNER))
+      .send({ purpose: 'homes_listing_photo', contentType: 'image/png', sizeBytes: png.length });
+    await fetch(link.body.uploadUrl, { method: 'PUT', body: png });
+    // A restart cut the check short: the row is `checking` and no queue holds it.
+    await pool.query(
+      "UPDATE media.media_files SET state = 'checking', checking_since = now() - interval '10 minutes' WHERE id = $1",
+      [link.body.id],
+    );
+    const fresh = await app
+      .post('/media/uploads')
+      .set(as(OWNER))
+      .send({ purpose: 'homes_listing_photo', contentType: 'image/png', sizeBytes: 5 });
+    await app.post(`/media/files/${fresh.body.id}/complete`).set(as(OWNER));
+    const { rows } = await pool.query(
+      'SELECT checking_since FROM media.media_files WHERE id = $1',
+      [fresh.body.id],
+    );
+    expect(rows[0].checking_since).not.toBeNull();
+    await idle();
+
+    const queued: string[] = [];
+    await requeueStuck(pool, { enqueue: (id) => void queued.push(id), idle }, 300);
+    expect(queued).toEqual([link.body.id]);
   });
 });

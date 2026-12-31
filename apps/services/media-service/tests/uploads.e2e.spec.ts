@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { createPool } from '../src/shared/db';
-import { stubStorage } from './support/stub-storage';
+import { allPixels, stubStorage } from './support/stub-storage';
 
 /** Real Postgres (MEDIA_DB_*), fake caller and storage. Proves the per-account limit in SQL. */
 const OWNER = '0190a000-0000-7000-8000-0000000000e2';
@@ -10,6 +10,8 @@ const BODY = { purpose: 'homes_listing_photo', contentType: 'image/png', sizeByt
 const storage = stubStorage();
 
 describe('upload limits in the database', () => {
+  // A pool larger than the burst, so the requests really run at the same time.
+  process.env['MEDIA_DB_POOL_MAX'] = '40';
   const pool = createPool();
   const appFor = (accountId: string): ReturnType<typeof request> =>
     request(
@@ -22,7 +24,7 @@ describe('upload limits in the database', () => {
           linkTtlSeconds: 600,
           maxOpenUploads: 2,
           maxFiles: 3,
-          maxPixels: 1000,
+          maxPixels: allPixels(1000),
           purposes: ['homes_listing_photo'],
         },
       }),
@@ -33,6 +35,19 @@ describe('upload limits in the database', () => {
   afterAll(async () => {
     await clean();
     await pool.end();
+  });
+
+  it('lets parallel requests of one account pass the limit only as often as allowed', async () => {
+    const racer = '0190a000-0000-7000-8000-0000000000e4';
+    try {
+      const answers = await Promise.all(
+        Array.from({ length: 40 }, () => appFor(racer).post('/media/uploads').send(BODY)),
+      );
+      expect(answers.filter((answer) => answer.status === 201)).toHaveLength(2);
+      expect(answers.filter((answer) => answer.status === 429)).toHaveLength(38);
+    } finally {
+      await pool.query('DELETE FROM media.media_files WHERE owner_account_id = $1', [racer]);
+    }
   });
 
   it('counts per account, and reads only the own file', async () => {

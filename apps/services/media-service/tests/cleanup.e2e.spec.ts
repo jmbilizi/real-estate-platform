@@ -59,7 +59,10 @@ describe('clean-up and erasure', () => {
     );
     storage = {
       ...real,
-      delete: (key) => (failing ? Promise.reject(new Error('storage down')) : real.delete(key)),
+      delete: (key) =>
+        failing || key.includes('/BAD/')
+          ? Promise.reject(new Error('storage down'))
+          : real.delete(key),
     };
   });
   beforeEach(async () => {
@@ -132,5 +135,52 @@ describe('clean-up and erasure', () => {
     for (const gone of [stale, stuck, oldRejected]) {
       expect([...s3.objects.keys()].some((key) => key.includes(gone))).toBe(false);
     }
+  });
+
+  /** Inserts `count` rows in state `deleting`. Rows with a key that holds `bad` fail to delete. */
+  async function seedDeleting(owner: string, count: number, bad = false): Promise<void> {
+    await pool.query(
+      `INSERT INTO media.media_files (owner_account_id, purpose, state, content_type, size_bytes,
+         storage_key, created_at)
+       SELECT $1, 'homes_listing_photo', 'deleting', 'image/png', 1,
+         $2 || '/' || gen_random_uuid(), now() - $4::interval + (g || ' seconds')::interval
+       FROM generate_series(1, $3) g`,
+      [owner, bad ? `uploads/BAD/${owner}` : `uploads/${owner}`, count, bad ? '2 days' : '1 day'],
+    );
+  }
+
+  it('erases an account of 250 files in one call, not only the first 100', async () => {
+    await seedDeleting(OWNER, 250);
+    const response = await erase(OWNER);
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ media: 250 });
+    expect(await count(OWNER)).toBe(0);
+  });
+
+  it('answers 503 when part of a large account cannot be deleted', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await seedDeleting(OWNER, 120);
+    await seedDeleting(OWNER, 3, true);
+    const response = await erase(OWNER);
+    expect(response.status).toBe(503);
+    expect(await count(OWNER)).toBe(3);
+  });
+
+  it('does not let 100 rows that always fail stop the clean-up of the rows behind them', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await seedDeleting(OWNER, 100, true);
+    await seedDeleting(OTHER, 20);
+    // The failing rows are the oldest ones. A sweep picks the 100 oldest and fails them all.
+    expect(await sweepDeleting({ pool, storage, sleep: noSleep })).toEqual({
+      deleted: 0,
+      failed: 100,
+    });
+    // The next sweep takes the rows that were never tried first, then retries the old ones.
+    expect(await sweepDeleting({ pool, storage, sleep: noSleep })).toEqual({
+      deleted: 20,
+      failed: 80,
+    });
+    expect(await count(OTHER)).toBe(0);
+    expect(await count(OWNER)).toBe(100);
   });
 });

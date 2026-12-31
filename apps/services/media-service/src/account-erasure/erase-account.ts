@@ -1,4 +1,4 @@
-import { sweepDeleting } from '../cleanup/cleanup';
+import { sweepAll } from '../cleanup/cleanup';
 import type { Queryable } from '../shared/db';
 import type { Storage } from '../storage/storage';
 
@@ -26,5 +26,5 @@ export async function eraseAccount(
     'UPDATE media.media_files SET state = $2 WHERE owner_account_id = $1 AND state <> $2',
     [accountId, DELETING_STATE],
   );
-  return sweepDeleting(deps, accountId);
+  return sweepAll(deps, accountId);
 }
