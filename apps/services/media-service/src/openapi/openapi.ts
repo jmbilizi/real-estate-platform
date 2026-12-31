@@ -59,6 +59,7 @@ export function toOpenApiDocument(): OpenApiDocument {
             '200': { description: 'The file.', ...(json('MediaFile') as object) },
             '401': error('Sign in to continue.'),
             '404': error('No such file for this account.'),
+            '503': error('account-service did not answer.'),
           },
         },
       },
