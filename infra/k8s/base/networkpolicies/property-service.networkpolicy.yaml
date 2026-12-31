@@ -22,6 +22,10 @@ spec:
         - podSelector:
             matchLabels:
               app: account-service
+        # #1084: social-service confirms a Connect place against the listing data.
+        - podSelector:
+            matchLabels:
+              app: social-service
       ports:
         - protocol: TCP
           port: 3002

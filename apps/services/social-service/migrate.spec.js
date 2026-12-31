@@ -1,4 +1,6 @@
+const { createHash } = require('node:crypto');
 const {
+  LOCK_ID,
   MAX_ATTEMPTS,
   connectionConfig,
   isTransientStartupFailure,
@@ -72,5 +74,10 @@ describe('migrate.js', () => {
   it('refuses an unknown direction', async () => {
     process.env = { ...originalEnv, ...ENV };
     await expect(main(['sideways'])).rejects.toThrow('Usage');
+  });
+
+  it('locks a key that comes from the schema and the table name', () => {
+    const expected = createHash('sha256').update('connect.pgmigrations').digest().readInt32BE(0);
+    expect(LOCK_ID).toBe(expected);
   });
 });

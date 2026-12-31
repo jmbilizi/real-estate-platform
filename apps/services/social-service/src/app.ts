@@ -1,6 +1,8 @@
 import express, { type Express } from 'express';
 import { NOT_FOUND_BODY } from '@social/contracts';
 import { createAccountErasureRouter } from './account-erasure/routes';
+import { createGroupsRouter } from './groups/routes';
+import { createGroupsStore, type GroupsStore } from './groups/store';
 import { toOpenApiDocument } from './openapi/openapi';
 import type { Queryable } from './shared/db';
 import { envInt } from './shared/env';
@@ -11,6 +13,7 @@ export interface CreateAppOptions {
   /** The key for `/internal/*`. Defaults to `ACCOUNT_SERVICE_INTERNAL_KEY`. */
   internalKey?: () => string | undefined;
   readyTimeoutMs?: number;
+  groupsStore?: GroupsStore;
 }
 
 const OPEN_API_DOCUMENT = toOpenApiDocument();
@@ -56,6 +59,8 @@ export function createApp(options: CreateAppOptions): Express {
   });
 
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
+
+  app.use(createGroupsRouter({ store: options.groupsStore ?? createGroupsStore(pool) }));
 
   app.use((_req, res) => {
     res.status(404).json(NOT_FOUND_BODY);
