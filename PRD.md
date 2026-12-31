@@ -49,6 +49,11 @@ participatory rights + license agreement per MLS), so expansion is a per-MLS onb
 Licensure claims in consumer-facing copy remain limited to states where the brokerage is actually
 licensed (Section 6.1).
 
+**MVP scope.** The first release has all three products: Homes, Services and Connect (stakeholder
+ruling, 2026-12-29). It replaces the plan to ship Services and Connect as a waitlist only. Services
+and Connect are planned, built and undone apart. Order of work: `docs/services-marketplace.md` and
+`docs/connect-community.md`.
+
 ### 1.1 Business Model
 
 - **Homes** monetizes through brokerage representation: buyer/seller/renter leads route to **Real
@@ -124,6 +129,24 @@ Monitoring (External - Secured):
 | Observability        | Jaeger 1.76.0 all-in-one with BadgerDB persistence, externally accessible via Ingress with BCrypt auth, TLS termination, and security headers for production-grade monitoring                                                                                                                          |
 | Shared Libraries     | TypeScript across frontend/backend using Nx for shared models and utilities                                                                                                                                                                                                                            |
 
+**State on 2026-12-30.** The table above is the target. This is what exists now:
+
+| Service             | State                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------ |
+| `services-service`  | Runs on dev only. It serves the category catalog. No gateway route calls it yet                  |
+| `social-service`    | The app is in the repo, with an empty schema. It has no deploy entry, and no environment runs it |
+| `media-service`     | In review, not merged. No environment runs it                                                    |
+| `messaging-service` | Not built. The messages between a buyer and an agent are in `property-service` (Section 7)       |
+
+`services-service` uses the schema `services` and `social-service` uses the schema `connect`, both
+in the database `messaging_db`. They share no code and no schema. Their gateway prefixes are
+`/services/*` and `/connect/*`. The first page that calls a service adds its route.
+
+**Business lists are rows, not code (stakeholder ruling, 2026-12-30).** The service that owns a list
+stores it, and clients read it from the API. Service categories, Connect groups, post topics and
+move plan tasks follow this rule. A migration gives only the first rows. Only the category rows are
+on dev now. A client page is built after its API runs on dev.
+
 ### 2.3 Asynchronous Eventing Backbone — Redis Pub/Sub vs. Redis Streams
 
 To avoid running a second broker, the platform uses **Redis for both** real-time and durable
@@ -167,7 +190,7 @@ dead-lettering/backpressure become necessary.
   `property.claim.rejected` / `property.claim.expired` drive claim lifecycle and notifications
   (Sections 3.2 and 13).
 - **Media pipeline:** `media.uploaded` → async thumbnailing/transcoding/virus-scan workers, emitting
-  `media.processed` (Section 9).
+  `media.processed`. A later step: the first version uses no event (Section 9).
 - **Services marketplace:** `service.request.created` / `service.booking.confirmed` /
   `service.quote.received` / `service.provider.approved` / `service.provider.rejected` drive
   provider/consumer notifications, directory visibility, and status updates (Sections 5.2 and 5.4).
@@ -379,6 +402,10 @@ The core marketplace for buying, selling, and renting.
 A marketplace/directory of trusted professionals for every home, home-transaction, everyday
 homeownership, and real-estate-career need — see Section 5.
 
+The model is Airbnb Services: a provider publishes a service, and a service has offerings with
+prices. The categories come from the API (Section 5.8). On 2026-12-30 the tab still shows the
+waitlist page.
+
 ### 4.3 Connect tab
 
 The community layer where everyone in a real estate transaction, service, or career — consumers,
@@ -390,7 +417,8 @@ professionals, aspiring professionals, and landlords — connects and stays info
 - Professional & topic groups (e.g., career mentorship, cross-market industry discussion) — a scope
   parallel to neighborhood groups, open to any role but aimed at professionals and aspiring
   professionals (Section 5.1).
-- Gated preview (sign-up required to view/participate) with waitlist capture.
+- Gated preview (sign-up required to view/participate). The waitlist button stays only while posting
+  is closed.
 - Backed by the Social Media service (Section 8) with neighborhood- and professional/topic-scoped
   visibility.
 - Cross-tab integration with Homes and Services: see Section 4.6.
@@ -701,6 +729,12 @@ Exact pricing and packaging per category to be specified.
 
 ## 7. Messaging System Design
 
+This section is the target for a messaging service, which is not built. In the MVP, the service that
+owns a request also owns its messages:
+
+- **Homes:** the messages between a buyer and an agent on a lead are in `property-service`.
+- **Services:** the messages on a service request go in `services-service`. They are not built.
+
 ### 7.1 Data Model
 
 All keys as UUIDs for scale.
@@ -756,7 +790,7 @@ differentiated by scope and role. Data model and order of work: `docs/connect-co
   neighborhood-level badge on posts and group membership — never the street address. Verification is
   optional and applied uniformly; unverified users can still participate.
 - **Gated preview:** unauthenticated users see a blurred preview; sign-up is required to view or
-  participate, with waitlist capture pre-launch.
+  participate. The waitlist button stays while posting is closed, and goes away when posting opens.
 - **Media & real-time:** attachments via the centralized S3 store; real-time update streams via
   Redis Pub/Sub to connected clients; search over people, topics, neighborhoods, and groups (Section
   12).
@@ -773,6 +807,11 @@ differentiated by scope and role. Data model and order of work: `docs/connect-co
 - Enforced security with IAM roles, encryption, and transient access links.
 - **Async processing:** a `media.uploaded` event on the **Redis Streams** event bus triggers
   thumbnailing/transcoding/virus-scan workers that emit `media.processed` when ready (Section 2.3).
+
+**First version of photo uploads (in review on 2026-12-30, not on dev).** `media-service` decodes
+each image and stores new copies with no metadata, GPS included. It serves only the copies and
+deletes the original. It does this in the service, with no event. **It has no virus scan.** The scan
+and the events above are a later step.
 
 ---
 
