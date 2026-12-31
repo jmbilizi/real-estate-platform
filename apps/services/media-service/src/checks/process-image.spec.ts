@@ -139,4 +139,25 @@ describe('processImage', () => {
       reason: 'too_many_pixels',
     });
   });
+
+  it.each([
+    ['a truncated JPEG', async () => (await photo(300, 300).jpeg().toBuffer()).subarray(0, 700)],
+    ['a truncated PNG', async () => (await photo(300, 300).png().toBuffer()).subarray(0, 300)],
+    ['a damaged WebP', async () => (await photo(300, 300).webp().toBuffer()).subarray(0, 60)],
+  ])('rejects %s as not_an_image', async (_name, make) => {
+    const type = _name.includes('PNG')
+      ? 'image/png'
+      : _name.includes('WebP')
+        ? 'image/webp'
+        : 'image/jpeg';
+    expect(await processImage(await make(), type, LIMIT)).toEqual({
+      ok: false,
+      reason: 'not_an_image',
+    });
+  });
+
+  it('rethrows an error that is not a decode error, so a retry can handle it', async () => {
+    const input = await photo(10, 10).png().toBuffer();
+    await expect(processImage(input, 'image/png', { ...LIMIT, png: Number.NaN })).rejects.toThrow();
+  });
 });

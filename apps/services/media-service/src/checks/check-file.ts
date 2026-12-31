@@ -11,7 +11,12 @@ export interface CheckDeps {
   storage: Storage;
   maxBytes: number;
   maxPixels: PixelLimits;
+  /** A claim older than this is free again. Default 300. */
+  leaseSeconds?: number;
 }
+
+/** After this many claims the file is rejected without a decode. See `checkFile`. */
+export const MAX_CHECK_ATTEMPTS = 3;
 
 async function reject(deps: CheckDeps, row: MediaRow, reason: string): Promise<void> {
   // The bad file is deleted first. If the delete fails, the row stays `checking` and a retry runs.
@@ -24,18 +29,47 @@ async function reject(deps: CheckDeps, row: MediaRow, reason: string): Promise<v
 }
 
 /**
+ * Takes the row for this check in one statement, so two replicas, or an old and a new pod, never
+ * check one file together. A claim older than the lease is free again. Each claim counts an
+ * attempt before any work starts. No transaction is open while sharp or storage runs.
+ */
+async function claim(deps: CheckDeps, id: string): Promise<MediaRow | undefined> {
+  const { rows } = (await deps.pool.query(
+    `UPDATE media.media_files
+     SET check_claimed_at = now(), check_attempts = check_attempts + 1
+     WHERE id = $1 AND state = 'checking'
+       AND (check_claimed_at IS NULL OR check_claimed_at < now() - make_interval(secs => $2))
+     RETURNING ${MEDIA_COLUMNS}, check_attempts`,
+    [id, deps.leaseSeconds ?? 300],
+  )) as { rows: (MediaRow & { check_attempts: number })[] };
+  return rows[0];
+}
+
+/**
  * The service reads the file itself: real size, real type, decode. A bad file is deleted and its
  * row says why. A good file becomes three copies without metadata, and the upload is deleted.
  * Only the copies are ever served. A storage error throws and leaves the row `checking`.
+ *
+ * A photo that crashes the process would be retried after each restart for ever. The claim counts
+ * attempts before the work, so the fourth claim rejects the file as `check_failed` and deletes the
+ * upload without a decode.
  */
 export async function checkFile(deps: CheckDeps, id: string): Promise<void> {
   const { pool, storage } = deps;
-  const { rows } = (await pool.query(
-    `SELECT ${MEDIA_COLUMNS} FROM media.media_files WHERE id = $1 AND state = 'checking'`,
-    [id],
-  )) as { rows: MediaRow[] };
-  const row = rows[0];
-  if (row === undefined) return;
+  const row = await claim(deps, id);
+  if (row === undefined) return; // Another check has the row, or it is no longer `checking`.
+
+  if ((row as MediaRow & { check_attempts: number }).check_attempts > MAX_CHECK_ATTEMPTS) {
+    for (const key of allKeys(row.owner_account_id, row.id, row.storage_key)) {
+      await storage.delete(key);
+    }
+    await pool.query(
+      `UPDATE media.media_files SET state = 'rejected', rejection_reason = 'check_failed',
+         checked_at = now() WHERE id = $1 AND state = 'checking'`,
+      [row.id],
+    );
+    return;
+  }
 
   const size = await storage.size(row.storage_key);
   if (size === null) return reject(deps, row, 'missing_upload');
@@ -66,9 +100,16 @@ export async function checkFile(deps: CheckDeps, id: string): Promise<void> {
     [row.id, result.width, result.height],
   )) as { rows: unknown[] };
   if (updated.length === 0) {
-    // An erasure or a clean-up took the row while the check ran. The copies would have no owner.
-    for (const key of allKeys(row.owner_account_id, row.id, row.storage_key)) {
-      await storage.delete(key);
+    // The row left `checking` while the check ran. Delete the copies only if the row is gone or an
+    // erasure or clean-up queued it. A `ready` row owns the copies: never delete them.
+    const { rows: current } = (await pool.query(
+      'SELECT state FROM media.media_files WHERE id = $1',
+      [row.id],
+    )) as { rows: { state: string }[] };
+    if (current[0] === undefined || current[0].state === 'deleting') {
+      for (const key of allKeys(row.owner_account_id, row.id, row.storage_key)) {
+        await storage.delete(key);
+      }
     }
     return;
   }

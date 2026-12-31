@@ -38,6 +38,10 @@ export type ProcessResult =
     }
   | { ok: false; reason: string };
 
+/** The messages of libvips for a file that is damaged or is not an image. */
+const DECODE_ERROR =
+  /^Input |vips|^\w+load\w*:|2vips|^webp:|premature end|end of stream|corrupt|unable to (parse|read)|unsupported image format/i;
+
 // One decode at a time with no cache keeps memory low in a 256 Mi pod.
 sharp.cache(false);
 sharp.concurrency(1);
@@ -76,6 +80,10 @@ export async function processImage(
     return { ok: true, width, height, copies };
   } catch (error) {
     const message = error instanceof Error ? error.message : '';
-    return { ok: false, reason: /pixel limit/i.test(message) ? 'too_many_pixels' : 'not_an_image' };
+    if (/pixel limit/i.test(message)) return { ok: false, reason: 'too_many_pixels' };
+    // Only a decode error rejects the file. Any other error (memory, a bug) is rethrown, so the
+    // retry of `checkFile` handles it and a good photo is not rejected for a fault of the service.
+    if (DECODE_ERROR.test(message)) return { ok: false, reason: 'not_an_image' };
+    throw error;
   }
 }

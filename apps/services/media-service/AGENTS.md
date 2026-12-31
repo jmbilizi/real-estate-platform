@@ -19,6 +19,11 @@ its clean-up step and #1220 and the gateway ticket land.
 - The check decodes with sharp. The pixel limit depends on the real type (see Memory). One check
   runs at a time. Copies are WebP at 320, 800 and 1600 px with no metadata. Only copies are served.
   The upload is deleted after the check.
+- **A check claims the row first** (`check_claimed_at`, `check_attempts`, a 300 s lease), in one
+  statement, so two replicas never check one file together. No transaction is open during the work.
+  The fourth claim rejects the file as `check_failed` without a decode, so a photo that crashes the
+  process is not retried for ever. A decode error rejects as `not_an_image`. Any other error throws,
+  and the retry handles it.
 - A virus scan, when added, goes in `src/checks/scan.ts`. PRD 9 asks for one. The first version has
   none.
 - `GET /media/:id/:size` is the media address. It redirects a `ready` file to a link of 60 seconds.
