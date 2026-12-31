@@ -3347,6 +3347,51 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
         ],
         "type": "object",
       },
+      "CitiesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "cities": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "city": {
+                  "description": "The city name as the most listings of the city spell it.",
+                  "type": "string",
+                },
+                "count": {
+                  "description": "Listing cards in the city.",
+                  "exclusiveMinimum": true,
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer",
+                },
+                "state": {
+                  "description": "Two-letter state code, upper case.",
+                  "type": "string",
+                },
+              },
+              "required": [
+                "city",
+                "state",
+                "count",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "total": {
+            "description": "Exact count of cities at or above \`minCount\`.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer",
+          },
+        },
+        "required": [
+          "cities",
+          "total",
+        ],
+        "type": "object",
+      },
       "CityStats": {
         "additionalProperties": false,
         "properties": {
@@ -9587,6 +9632,118 @@ A signed-in request also gets \`isSaved\` and \`isFavorited\` on each result, re
           },
         },
         "summary": "Card rows for a set of listing ids",
+      },
+    },
+    "/listings/cities": {
+      "get": {
+        "description": "The cities of one or more states, with the number of homes each holds. The count uses the rules of \`GET /listings\` with no status, so a city count equals the \`total\` of that search. A sold home never counts, and \`listingType=sold\` counts sold homes only. The order is the count, highest first, then the city name. \`minCount\` defaults to 1. Page with \`limit\` and \`offset\`. \`total\` is the exact count of matching cities, never clamped to \`limit\`.",
+        "operationId": "getCities",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": true,
+            "schema": {
+              "anyOf": [
+                {
+                  "description": "Two-letter state code, case-insensitive exact match (e.g. \`MD\`). ANDed with every other filter, including \`query\` — no parameter suppresses another. Full state names are the client’s job to normalize before sending this parameter.",
+                  "pattern": "^[A-Za-z]{2}$",
+                  "type": "string",
+                },
+                {
+                  "items": {
+                    "description": "Two-letter state code, case-insensitive exact match (e.g. \`MD\`). ANDed with every other filter, including \`query\` — no parameter suppresses another. Full state names are the client’s job to normalize before sending this parameter.",
+                    "pattern": "^[A-Za-z]{2}$",
+                    "type": "string",
+                  },
+                  "maxItems": 10,
+                  "minItems": 1,
+                  "type": "array",
+                },
+              ],
+              "description": "Required. Repeatable two-letter state code, 1 to 10 states, case-insensitive.",
+            },
+          },
+          {
+            "in": "query",
+            "name": "listingType",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "description": "Same meaning as on \`GET /listings\`. Default \`all\` (sale and rent, never sold).",
+              "enum": [
+                "sale",
+                "rent",
+                "sold",
+                "all",
+              ],
+              "type": "string",
+            },
+          },
+          {
+            "in": "query",
+            "name": "minCount",
+            "required": false,
+            "schema": {
+              "description": "Whole number from 1 to 1000. Default 1. A city with fewer listings is omitted.",
+              "pattern": "^([1-9]\\d{0,2}|1000)$",
+              "type": "string",
+            },
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "Whole number from 1 to 100. Default 24.",
+              "pattern": "^([1-9][0-9]?|100)$",
+              "type": "string",
+            },
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "description": "Whole number from 0 to 10000. Default 0. Skips this many cities.",
+              "pattern": "^\\d{1,5}$",
+              "type": "string",
+            },
+          },
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CitiesResponse",
+                },
+              },
+            },
+            "description": "Cities with a listing count at or above minCount.",
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unknown or invalid query parameter (\`invalid_request\`).",
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unexpected server error. The body carries no detail by design.",
+          },
+        },
+        "summary": "Cities by listing count",
       },
     },
     "/listings/city-stats": {
