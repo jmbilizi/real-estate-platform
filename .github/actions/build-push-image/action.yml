@@ -54,7 +54,7 @@ outputs:
     value: ${{ steps.resolve-name.outputs.image-name }}
   digest:
     description: "Image digest (sha256)"
-    value: ${{ steps.build.outputs.digest }}
+    value: ${{ steps.retry.outputs.digest || steps.build.outputs.digest }}
   size:
     description: "Image size in MB"
     value: ${{ steps.build.outputs.size }}
@@ -157,8 +157,41 @@ runs:
         mkdir -p .workspace-certs
         echo "✅ Created .workspace-certs directory (required for BuildKit, unused in CI/CD)"
 
+    # GHCR can answer "blob unknown to registry" for a layer that it accepted seconds before. The
+    # merge then builds but never deploys. A second attempt passes. A build that does not push
+    # fails at once.
     - name: Build and push Docker image
       id: build
+      continue-on-error: ${{ inputs.push == 'true' }}
+      uses: docker/build-push-action@v5
+      with:
+        context: ${{ steps.dockerfile.outputs.context }}
+        file: ${{ steps.dockerfile.outputs.path }}
+        push: ${{ inputs.push }}
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        platforms: ${{ inputs.platform }}
+        build-args: |
+          BUILD_CONFIGURATION=Release
+          COPY_CERTS=false
+          MAXMIND_LICENSE_KEY=${{ inputs.maxmind-license-key }}
+        cache-from: |
+          type=registry,ref=${{ inputs.registry }}/${{ inputs.owner }}/${{ inputs.repo }}/${{ steps.resolve-name.outputs.image-name }}:buildcache
+          ${{ inputs.cache-from }}
+        cache-to: ${{ inputs.push == 'true' && format('type=registry,ref={0}/{1}/{2}/{3}:buildcache,mode=max', inputs.registry, inputs.owner, inputs.repo, steps.resolve-name.outputs.image-name) || '' }}
+        provenance: true
+        sbom: true
+
+    - name: Wait before the second attempt
+      if: steps.build.outcome == 'failure'
+      shell: bash
+      run: |
+        echo "::warning::The first build or push failed. A second attempt starts in 30 seconds."
+        sleep 30
+
+    - name: Build and push Docker image (second attempt)
+      id: retry
+      if: steps.build.outcome == 'failure'
       uses: docker/build-push-action@v5
       with:
         context: ${{ steps.dockerfile.outputs.context }}
@@ -199,10 +232,10 @@ runs:
           echo "size=N/A (not pushed)" >> $GITHUB_OUTPUT
         fi
 
-        echo "digest=${{ steps.build.outputs.digest }}" >> $GITHUB_OUTPUT
+        echo "digest=${{ steps.retry.outputs.digest || steps.build.outputs.digest }}" >> $GITHUB_OUTPUT
 
         echo "✅ Built image: $IMAGE"
-        echo "📌 Digest: ${{ steps.build.outputs.digest }}"
+        echo "📌 Digest: ${{ steps.retry.outputs.digest || steps.build.outputs.digest }}"
 
     - name: Scan image for vulnerabilities
       id: scan
@@ -252,7 +285,7 @@ runs:
         echo "| Property | Value |" >> $GITHUB_STEP_SUMMARY
         echo "|----------|-------|" >> $GITHUB_STEP_SUMMARY
         echo "| **Image** | \`${{ steps.info.outputs.image }}\` |" >> $GITHUB_STEP_SUMMARY
-        echo "| **Digest** | \`${{ steps.build.outputs.digest }}\` |" >> $GITHUB_STEP_SUMMARY
+        echo "| **Digest** | \`${{ steps.retry.outputs.digest || steps.build.outputs.digest }}\` |" >> $GITHUB_STEP_SUMMARY
         echo "| **Size** | ${{ steps.info.outputs.size }} |" >> $GITHUB_STEP_SUMMARY
         echo "| **Platform** | ${{ inputs.platform }} |" >> $GITHUB_STEP_SUMMARY
         echo "| **Pushed** | ${{ inputs.push }} |" >> $GITHUB_STEP_SUMMARY
