@@ -34,3 +34,13 @@ spec:
             # Public origin of the web app. The deploy action substitutes the placeholder.
             - name: AccountRecovery__WebBaseUrl
               value: "https://CRIBSTOP_DOMAIN_PLACEHOLDER"
+            # Account deletion erases data in each target. The list replaces the default, so it
+            # names property-service too. tools/infra/erasure-targets.test.js guards it.
+            - name: AccountErasure__Targets__0__Name
+              value: "property-service"
+            - name: AccountErasure__Targets__0__BaseUrl
+              value: "http://property-service-svc:3002/"
+            - name: AccountErasure__Targets__1__Name
+              value: "services-service"
+            - name: AccountErasure__Targets__1__BaseUrl
+              value: "http://services-service-svc:3004/"

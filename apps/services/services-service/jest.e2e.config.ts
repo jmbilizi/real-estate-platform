@@ -6,6 +6,7 @@ export default {
   testMatch: ['**/tests/**/*.e2e.spec.ts'],
   globalSetup: '<rootDir>/tests/support/global-setup.ts',
   globalTeardown: '<rootDir>/tests/support/global-teardown.ts',
+  setupFilesAfterEnv: ['../../../tools/node/configs/jest-loopback-supertest.js'],
   maxWorkers: 1,
   testEnvironment: 'node',
   transform: {

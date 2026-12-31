@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AGENT_NOTE_MAX_LENGTH, type AgentLeadDetail } from '@cribstop/property-contracts';
 import Button from '@/components/Button';
+import MessageThread from '@/components/MessageThread';
+import { useApp } from '@/lib/context';
 import { StatusBadge } from '@/components/staff/LeadBadges';
 import { acceptLead, fetchAgentLead, setLeadStatus } from '@/lib/api/agent-leads';
 import { StaffApiError } from '@/lib/api/staff-leads';
@@ -76,6 +78,7 @@ export default function AgentLeadDetailView({ id }: { id: string }) {
   const [note, setNote] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
   const router = useRouter();
+  const { user } = useApp();
   const loaded = useRef(false);
 
   const load = useCallback(
@@ -274,6 +277,10 @@ export default function AgentLeadDetailView({ id }: { id: string }) {
           </Link>
         </div>
       </Section>
+
+      {lead.acceptedAt !== null && user && (
+        <MessageThread side="agent" leadId={lead.id} account={user.email} />
+      )}
 
       {targets.length > 0 && (
         <Section title="Update status">
