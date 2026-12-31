@@ -1,23 +1,34 @@
 'use client';
 
-import { useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { ClipboardList } from 'lucide-react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApp } from '@/lib/context';
 import { openAuthModal } from '@/lib/auth-modal';
 import { AuthError } from '@/lib/api/account';
-import { patchHomePlan } from '@/lib/api/home-plans';
+import type { HomePlan, HomePlanCreateRequest } from '@cribstop/property-contracts';
+import {
+  addHomePlanTask,
+  createHomePlan,
+  deleteHomePlanTask,
+  patchHomePlan,
+  patchHomePlanTask,
+  PlanApiError,
+} from '@/lib/api/home-plans';
 import {
   homeLineOptions,
   homePlansOptions,
   planHomesOptions,
   planKeys,
+  planRequestsOptions,
 } from '@/lib/query/home-plans';
 import HomePlanCard, { type HomeLine, savedTitle } from '@/components/HomePlanCard';
 import { SkeletonBar, SkeletonBlock } from '@/components/Skeleton';
 import { ListingErrorState } from '@/components/listing/ListingStates';
 
+const SAVE_FAILED = 'We could not save that change. Please try again.';
+const CAP_REACHED = 'This plan holds the most added tasks. Remove one to add another.';
 const noSubscription = () => () => undefined;
 
 /** One move plan for each saved home (#1167). */
@@ -66,10 +77,12 @@ function Plans({ account }: { account: string }) {
   const client = useQueryClient();
   const plans = useQuery(homePlansOptions(account));
   const homes = useQuery(planHomesOptions(account));
-  const [failed, setFailed] = useState(false);
+  // A failed request read never blocks the page. The saved homes still start a plan.
+  const requests = useQuery(planRequestsOptions(account));
+  const [failed, setFailed] = useState<string | null>(null);
   const failure = (error: unknown) => {
     if (error instanceof AuthError) openAuthModal('login');
-    setFailed(true);
+    setFailed(error instanceof PlanApiError && error.status === 409 ? CAP_REACHED : SAVE_FAILED);
   };
   const homeLines = useQueries({
     queries: (plans.data?.items ?? []).map((item) => homeLineOptions(item.homeId)),
@@ -79,11 +92,41 @@ function Plans({ account }: { account: string }) {
     mutationFn: (v: { id: string; patch: Parameters<typeof patchHomePlan>[1] }) =>
       patchHomePlan(v.id, v.patch),
     onSuccess: () => {
-      setFailed(false);
+      setFailed(null);
       return refresh();
     },
     onError: failure,
   });
+  const start = useMutation({
+    mutationFn: (request: HomePlanCreateRequest) => createHomePlan(request),
+    onSuccess: () => {
+      setFailed(null);
+      return refresh();
+    },
+    onError: failure,
+  });
+  const task = useMutation({
+    mutationFn: (run: () => Promise<HomePlan>) => run(),
+    onSuccess: () => {
+      setFailed(null);
+      return refresh();
+    },
+    onError: failure,
+  });
+  // A second change while one saves is ignored, so a double click sends one call.
+  const taskBusy = useRef(false);
+  const runTask = async (run: () => Promise<HomePlan>) => {
+    if (taskBusy.current) return false;
+    taskBusy.current = true;
+    try {
+      await task.mutateAsync(run);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      taskBusy.current = false;
+    }
+  };
   if (plans.isPending || homes.isPending) return <PlansSkeleton />;
   if (plans.isError || homes.isError) {
     return (
@@ -96,7 +139,18 @@ function Plans({ account }: { account: string }) {
       />
     );
   }
-  const titleOf = new Map(homes.data.map((home) => [home.propertyId, savedTitle(home)]));
+  const titleOf = new Map<string, string>();
+  for (const { listing } of requests.data?.results ?? []) {
+    if (listing) {
+      titleOf.set(
+        listing.propertyId,
+        `${listing.address ? `${listing.address}, ` : ''}${listing.city}, ${listing.state}`,
+      );
+    }
+  }
+  for (const home of homes.data) titleOf.set(home.propertyId, savedTitle(home));
+  const planned = new Set(plans.data.items.map((plan) => plan.homeId));
+  const startable = [...titleOf].filter(([homeId]) => !planned.has(homeId));
   // The listing decides "no longer shown". A failed read shows the saved title and no claim.
   const lineOf = (homeId: string, index: number): HomeLine => {
     const read = homeLines[index]?.data;
@@ -108,9 +162,9 @@ function Plans({ account }: { account: string }) {
 
   return (
     <div className="space-y-6">
-      {failed && (
+      {failed !== null && (
         <p role="alert" className="rounded-lg bg-surface-alt px-4 py-3 text-sm text-ink">
-          We could not save that change. Please try again.
+          {failed}
         </p>
       )}
       {plans.data.items.length === 0 && (
@@ -120,7 +174,7 @@ function Plans({ account }: { account: string }) {
           </div>
           <h2 className="mt-4 text-lg font-semibold">No move plans yet</h2>
           <p className="mx-auto mt-1 max-w-sm text-sm text-ink-muted">
-            Your plans show here, with a stage and a move date for each.
+            Save a home or send a request, then start a plan for it here.
           </p>
           <Link href="/account/favorites" className="btn-secondary mt-5 inline-flex min-h-11">
             Go to saved homes
@@ -135,9 +189,62 @@ function Plans({ account }: { account: string }) {
             home={lineOf(item.homeId, index)}
             busy={patch.isPending}
             onPatch={(change) => patch.mutate({ id: item.id, patch: change })}
+            actions={{
+              patch: (taskId, change) => runTask(() => patchHomePlanTask(item.id, taskId, change)),
+              add: (title) => runTask(() => addHomePlanTask(item.id, { title })),
+              remove: (taskId) => runTask(() => deleteHomePlanTask(item.id, taskId)),
+            }}
           />
         ))}
       </ul>
+      {startable.length > 0 && (
+        <section aria-labelledby="start-plan">
+          <h2 id="start-plan" className="text-base font-semibold text-ink">
+            Start a plan
+          </h2>
+          <ul className="mt-2 divide-y divide-surface-border rounded-2xl border border-surface-border bg-white">
+            {startable.map(([homeId, title]) => (
+              <StartRow
+                key={homeId}
+                title={title}
+                busy={start.isPending}
+                onStart={(intent) => start.mutate({ homeId, intent })}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
+  );
+}
+
+function StartRow({
+  title,
+  busy,
+  onStart,
+}: {
+  title: string;
+  busy: boolean;
+  onStart: (intent: 'buy' | 'rent') => void;
+}) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+      <span className="min-w-0 flex-1 text-sm text-ink">{title}</span>
+      <span className="flex gap-2">
+        {(['buy', 'rent'] as const).map((intent) => (
+          <button
+            key={intent}
+            aria-disabled={busy}
+            aria-label={`Plan to ${intent}, ${title}`}
+            onClick={() => {
+              if (!busy) onStart(intent);
+            }}
+            className="btn-secondary min-h-11"
+          >
+            {`Plan to ${intent}`}
+          </button>
+        ))}
+      </span>
+    </li>
   );
 }

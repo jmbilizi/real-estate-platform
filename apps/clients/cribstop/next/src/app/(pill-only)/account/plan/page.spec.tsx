@@ -2,13 +2,31 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { HomePlan, SavedHome } from '@cribstop/property-contracts';
 import { renderWithClient } from '@/test/renderWithClient';
-import { listHomePlans, patchHomePlan } from '@/lib/api/home-plans';
+import {
+  addHomePlanTask,
+  createHomePlan,
+  deleteHomePlanTask,
+  listHomePlans,
+  patchHomePlan,
+  patchHomePlanTask,
+  PlanApiError,
+} from '@/lib/api/home-plans';
+import { getMyRequests } from '@/lib/api/requests';
 import { getHomeLine } from '@/lib/api/home-line';
 import { listAllSavedHomes } from '@/lib/api/saved-homes';
 import { openAuthModal } from '@/lib/auth-modal';
 import MovePlanPage from './page';
 
-jest.mock('@/lib/api/home-plans');
+jest.mock('@/lib/api/home-plans', () => ({
+  ...jest.requireActual('@/lib/api/home-plans'),
+  listHomePlans: jest.fn(),
+  createHomePlan: jest.fn(),
+  patchHomePlan: jest.fn(),
+  addHomePlanTask: jest.fn(),
+  patchHomePlanTask: jest.fn(),
+  deleteHomePlanTask: jest.fn(),
+}));
+jest.mock('@/lib/api/requests', () => ({ getMyRequests: jest.fn() }));
 jest.mock('@/lib/api/home-line', () => ({ getHomeLine: jest.fn() }));
 jest.mock('@/lib/api/saved-homes', () => ({ listAllSavedHomes: jest.fn() }));
 jest.mock('@/lib/auth-modal', () => ({ openAuthModal: jest.fn() }));
@@ -73,11 +91,14 @@ const aPlan = (homeId: string, over: Partial<HomePlan> = {}): HomePlan => ({
 const plansRead = listHomePlans as jest.Mock;
 const homesRead = listAllSavedHomes as jest.Mock;
 const lineRead = getHomeLine as jest.Mock;
+const requestsRead = getMyRequests as jest.Mock;
+const HOME_R = '0190a000-0000-7000-8000-0000000000a5';
 
 beforeEach(() => {
   mockUser = { email: 'a@b.co' };
   jest.resetAllMocks();
   lineRead.mockResolvedValue({ state: 'shown', title: '12 Oak St, Bowie, MD 20715' });
+  requestsRead.mockResolvedValue({ results: [] });
 });
 
 describe('MovePlanPage', () => {
@@ -108,7 +129,7 @@ describe('MovePlanPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent("couldn't load your move plans");
     plansRead.mockResolvedValue({ items: [aPlan(HOME_A)] });
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText(/12 Oak St/)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /12 Oak St/ })).toBeInTheDocument();
   });
 
   it('says "no longer shown" only when the listing read says the home is gone', async () => {
@@ -222,5 +243,160 @@ describe('MovePlanPage', () => {
     renderWithClient(<MovePlanPage />);
     await userEvent.selectOptions(await screen.findByLabelText(/^Stage/), 'moving');
     expect(await screen.findByRole('alert')).toHaveTextContent('could not save');
+  });
+
+  it('starts a plan from a saved home that has none', async () => {
+    plansRead.mockResolvedValue({ items: [aPlan(HOME_A)] });
+    homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St'), aHome(HOME_B, '9 Elm Ave')]);
+    (createHomePlan as jest.Mock).mockResolvedValue(aPlan(HOME_B));
+    renderWithClient(<MovePlanPage />);
+    const section = await screen.findByRole('region', { name: 'Start a plan' });
+    expect(section).not.toHaveTextContent('12 Oak St');
+    await userEvent.click(within(section).getByRole('button', { name: /^Plan to rent/ }));
+    expect(createHomePlan).toHaveBeenCalledWith({ homeId: HOME_B, intent: 'rent' });
+  });
+
+  it('starts a plan from a request, and not twice for one home', async () => {
+    plansRead.mockResolvedValue({ items: [] });
+    homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St')]);
+    requestsRead.mockResolvedValue({
+      results: [
+        { listing: { propertyId: HOME_R, address: '5 Pine Rd', city: 'Laurel', state: 'MD' } },
+        { listing: { propertyId: HOME_A, address: '12 Oak St', city: 'Bowie', state: 'MD' } },
+        { listing: null },
+      ],
+    });
+    (createHomePlan as jest.Mock).mockResolvedValue(aPlan(HOME_R));
+    renderWithClient(<MovePlanPage />);
+    const section = await screen.findByRole('region', { name: 'Start a plan' });
+    expect(within(section).getAllByRole('listitem')).toHaveLength(2);
+    const row = within(section).getByText('5 Pine Rd, Laurel, MD').closest('li') as HTMLElement;
+    await userEvent.click(within(row).getByRole('button', { name: /^Plan to buy/ }));
+    expect(createHomePlan).toHaveBeenCalledWith({ homeId: HOME_R, intent: 'buy' });
+  });
+
+  describe('tasks', () => {
+    const task = (id: string, over: Partial<HomePlan['tasks'][number]> = {}) => ({
+      id,
+      kind: 'template' as const,
+      stage: 'looking' as const,
+      title: `Task ${id}`,
+      detail: null,
+      sourceUrl: null,
+      serviceSlug: null,
+      done: false,
+      hidden: false,
+      ...over,
+    });
+    const planWith = (tasks: HomePlan['tasks']) => aPlan(HOME_A, { tasks });
+    const open = async () => {
+      homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St')]);
+      renderWithClient(<MovePlanPage />);
+      await userEvent.click(await screen.findByText('Tasks'));
+    };
+
+    it('counts after a check and then a hide, over the tasks that are not hidden', async () => {
+      plansRead
+        .mockResolvedValueOnce({ items: [planWith([task('a'), task('b')])] })
+        .mockResolvedValueOnce({ items: [planWith([task('a', { done: true }), task('b')])] })
+        .mockResolvedValue({
+          items: [planWith([task('a', { done: true, hidden: true }), task('b')])],
+        });
+      (patchHomePlanTask as jest.Mock).mockResolvedValue(aPlan(HOME_A));
+      await open();
+      expect(screen.getByText('0 of 2 tasks done')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Task a' }));
+      expect(await screen.findByText('1 of 2 tasks done')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: /^Hide: Task a/ }));
+      expect(await screen.findByText('0 of 1 task done')).toBeInTheDocument();
+      expect(patchHomePlanTask).toHaveBeenLastCalledWith(aPlan(HOME_A).id, 'a', { hidden: true });
+    });
+
+    it('shows a hidden task again', async () => {
+      plansRead.mockResolvedValue({ items: [planWith([task('a', { hidden: true })])] });
+      (patchHomePlanTask as jest.Mock).mockResolvedValue(aPlan(HOME_A));
+      await open();
+      await userEvent.click(screen.getByRole('button', { name: 'Show hidden tasks (1)' }));
+      await userEvent.click(screen.getByRole('button', { name: /^Show again: Task a/ }));
+      expect(patchHomePlanTask).toHaveBeenCalledWith(aPlan(HOME_A).id, 'a', { hidden: false });
+    });
+
+    it('keeps focus on the checkbox, and sends one call for a double click', async () => {
+      plansRead.mockResolvedValue({ items: [planWith([task('a')])] });
+      let finish: (plan: HomePlan) => void = () => undefined;
+      (patchHomePlanTask as jest.Mock).mockReturnValue(new Promise((r) => (finish = r)));
+      await open();
+      const box = screen.getByRole('checkbox', { name: 'Task a' });
+      await userEvent.dblClick(box);
+      expect(box).toHaveFocus();
+      expect(patchHomePlanTask).toHaveBeenCalledTimes(1);
+      finish(aPlan(HOME_A));
+    });
+
+    it('moves focus to the next task after a hide, and to Tasks after the last one', async () => {
+      const both = planWith([task('a'), task('b')]);
+      plansRead
+        .mockResolvedValueOnce({ items: [both] })
+        .mockResolvedValueOnce({ items: [planWith([task('b')])] })
+        .mockResolvedValue({ items: [planWith([])] });
+      (patchHomePlanTask as jest.Mock).mockResolvedValue(aPlan(HOME_A));
+      await open();
+      await userEvent.click(screen.getByRole('button', { name: /^Hide: Task a/ }));
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Task b' })).toHaveFocus());
+      await userEvent.click(screen.getByRole('button', { name: /^Hide: Task b/ }));
+      await waitFor(() => expect(screen.getByText('Tasks')).toHaveFocus());
+    });
+
+    it('removes an added task, and gives a template task no remove button', async () => {
+      plansRead.mockResolvedValue({
+        items: [planWith([task('a'), task('u1', { kind: 'custom', title: 'Pack books' })])],
+      });
+      (deleteHomePlanTask as jest.Mock).mockResolvedValue(aPlan(HOME_A));
+      await open();
+      expect(screen.queryByRole('button', { name: /^Remove: Task a/ })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: /^Remove: Pack books/ }));
+      expect(deleteHomePlanTask).toHaveBeenCalledWith(aPlan(HOME_A).id, 'u1');
+    });
+
+    it('clears the add field after a success only', async () => {
+      plansRead.mockResolvedValue({ items: [planWith([task('a')])] });
+      (addHomePlanTask as jest.Mock)
+        .mockRejectedValueOnce(new Error('down'))
+        .mockRejectedValueOnce(new PlanApiError(409))
+        .mockResolvedValue(aPlan(HOME_A));
+      await open();
+      const field = screen.getByLabelText(/^Add a task/);
+      const add = screen.getByRole('button', { name: /^Add task/ });
+      await userEvent.type(field, 'Call the utility');
+      await userEvent.click(add);
+      expect(await screen.findByRole('alert')).toHaveTextContent('could not save');
+      expect(field).toHaveValue('Call the utility');
+      expect(add).toHaveFocus();
+      await userEvent.click(add);
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('most added tasks'));
+      expect(field).toHaveValue('Call the utility');
+      await userEvent.click(add);
+      await waitFor(() => expect(field).toHaveValue(''));
+      expect(field).toHaveFocus();
+      expect(addHomePlanTask).toHaveBeenLastCalledWith(aPlan(HOME_A).id, {
+        title: 'Call the utility',
+      });
+    });
+
+    it('shows an official source only as an https link, outside the checkbox label', async () => {
+      plansRead.mockResolvedValue({
+        items: [
+          planWith([
+            task('a', { sourceUrl: 'https://example.gov/a' }),
+            task('b', { sourceUrl: 'javascript:alert(1)' }),
+          ]),
+        ],
+      });
+      await open();
+      const links = screen.getAllByRole('link', { name: 'Official source' });
+      expect(links).toHaveLength(1);
+      expect(links[0]).toHaveAttribute('href', 'https://example.gov/a');
+      expect(screen.getByRole('checkbox', { name: 'Task a' })).toBeInTheDocument();
+    });
   });
 });

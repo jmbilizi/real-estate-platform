@@ -58,10 +58,12 @@ export async function relayPlans(
 
 const NOT_FOUND = { error: { code: 'not_found', message: 'Plan not found.' } };
 
+export const planNotFound = () => NextResponse.json(NOT_FOUND, { status: 404, headers: NO_STORE });
+
 /** A malformed id answers 404, so no odd path reaches the gateway. A task id is a slug or a UUID. */
 export function badPlanId(planId: string, taskId?: string): NextResponse | null {
   const ok =
     idSchema.safeParse(planId).success &&
     (taskId === undefined || /^[A-Za-z0-9_-]{1,64}$/.test(taskId));
-  return ok ? null : NextResponse.json(NOT_FOUND, { status: 404, headers: NO_STORE });
+  return ok ? null : planNotFound();
 }
