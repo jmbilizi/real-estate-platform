@@ -48,6 +48,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/clients/cribstop/next/package.json ./apps/clients/cribstop/next/
 COPY libs/property-contracts/package.json ./libs/property-contracts/
 COPY libs/gateway-contracts/package.json ./libs/gateway-contracts/
+COPY libs/services-contracts/package.json ./libs/services-contracts/
 # Root package.json's "preinstall" hook requires this script — pnpm runs
 # lifecycle scripts for the root project too, even inside a container build.
 COPY tools/node/scripts/ensure-pnpm.js ./tools/node/scripts/ensure-pnpm.js
@@ -64,6 +65,7 @@ COPY --from=deps /app/apps/clients/cribstop/next/node_modules ./apps/clients/cri
 # Without this, `next build` fails with "Cannot find module 'zod'" from a directory that exists.
 COPY --from=deps /app/libs/property-contracts/node_modules ./libs/property-contracts/node_modules
 COPY --from=deps /app/libs/gateway-contracts/node_modules ./libs/gateway-contracts/node_modules
+COPY --from=deps /app/libs/services-contracts/node_modules ./libs/services-contracts/node_modules
 # Copy corepack's downloaded pnpm binary so the builder stage needs no network access.
 # Without this, corepack asks npmjs.org for pnpm/latest and fails behind a corporate proxy.
 COPY --from=deps /root/.cache/node/corepack /root/.cache/node/corepack
@@ -76,6 +78,7 @@ COPY apps/clients/cribstop/next ./apps/clients/cribstop/next
 # src/, and `next build` type-checks it.
 COPY libs/property-contracts ./libs/property-contracts
 COPY libs/gateway-contracts ./libs/gateway-contracts
+COPY libs/services-contracts ./libs/services-contracts
 
 ENV NEXT_TELEMETRY_DISABLED=1
 # Always enable standalone output in container builds

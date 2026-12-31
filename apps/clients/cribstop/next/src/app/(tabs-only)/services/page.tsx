@@ -1,57 +1,15 @@
 'use client';
 
-import type { LucideIcon } from 'lucide-react';
-import {
-  Calculator,
-  Check,
-  ClipboardCheck,
-  Hammer,
-  Home,
-  Truck,
-  UserRound,
-  Wrench,
-} from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Check, Home } from 'lucide-react';
+import type { PublicCategory } from '@services/contracts';
 import { BRAND } from '@/lib/brand';
+import { serviceCategoriesOptions } from '@/lib/query/services';
+import ServiceCategoryIcon from '@/components/ServiceCategoryIcon';
 import { useWaitlist } from '@/lib/useWaitlist';
 import type { WaitlistInterest } from '@/lib/api/waitlist';
 
 const PILLAR = BRAND.pillars.services;
-
-// Plain descriptions of what the product will do. No counts, ratings, names, fees or referral
-// terms: no provider network exists yet, and RESPA bars fee claims about settlement services.
-// The order follows the life cycle of buying or renting a home. Keep it.
-const WILL_INCLUDE: { icon: LucideIcon; title: string; body: string }[] = [
-  {
-    icon: UserRound,
-    title: 'Agents',
-    body: 'Find an agent for buying, selling or renting a home.',
-  },
-  {
-    icon: Calculator,
-    title: 'Lending',
-    body: 'Find lenders and mortgage brokers.',
-  },
-  {
-    icon: ClipboardCheck,
-    title: 'Home inspection',
-    body: 'Find inspectors for the home you plan to buy or sell.',
-  },
-  {
-    icon: Truck,
-    title: 'Moving',
-    body: 'Find movers and storage for a local or long-distance move.',
-  },
-  {
-    icon: Hammer,
-    title: 'Renovation',
-    body: 'Find contractors for repairs, remodels and yard work.',
-  },
-  {
-    icon: Wrench,
-    title: 'Home maintenance',
-    body: 'Find help for roofing, heating and cooling, plumbing and similar jobs.',
-  },
-];
 
 type Waitlist = ReturnType<typeof useWaitlist>;
 
@@ -93,6 +51,67 @@ function WaitlistButton({
   );
 }
 
+function CategoryCard({ category }: { category: PublicCategory }) {
+  return (
+    <li className="rounded-lg border border-surface-border bg-white p-5">
+      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-50 text-brand">
+        <ServiceCategoryIcon name={category.icon} className="h-5 w-5" />
+      </span>
+      <h3 className="mt-4 text-base font-semibold text-ink">{category.name}</h3>
+      <p className="mt-1 text-sm text-ink-muted">{category.summary}</p>
+      {category.children.length > 0 && (
+        <p className="mt-3 text-xs text-ink-muted">
+          {category.children.map((child) => child.name).join(', ')}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function CategoryList() {
+  const categories = useQuery(serviceCategoriesOptions());
+
+  if (categories.isPending) {
+    return (
+      <div role="status" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <span className="sr-only">Loading the kinds of work</span>
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="h-36 animate-pulse rounded-lg bg-surface-soft" />
+        ))}
+      </div>
+    );
+  }
+  if (categories.isError) {
+    return (
+      <div role="alert" className="mx-auto max-w-md text-center">
+        <p className="text-base font-semibold text-ink">We could not load the kinds of work</p>
+        <p className="mt-1 text-sm text-ink-muted">Check your connection and try again.</p>
+        <button
+          type="button"
+          className="btn-secondary mt-4 min-h-11"
+          onClick={() => categories.refetch()}
+        >
+          Try again
+        </button>
+      </div>
+    );
+  }
+  if (categories.data.length === 0) {
+    return (
+      <p className="text-center text-sm text-ink-muted">
+        No kinds of work are listed yet. Join the waitlist below to hear when {PILLAR} opens.
+      </p>
+    );
+  }
+  return (
+    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {categories.data.map((category) => (
+        <CategoryCard key={category.id} category={category} />
+      ))}
+    </ul>
+  );
+}
+
 export default function ServicesPage() {
   // One hook instance: one session read and one list fetch for both buttons.
   const waitlist = useWaitlist();
@@ -109,25 +128,20 @@ export default function ServicesPage() {
             {BRAND.siteName} {PILLAR} is coming.
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-lg text-ink-muted">
-            Soon you can find the professionals who help with a home, from the first showing to the
-            last repair. {PILLAR} is not open yet.
+            These are the kinds of home work that professionals will list on {PILLAR}. {PILLAR} is
+            not open yet. No professionals are listed, and you cannot book or send a request today.
           </p>
         </div>
       </section>
 
-      <section className="page-gutter mx-auto max-w-6xl py-10 sm:py-14">
-        <h2 className="sr-only">What {PILLAR} will include</h2>
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {WILL_INCLUDE.map(({ icon: Icon, title, body }) => (
-            <li key={title} className="rounded-lg border border-surface-border bg-white p-5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-50 text-brand">
-                <Icon className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <h3 className="mt-4 text-base font-semibold text-ink">{title}</h3>
-              <p className="mt-1 text-sm text-ink-muted">{body}</p>
-            </li>
-          ))}
-        </ul>
+      <section
+        aria-labelledby="services-categories-heading"
+        className="page-gutter mx-auto max-w-6xl py-10 sm:py-14"
+      >
+        <h2 id="services-categories-heading" className="sr-only">
+          Kinds of work
+        </h2>
+        <CategoryList />
       </section>
 
       <section
