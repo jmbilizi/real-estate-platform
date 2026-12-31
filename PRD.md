@@ -49,6 +49,11 @@ participatory rights + license agreement per MLS), so expansion is a per-MLS onb
 Licensure claims in consumer-facing copy remain limited to states where the brokerage is actually
 licensed (Section 6.1).
 
+**MVP scope.** The first release has all three products: Homes, Services and Connect (stakeholder
+ruling, 2026-12-29). It replaces the plan to ship Services and Connect as a waitlist only. Services
+and Connect are planned, built and undone apart. Order of work: `docs/services-marketplace.md` and
+`docs/connect-community.md`.
+
 ### 1.1 Business Model
 
 - **Homes** monetizes through brokerage representation: buyer/seller/renter leads route to **Real
@@ -124,6 +129,18 @@ Monitoring (External - Secured):
 | Observability        | Jaeger 1.76.0 all-in-one with BadgerDB persistence, externally accessible via Ingress with BCrypt auth, TLS termination, and security headers for production-grade monitoring                                                                                                                          |
 | Shared Libraries     | TypeScript across frontend/backend using Nx for shared models and utilities                                                                                                                                                                                                                            |
 
+The table above is the target. `infra/deploy-control.yaml` says which service runs in which
+environment.
+
+`services-service` uses the schema `services` and `social-service` uses the schema `connect`, both
+in the database `messaging_db`. They share no code and no schema. Their gateway prefixes are
+`/services/*` and `/connect/*`. The first page that calls a service adds its route.
+
+**Business lists are rows, not code (stakeholder ruling, 2026-12-30).** The service that owns a list
+stores it, and clients read it from the API. Service categories, Connect groups, post topics and
+move plan tasks follow this rule. A migration gives only the first rows. A client page is built
+after its API runs on dev.
+
 ### 2.3 Asynchronous Eventing Backbone — Redis Pub/Sub vs. Redis Streams
 
 To avoid running a second broker, the platform uses **Redis for both** real-time and durable
@@ -167,7 +184,7 @@ dead-lettering/backpressure become necessary.
   `property.claim.rejected` / `property.claim.expired` drive claim lifecycle and notifications
   (Sections 3.2 and 13).
 - **Media pipeline:** `media.uploaded` → async thumbnailing/transcoding/virus-scan workers, emitting
-  `media.processed` (Section 9).
+  `media.processed`. A later step: the first version uses no event (Section 9).
 - **Services marketplace:** `service.request.created` / `service.booking.confirmed` /
   `service.quote.received` / `service.provider.approved` / `service.provider.rejected` drive
   provider/consumer notifications, directory visibility, and status updates (Sections 5.2 and 5.4).
@@ -379,6 +396,9 @@ The core marketplace for buying, selling, and renting.
 A marketplace/directory of trusted professionals for every home, home-transaction, everyday
 homeownership, and real-estate-career need — see Section 5.
 
+The model is Airbnb Services: a provider publishes a service, and a service has offerings with
+prices. The categories come from the API (Section 5.8).
+
 ### 4.3 Connect tab
 
 The community layer where everyone in a real estate transaction, service, or career — consumers,
@@ -390,7 +410,8 @@ professionals, aspiring professionals, and landlords — connects and stays info
 - Professional & topic groups (e.g., career mentorship, cross-market industry discussion) — a scope
   parallel to neighborhood groups, open to any role but aimed at professionals and aspiring
   professionals (Section 5.1).
-- Gated preview (sign-up required to view/participate) with waitlist capture.
+- Gated preview (sign-up required to view/participate). The waitlist button stays only while posting
+  is closed.
 - Backed by the Social Media service (Section 8) with neighborhood- and professional/topic-scoped
   visibility.
 - Cross-tab integration with Homes and Services: see Section 4.6.
@@ -441,8 +462,8 @@ connects consumers with vetted professionals, and a directory where those profes
 rich, reviewable profiles. Where Airbnb lets guests browse and book a chef or photographer, Cribstop
 lets buyers, sellers, renters, homeowners, and aspiring professionals discover, request, and (where
 applicable) book the professionals they need at every stage of the home journey — from transaction
-through everyday ownership to building a real estate career — all inside the same account,
-messaging, and review system used for Homes.
+through everyday ownership to building a real estate career — all inside the same account and review
+system used for Homes.
 
 ### 5.1 Service categories & engagement models
 
@@ -477,9 +498,12 @@ supported market — DMV first) and routes to the appropriate model above.
    enter from a listing ("Book an inspection for this home"), from Connect (e.g., a
    Professional/Topic group), or — for non-transacting homeowners — from a
    maintenance/insurance/tax-appeal reminder.
-2. **Browse providers** — Ranked list/grid of provider cards: photo, name, category/specialty,
-   rating & review count, price range or "Free consultation," service area, and a **Verified**
-   badge. Filters: category, price, rating, availability, service area, language, specialty.
+2. **Browse services** — List/grid of service cards in a daily rotation. The order is the same for
+   every visitor on one day, and nobody can pay for a place in it. A paid placement stands apart and
+   always shows "Sponsored" or "Featured" (Section 5.10). A card has: photo, service, provider name,
+   category/specialty, rating & review count, price range or "Free consultation," service area, and
+   a **Verified** badge. Filters: category, price, rating, availability, service area, language,
+   specialty.
 3. **View provider profile** — Full profile (see 5.3) with services/packages, credentials,
    portfolio, reviews, and typical response time.
 4. **Request / Book** — Flow depends on the engagement model:
@@ -492,8 +516,8 @@ supported market — DMV first) and routes to the appropriate model above.
    - **Mentorship & guidance:** browse licensing/education requirements and mentor availability for
      a category → request mentorship or a "shadow a pro" session → mentor accepts and schedules → no
      payment required.
-5. **Communicate** — All follow-up happens in in-app messaging (Section 7), keeping a record tied to
-   the request.
+5. **Communicate** — All follow-up happens in in-app messages on the request. `services-service`
+   owns them (Section 7), so the record stays with the request.
 6. **Fulfillment** — Appointment reminders, status (Requested → Confirmed → Completed), and
    rescheduling/cancellation per provider policy.
 7. **Review** — After completion, a two-way review prompt (consumer rates provider; provider may
@@ -574,8 +598,8 @@ Each provider profile (mirroring an Airbnb host/service listing) includes:
 - **For non-transacting homeowners:** Home Maintenance & Repair, Home Insurance & Refinancing, and
   Property Tax Appeal & Valuation are discoverable directly from the Services tab and via periodic
   re-engagement notifications — not gated behind an active listing or transaction.
-- **Shared systems:** Account (identity/roles), Messaging (all provider–consumer chat), and the
-  media store (portfolios) are reused — not rebuilt.
+- **Shared systems:** Account (identity/roles) and the media store (portfolios) are reused — not
+  rebuilt. Messages on a service request belong to `services-service` (Section 7).
 
 See Section 4.6 for the full cross-tab value-loop matrix, including the Services → Homes and
 Services → Connect directions not covered above.
@@ -701,6 +725,14 @@ Exact pricing and packaging per category to be specified.
 
 ## 7. Messaging System Design
 
+This section is the target design of a messaging service. The messages of a request belong to the
+service that owns the request:
+
+- **Homes:** the messages between a buyer and an agent on a lead belong to `property-service`.
+- **Services:** the messages on a service request belong to `services-service`.
+
+The messaging service comes later. It holds the chats that belong to no request.
+
 ### 7.1 Data Model
 
 All keys as UUIDs for scale.
@@ -756,7 +788,7 @@ differentiated by scope and role. Data model and order of work: `docs/connect-co
   neighborhood-level badge on posts and group membership — never the street address. Verification is
   optional and applied uniformly; unverified users can still participate.
 - **Gated preview:** unauthenticated users see a blurred preview; sign-up is required to view or
-  participate, with waitlist capture pre-launch.
+  participate. The waitlist button stays while posting is closed, and goes away when posting opens.
 - **Media & real-time:** attachments via the centralized S3 store; real-time update streams via
   Redis Pub/Sub to connected clients; search over people, topics, neighborhoods, and groups (Section
   12).
@@ -773,6 +805,10 @@ differentiated by scope and role. Data model and order of work: `docs/connect-co
 - Enforced security with IAM roles, encryption, and transient access links.
 - **Async processing:** a `media.uploaded` event on the **Redis Streams** event bus triggers
   thumbnailing/transcoding/virus-scan workers that emit `media.processed` when ready (Section 2.3).
+
+**The first version has no virus scan.** `media-service` will decode each image, store new copies
+with no metadata, GPS included, serve only the copies and delete the original. The scan and the
+events above are a later step.
 
 ---
 
@@ -980,8 +1016,8 @@ flag once approved (Section 5.4).
 
 **Connect**
 
-- Post engagement with **>30% of active users**; group participation; waitlist → active conversion;
-  Professional/Topic group participation and mentorship-request fulfillment rate.
+- Post engagement with **>30% of active users**; group participation; Professional/Topic group
+  participation and mentorship-request fulfillment rate.
 
 **Messaging reliability**
 

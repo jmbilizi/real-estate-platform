@@ -100,8 +100,12 @@ Instant booking follows slice 6, when providers keep their calendars true.
 
 1. **File storage.** Photos need an object storage account. PRD 9 names AWS S3.
 2. **Payment provider.** Needed at slice 10 only.
-3. **List order.** Without reviews there is no honest ranking. Proposal: a daily order that nobody
-   can buy, until enough services have reviews. A paid place always shows "Sponsored" (PRD 5.10).
+
+## Settled decisions
+
+- **List order (#1080).** Without reviews there is no honest ranking. The list has a daily order
+  that nobody can buy, until enough services have reviews. A paid place always shows "Sponsored"
+  (PRD 5.10).
 
 ## Sources
 
