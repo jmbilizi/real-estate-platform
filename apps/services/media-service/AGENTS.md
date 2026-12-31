@@ -18,6 +18,12 @@ its clean-up step and #1220 and the gateway ticket land.
 - The check decodes with sharp (`MEDIA_MAX_PIXELS`, default 24 million, refuses a larger image
   before the decode). One check runs at a time. Copies are WebP at 320, 800 and 1600 px with no
   metadata. Only copies are served. The upload is deleted after the check.
+- **Delete the object, then the row.** The row holds the storage key. `sweepDeleting` retries three
+  times and leaves the row `deleting` when storage fails. The next sweep, or a repeat erasure call,
+  finishes it. The erasure route answers 503 while a file remains, so account-service retries.
+- The timer (`startCleanup`) queues uploads older than `MEDIA_UNFINISHED_UPLOAD_SECONDS` (24 h) and
+  rejected files older than `MEDIA_REJECTED_RETENTION_SECONDS` (1 h).
+  `MEDIA_CLEANUP_INTERVAL_SECONDS` sets the period.
 - A virus scan, when added, goes in `src/checks/scan.ts`. PRD 9 asks for one. The first version has
   none.
 - `GET /media/:id/:size` is the media address. It redirects a `ready` file to a link of 60 seconds.

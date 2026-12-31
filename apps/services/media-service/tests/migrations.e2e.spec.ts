@@ -2,6 +2,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { eraseAccount } from '../src/account-erasure/erase-account';
 import { createPool } from '../src/shared/db';
+import { stubStorage } from './support/stub-storage';
 
 /** Runs the real entry point against the database that MEDIA_DB_* names. */
 const migrate = (...args: string[]): string =>
@@ -43,14 +44,12 @@ describe('migrations', () => {
       await insert('some_new_pillar_purpose', `e2e/${owner}/b`);
       await expect(insert('Bad Purpose', `e2e/${owner}/c`)).rejects.toThrow();
 
-      expect(await eraseAccount(pool, owner)).toBe(2);
-      expect(await eraseAccount(pool, owner)).toBe(0);
-      const { rows } = await pool.query(
-        'SELECT state, storage_key FROM media.media_files WHERE owner_account_id = $1',
-        [owner],
-      );
-      expect(rows).toHaveLength(2);
-      expect(rows.map((row) => (row as { state: string }).state)).toEqual(['deleting', 'deleting']);
+      const erased = await eraseAccount({ pool, storage: stubStorage() }, owner);
+      expect(erased).toEqual({ deleted: 2, failed: 0 });
+      expect(
+        (await pool.query('SELECT 1 FROM media.media_files WHERE owner_account_id = $1', [owner]))
+          .rows,
+      ).toEqual([]);
     } finally {
       await pool.query('DELETE FROM media.media_files WHERE owner_account_id = $1', [owner]);
     }

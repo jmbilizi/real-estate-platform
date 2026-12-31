@@ -1,15 +1,18 @@
 import { Router } from 'express';
-import { errorBody } from '@media/contracts';
+import { errorBody, STORAGE_UNAVAILABLE_BODY } from '@media/contracts';
 import { ACCOUNT_ID_PATTERN } from '../shared/account-id';
 import type { Queryable } from '../shared/db';
 import { asyncRoute } from '../shared/error-boundary';
 import { requireInternalKey } from '../shared/internal-key';
+import type { Storage } from '../storage/storage';
 import { eraseAccount } from './erase-account';
 
 const BAD_ID_BODY = errorBody('invalid_request', 'accountId is not a UUID.');
 
 export interface AccountErasureDeps {
   pool: Queryable;
+  /** Null when no storage is configured. */
+  storage: Storage | null;
   /** Defaults to reading `ACCOUNT_SERVICE_INTERNAL_KEY` per request. */
   internalKey?: () => string | undefined;
 }
@@ -31,7 +34,10 @@ export function createAccountErasureRouter(deps: AccountErasureDeps): Router {
       if (!ACCOUNT_ID_PATTERN.test(accountId)) {
         return res.status(400).json(BAD_ID_BODY);
       }
-      return res.status(200).json({ media: await eraseAccount(deps.pool, accountId) });
+      const { deleted, failed } = await eraseAccount(deps, accountId);
+      // 503 tells account-service that stored files remain, so it must call again.
+      if (failed > 0) return res.status(503).json(STORAGE_UNAVAILABLE_BODY);
+      return res.status(200).json({ media: deleted });
     }),
   );
 
