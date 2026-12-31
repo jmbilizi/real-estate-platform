@@ -373,17 +373,22 @@ describe('HomePageContent', () => {
       window.localStorage.setItem('recentSearches', JSON.stringify([entry]));
     }
 
+    /** The heading can show before the target is known, so wait for the source. */
+    const expectNearYouFrom = (source: string) =>
+      waitFor(() =>
+        expect(screen.getByText('Homes for sale near you').closest('section')).toHaveAttribute(
+          'data-target-source',
+          source,
+        ),
+      );
+
     it('uses the last search for "near you", not the IP region', async () => {
       mockRegionFetch({ city: 'Ashburn', state: 'VA' });
       storeSearch({ ...rockville, listingType: 'sale', searchedAt: Date.now() });
 
       renderWithClient(<HomePageContent />);
 
-      await screen.findByText('Homes for sale near you');
-      expect(screen.getByText('Homes for sale near you').closest('section')).toHaveAttribute(
-        'data-target-source',
-        'last-search',
-      );
+      await expectNearYouFrom('last-search');
       expect(mockedSearchListings).toHaveBeenCalledWith(
         expect.objectContaining({ listingType: 'sale', city: 'Rockville', state: 'MD' }),
         expect.anything(),
@@ -400,11 +405,7 @@ describe('HomePageContent', () => {
 
       renderWithClient(<HomePageContent />);
 
-      await screen.findByText('Homes for sale near you');
-      expect(screen.getByText('Homes for sale near you').closest('section')).toHaveAttribute(
-        'data-target-source',
-        'ip',
-      );
+      await expectNearYouFrom('ip');
       expect(mockedSearchListings).not.toHaveBeenCalledWith(
         expect.objectContaining({ city: 'Rockville' }),
         expect.anything(),
@@ -458,11 +459,7 @@ describe('HomePageContent', () => {
       try {
         renderWithClient(<HomePageContent />);
 
-        await screen.findByText('Homes for sale near you');
-        expect(screen.getByText('Homes for sale near you').closest('section')).toHaveAttribute(
-          'data-target-source',
-          'geolocation',
-        );
+        await expectNearYouFrom('geolocation');
         await waitFor(() =>
           expect(mockedSearchListings).toHaveBeenCalledWith(
             expect.objectContaining({ listingType: 'sale', city: 'Baltimore', state: 'MD' }),
