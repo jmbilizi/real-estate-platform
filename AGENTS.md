@@ -1780,9 +1780,9 @@ project — Projects v2 permissions for a user-owned board are granted per-user,
   read-only context. **Milestone descriptions are also the durable release-direction record**: the
   first line of every open milestone description is a release marker — `Release: MVP` (first-release
   gating) or `Release: post-MVP` — and the set of `Release: MVP` epics is the current first-release
-  scope (stakeholder ruling 2026-08-17: Homes-first MVP; Services/Connect as waitlist/gated
-  preview). The product owner reads these before re-deriving direction and records scope/sequencing
-  rulings by updating the description, never only in a session report.
+  scope (stakeholder ruling 2026-12-29: Homes, Services and Connect are all in the MVP). The product
+  owner reads these before re-deriving direction and records scope/sequencing rulings by updating
+  the description, never only in a session report.
 - **Small PRs that are easy to undo** (stakeholder ruling 2026-12-29, #1114):
   - One PR holds one user-visible feature or one API slice. Stay below 500 lines of code. Tests,
     docs and generated files do not count. `pnpm run gh:pr:review -- classify` prints the size.
