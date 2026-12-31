@@ -3,6 +3,8 @@ import { NOT_FOUND_BODY } from '@social/contracts';
 import { createAccountErasureRouter } from './account-erasure/routes';
 import { createGroupsRouter } from './groups/routes';
 import { createGroupsStore, type GroupsStore } from './groups/store';
+import { createTopicsRouter } from './topics/routes';
+import { createTopicsStore, type TopicsStore } from './topics/store';
 import { createMembersRouter } from './members/routes';
 import { createMembersStore, type MembersStore } from './members/store';
 import { toOpenApiDocument } from './openapi/openapi';
@@ -27,6 +29,7 @@ export interface CreateAppOptions {
   places?: PlaceDirectory;
   membersStore?: MembersStore;
   groupsStore?: GroupsStore;
+  topicsStore?: TopicsStore;
 }
 
 const OPEN_API_DOCUMENT = toOpenApiDocument();
@@ -74,12 +77,15 @@ export function createApp(options: CreateAppOptions): Express {
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
 
   const groupsStore = options.groupsStore ?? createGroupsStore(pool);
-  app.use(createGroupsRouter({ store: groupsStore }));
+  const topicsStore = options.topicsStore ?? createTopicsStore(pool);
+  const places = options.places ?? placeDirectoryFromEnv();
+  app.use(createGroupsRouter({ store: groupsStore, topics: topicsStore, places }));
+  app.use(createTopicsRouter({ store: topicsStore }));
   app.use(
     createMembersRouter({
       store: options.membersStore ?? createMembersStore(pool),
       groups: groupsStore,
-      places: options.places ?? placeDirectoryFromEnv(),
+      places,
       introspection: options.introspection ?? introspectionClientFromEnv(),
       contacts: options.contacts ?? contactsClientFromEnv(),
     }),
