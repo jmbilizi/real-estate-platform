@@ -8,11 +8,19 @@
  * The schema is `connect`. The `pgmigrations` table is in that schema.
  */
 
+const { createHash } = require('node:crypto');
 const path = require('node:path');
 const { Client } = require('pg');
 
 const SCHEMA = 'connect';
 const MIGRATIONS_TABLE = 'pgmigrations';
+
+// node-pg-migrate locks one fixed key by default, so two services that migrate one database wait
+// on each other, or one skips. This key comes from the schema and the table name.
+const LOCK_ID = createHash('sha256')
+  .update(`${SCHEMA}.${MIGRATIONS_TABLE}`)
+  .digest()
+  .readInt32BE(0);
 
 // Same policy as account-service MigrateWithRetryAsync and property-service migrate.js.
 const MAX_ATTEMPTS = 12;
@@ -63,6 +71,7 @@ async function run(connection, direction) {
     createSchema: true,
     migrationsTable: MIGRATIONS_TABLE,
     // Replicas start together. The second one waits, then finds nothing to run.
+    lockValue: LOCK_ID,
     advisoryLockMode: 'wait',
   });
 }
@@ -114,7 +123,14 @@ async function main([direction = 'up'] = []) {
   }
 }
 
-module.exports = { MAX_ATTEMPTS, connectionConfig, isTransientStartupFailure, main, withRetry };
+module.exports = {
+  LOCK_ID,
+  MAX_ATTEMPTS,
+  connectionConfig,
+  isTransientStartupFailure,
+  main,
+  withRetry,
+};
 
 if (require.main === module) {
   main(process.argv.slice(2)).catch((error) => {

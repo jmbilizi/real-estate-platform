@@ -5,6 +5,10 @@ import type { Queryable } from './shared/db';
 const KEY = 'k'.repeat(40);
 const ERASE = '/internal/account/0190a000-0000-7000-8000-00000000000a/data';
 const up: Queryable = { query: async () => ({ rows: [] }) };
+const transactional = {
+  ...up,
+  connect: async () => ({ ...up, release: () => undefined }),
+} as Queryable;
 const down: Queryable = { query: () => Promise.reject(new Error('ECONNREFUSED')) };
 const hung: Queryable = { query: () => new Promise(() => undefined) };
 const appWith = (options: Partial<CreateAppOptions> = {}): ReturnType<typeof request> =>
@@ -52,7 +56,9 @@ describe('social-service app', () => {
   describe('DELETE /internal/account/:accountId/data', () => {
     it('answers 200 with zero counts, also on a repeat call', async () => {
       for (let i = 0; i < 2; i++) {
-        const response = await appWith().delete(ERASE).set('X-Internal-Key', KEY);
+        const response = await appWith({ pool: transactional })
+          .delete(ERASE)
+          .set('X-Internal-Key', KEY);
         expect(response.status).toBe(200);
         expect(response.body).toEqual({ connect: 0 });
       }

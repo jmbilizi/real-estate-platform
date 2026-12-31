@@ -36,3 +36,24 @@ export function createPool(): Pool {
   pool.on('error', (error) => console.error('Idle database connection failed:', error.message));
   return pool;
 }
+
+/** Runs `work` in one transaction on one connection. `pool` must be a `pg.Pool`. */
+export async function transaction<T>(
+  pool: Queryable,
+  work: (client: Queryable) => Promise<T>,
+): Promise<T> {
+  const connect = (pool as Partial<Pool>).connect?.bind(pool);
+  if (connect === undefined) throw new Error('This pool cannot start a transaction.');
+  const client = await connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
