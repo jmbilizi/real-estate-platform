@@ -3751,6 +3751,194 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
         ],
         "type": "object",
       },
+      "HomePlan": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "type": "string",
+          },
+          "homeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string",
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string",
+          },
+          "intent": {
+            "enum": [
+              "buy",
+              "rent",
+            ],
+            "type": "string",
+          },
+          "moveDate": {
+            "nullable": true,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string",
+          },
+          "stage": {
+            "enum": [
+              "looking",
+              "touring",
+              "under_contract",
+              "moving",
+              "settled",
+            ],
+            "type": "string",
+          },
+          "stageSetByUser": {
+            "type": "boolean",
+          },
+          "state": {
+            "pattern": "^[A-Z]{2}$",
+            "type": "string",
+          },
+          "tasks": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "detail": {
+                  "nullable": true,
+                  "type": "string",
+                },
+                "done": {
+                  "type": "boolean",
+                },
+                "hidden": {
+                  "type": "boolean",
+                },
+                "id": {
+                  "type": "string",
+                },
+                "kind": {
+                  "enum": [
+                    "template",
+                    "custom",
+                  ],
+                  "type": "string",
+                },
+                "serviceSlug": {
+                  "nullable": true,
+                  "type": "string",
+                },
+                "sourceUrl": {
+                  "format": "uri",
+                  "nullable": true,
+                  "type": "string",
+                },
+                "stage": {
+                  "enum": [
+                    "looking",
+                    "touring",
+                    "under_contract",
+                    "moving",
+                    "settled",
+                  ],
+                  "type": "string",
+                },
+                "title": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "id",
+                "kind",
+                "stage",
+                "title",
+                "detail",
+                "sourceUrl",
+                "serviceSlug",
+                "done",
+                "hidden",
+              ],
+              "type": "object",
+            },
+            "type": "array",
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "type": "string",
+          },
+        },
+        "required": [
+          "id",
+          "homeId",
+          "intent",
+          "state",
+          "stage",
+          "stageSetByUser",
+          "moveDate",
+          "tasks",
+          "createdAt",
+          "updatedAt",
+        ],
+        "type": "object",
+      },
+      "HomePlanCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "homeId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string",
+          },
+          "intent": {
+            "enum": [
+              "buy",
+              "rent",
+            ],
+            "type": "string",
+          },
+        },
+        "required": [
+          "homeId",
+          "intent",
+        ],
+        "type": "object",
+      },
+      "HomePlanList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HomePlan",
+            },
+            "type": "array",
+          },
+        },
+        "required": [
+          "items",
+        ],
+        "type": "object",
+      },
+      "HomePlanPatchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "moveDate": {
+            "nullable": true,
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string",
+          },
+          "stage": {
+            "enum": [
+              "looking",
+              "touring",
+              "under_contract",
+              "moving",
+              "settled",
+            ],
+            "nullable": true,
+            "type": "string",
+          },
+        },
+        "type": "object",
+      },
       "LeadMessage": {
         "additionalProperties": false,
         "properties": {
@@ -7946,6 +8134,308 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
           },
         },
         "summary": "Ranked home-page rows for one visitor",
+      },
+    },
+    "/home-plans": {
+      "get": {
+        "description": "Requires sign-in. Returns only the calling account’s plans, newest change first. The tasks of a plan come from rows that staff keep, by stage, buy or rent, and the state of the home. The response is \`private, no-store\`.",
+        "operationId": "listHomePlans",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePlanList",
+                },
+              },
+            },
+            "description": "The plans of the account.",
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No valid credential. The body gives no reason.",
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unexpected server error. The body carries no detail by design.",
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "account-service did not answer, so the session is unknown. Retry. This is not a sign-out.",
+          },
+        },
+        "summary": "The move plans of the signed-in account",
+      },
+      "post": {
+        "description": "Requires sign-in. The home must be saved by the account or hold a request of the account, else the answer is 404. One plan exists for each account and home. A repeat call returns the plan that exists (200) and keeps its intent.",
+        "operationId": "createHomePlan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomePlanCreateRequest",
+              },
+            },
+          },
+          "required": true,
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePlan",
+                },
+              },
+            },
+            "description": "The plan existed.",
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePlan",
+                },
+              },
+            },
+            "description": "The plan was created.",
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "An unknown or invalid field (\`invalid_request\`).",
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No valid credential. The body gives no reason.",
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No such plan for this account (\`not_found\`). Another account’s plan reads the same.",
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unexpected server error. The body carries no detail by design.",
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "account-service did not answer, so the session is unknown. Retry. This is not a sign-out.",
+          },
+        },
+        "summary": "Start the plan for a home",
+      },
+    },
+    "/home-plans/{id}": {
+      "get": {
+        "description": "Requires sign-in.",
+        "operationId": "getHomePlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+            },
+          },
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePlan",
+                },
+              },
+            },
+            "description": "The plan.",
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "An unknown or invalid field (\`invalid_request\`).",
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No valid credential. The body gives no reason.",
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No such plan for this account (\`not_found\`). Another account’s plan reads the same.",
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unexpected server error. The body carries no detail by design.",
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "account-service did not answer, so the session is unknown. Retry. This is not a sign-out.",
+          },
+        },
+        "summary": "One move plan",
+      },
+      "patch": {
+        "description": "Requires sign-in. \`stage\` sets a stage by hand. \`null\` clears it. \`moveDate\` is one date or \`null\`.",
+        "operationId": "patchHomePlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string",
+            },
+          },
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomePlanPatchRequest",
+              },
+            },
+          },
+          "required": true,
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomePlan",
+                },
+              },
+            },
+            "description": "The plan after the change.",
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "An unknown or invalid field (\`invalid_request\`).",
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No valid credential. The body gives no reason.",
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "No such plan for this account (\`not_found\`). Another account’s plan reads the same.",
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "Unexpected server error. The body carries no detail by design.",
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody",
+                },
+              },
+            },
+            "description": "account-service did not answer, so the session is unknown. Retry. This is not a sign-out.",
+          },
+        },
+        "summary": "Set the stage or the move date",
       },
     },
     "/listings": {

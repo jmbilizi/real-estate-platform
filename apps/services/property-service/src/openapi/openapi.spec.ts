@@ -38,6 +38,8 @@ describe('toOpenApiDocument', () => {
       '/analytics/account-link',
       '/analytics/events',
       '/home-feed',
+      '/home-plans',
+      '/home-plans/{id}',
       '/listings',
       '/listings/batch',
       '/listings/brokers',

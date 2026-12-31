@@ -20,6 +20,7 @@ import type { AnalyticsSink } from './analytics/sink';
 import { createInquiriesRouter } from './inquiries/routes';
 import { createBuyerRequestsRouter } from './inquiries/buyer-requests-routes';
 import { createBuyerMessagesRouter } from './inquiries/buyer-messages-routes';
+import { createHomePlansRouter } from './home-plans/routes';
 import { createLookingForRouter } from './looking-for/routes';
 import { createSavedStateReader } from './saved/identity';
 import { createSavedHomesRouter } from './saved/routes';
@@ -254,6 +255,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use(createHomeFeedRouter(pool));
   app.use(createSavedHomesRouter({ pool, introspection }));
   app.use(createLookingForRouter({ pool, introspection }));
+  app.use(createHomePlansRouter({ pool, introspection }));
   app.use(createAccountErasureRouter({ pool, internalKey: options.internalKey }));
   app.use(
     createAnalyticsRouter({

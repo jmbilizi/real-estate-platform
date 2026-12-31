@@ -870,6 +870,31 @@ so this data lives here, keyed by account id like `saved_homes`.
 - Nothing removes these rows when account-service deletes an account. `saved_homes` has the same
   gap.
 
+## Move plans (`src/home-plans/`, #1092)
+
+`GET|POST /home-plans` and `GET|PATCH /home-plans/{id}`. No gateway route ships with them.
+
+- `store.ts` is the only module that touches `home_plans` and `home_plan_tasks`. Every statement
+  filters on `account_id`. A plan of another account, an unknown plan and a malformed id all answer
+  the same 404.
+- **The task list is data.** `plan_task_templates` holds one row for each task: `stage`, `intent`
+  (null means buy and rent), `states` (empty means every state), `position`, `title`, `source_url`,
+  `service_slug` and `active`. A new task, or a task that changes by state or by buy or rent, is a
+  row and needs no release. The ticket put the text in code (`home-plan.ts`). The owner rule for
+  lists that staff change overrode it. The contracts file holds only the shapes.
+- `service_slug` names a Services category by slug only. There is no foreign key and no copy of the
+  category list here. A slug that the Services API does not return shows as plain text in the web
+  app.
+- A `home_plan_tasks` row with `template_id` is a mark (done, hidden) on a template task. A row with
+  `title` is a task the user added. The task routes (#1092, second PR) write them.
+- `home_id` is the home id of #386, with no foreign key. A plan stays when its listing leaves the
+  market. A create needs a saved home or a request of the account, else 404.
+- `stage` is null until the user sets it. The response shows `looking` and `stageSetByUser: false`.
+- Seed text rules: no business, no advice on price, contract terms or whether to buy, no steering
+  word, and an official source or none. `seed.spec.ts` guards the seed. A row that staff add later
+  is outside that guard, so staff apply the same rules.
+- Account erasure deletes the plans and their tasks (`eraseAccountHomePlans`).
+
 ## Staff roles (#628)
 
 - `src/staff/roles.ts` holds `requireRole(introspection, ...roles)`. It is any-of. `SuperAdmin`
