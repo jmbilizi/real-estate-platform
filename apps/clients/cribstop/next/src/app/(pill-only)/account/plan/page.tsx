@@ -253,7 +253,7 @@ function StartRow({
 }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-      <span className="min-w-0 flex-1 text-sm text-ink">{title}</span>
+      <span className="min-w-0 basis-full text-sm text-ink sm:flex-1 sm:basis-0">{title}</span>
       <span className="flex gap-2">
         {(['buy', 'rent'] as const).map((intent) => (
           <button
