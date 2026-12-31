@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import axios from 'axios';
 import {
+  HOME_PLAN_CUSTOM_TASKS_MAX,
   homePlanListSchema,
   homePlanSchema,
   SIGN_IN_REQUIRED_BODY,
@@ -92,6 +93,9 @@ describe('home plans (#1092)', () => {
       axios.post('/home-plans', {}, anonymous),
       axios.get(`/home-plans/${id}`, anonymous),
       axios.patch(`/home-plans/${id}`, {}, anonymous),
+      axios.post(`/home-plans/${id}/tasks`, {}, anonymous),
+      axios.patch(`/home-plans/${id}/tasks/x`, {}, anonymous),
+      axios.delete(`/home-plans/${id}/tasks/x`, anonymous),
     ]);
     for (const response of responses) {
       expect(response.status).toBe(401);
@@ -130,6 +134,9 @@ describe('home plans (#1092)', () => {
     const responses = await Promise.all([
       axios.get(base, as(other)),
       axios.patch(base, { stage: 'moving' }, as(other)),
+      axios.post(`${base}/tasks`, { title: 'x' }, as(other)),
+      axios.patch(`${base}/tasks/book-movers`, { done: true }, as(other)),
+      axios.delete(`${base}/tasks/${randomUUID()}`, as(other)),
       axios.get(`/home-plans/${randomUUID()}`, as(other)),
       axios.get('/home-plans/not-an-id', as(other)),
     ]);
@@ -193,6 +200,50 @@ describe('home plans (#1092)', () => {
     }
   });
 
+  it('checks and hides template tasks, and adds, checks and removes a task of the user', async () => {
+    const plan = (await axios.get('/home-plans', as(owner))).data.items[0];
+    const base = `/home-plans/${plan.id}`;
+    const checked = await axios.patch(`${base}/tasks/book-movers`, { done: true }, as(owner));
+    expect(checked.data.tasks.find((t: { id: string }) => t.id === 'book-movers')).toMatchObject({
+      done: true,
+      hidden: false,
+    });
+    const hidden = await axios.patch(`${base}/tasks/book-movers`, { hidden: true }, as(owner));
+    expect(hidden.data.tasks.find((t: { id: string }) => t.id === 'book-movers')).toMatchObject({
+      done: true,
+      hidden: true,
+    });
+    expect(
+      (await axios.patch(`${base}/tasks/no-such-task`, { done: true }, as(owner))).status,
+    ).toBe(404);
+    expect((await axios.patch(`${base}/tasks/book-movers`, {}, as(owner))).status).toBe(400);
+
+    const added = await axios.post(
+      `${base}/tasks`,
+      { title: 'Call the utility office', stage: 'moving' },
+      as(owner),
+    );
+    expect(added.status).toBe(201);
+    const mine = added.data.tasks.find((t: { kind: string }) => t.kind === 'custom');
+    expect(mine).toMatchObject({ title: 'Call the utility office', stage: 'moving', done: false });
+    const done = await axios.patch(`${base}/tasks/${mine.id}`, { done: true }, as(owner));
+    expect(done.data.tasks.find((t: { id: string }) => t.id === mine.id).done).toBe(true);
+    expect((await axios.delete(`${base}/tasks/book-movers`, as(owner))).status).toBe(404);
+    const removed = await axios.delete(`${base}/tasks/${mine.id}`, as(owner));
+    expect(ids(removed.data)).not.toContain(mine.id);
+    expect((await axios.post(`${base}/tasks`, { title: ' ' }, as(owner))).status).toBe(400);
+  });
+
+  it('limits the tasks that the user adds', async () => {
+    const plan = (await axios.get('/home-plans', as(owner))).data.items[0];
+    let last = 201;
+    for (let i = 0; i < HOME_PLAN_CUSTOM_TASKS_MAX + 1; i += 1) {
+      last = (await axios.post(`/home-plans/${plan.id}/tasks`, { title: `T${i}` }, as(owner)))
+        .status;
+    }
+    expect(last).toBe(409);
+  });
+
   it('keeps the plan when the listing leaves the market', async () => {
     await getPool().query(
       "UPDATE listings SET consumer_status = NULL, status = 'Off Market' WHERE id = $1",
@@ -205,11 +256,6 @@ describe('home plans (#1092)', () => {
 
   it('erasure removes the plans and their tasks', async () => {
     const pool = getPool();
-    await pool.query(
-      `INSERT INTO home_plan_tasks (plan_id, template_id, done)
-       SELECT id, 'book-movers', true FROM home_plans WHERE account_id = $1`,
-      [owner],
-    );
     const before = await pool.query(
       'SELECT 1 FROM home_plan_tasks t JOIN home_plans p ON p.id = t.plan_id WHERE p.account_id = $1',
       [owner],

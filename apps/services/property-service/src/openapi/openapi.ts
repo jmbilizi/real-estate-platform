@@ -24,6 +24,8 @@ import {
   homePlanListSchema,
   homePlanPatchRequestSchema,
   homePlanSchema,
+  homePlanTaskCreateRequestSchema,
+  homePlanTaskPatchRequestSchema,
   idSchema,
   leadMessageRequestSchema,
   leadMessageSchema,
@@ -159,6 +161,8 @@ function componentSchemas() {
   registry.add(savedStateSchema, { id: 'SavedState' });
   registry.add(homePlanCreateRequestSchema, { id: 'HomePlanCreateRequest' });
   registry.add(homePlanPatchRequestSchema, { id: 'HomePlanPatchRequest' });
+  registry.add(homePlanTaskCreateRequestSchema, { id: 'HomePlanTaskCreateRequest' });
+  registry.add(homePlanTaskPatchRequestSchema, { id: 'HomePlanTaskPatchRequest' });
   registry.add(homePlanSchema, { id: 'HomePlan' });
   registry.add(homePlanListSchema, { id: 'HomePlanList' });
   registry.add(lookingForRequestSchema, { id: 'LookingForRequest' });
@@ -1093,6 +1097,46 @@ export function toOpenApiDocument() {
             'date or `null`.',
           parameters: [planPath('id')],
           requestBody: planBody('HomePlanPatchRequest'),
+          responses: { '200': planOk('The plan after the change.'), ...planErrors },
+        },
+      },
+      '/home-plans/{id}/tasks': {
+        post: {
+          operationId: 'addHomePlanTask',
+          summary: 'Add a task to a plan',
+          description:
+            'Requires sign-in. The task belongs to the plan. A plan holds a limited number of ' +
+            'added tasks (409). `stage` defaults to the stage of the plan.',
+          parameters: [planPath('id')],
+          requestBody: planBody('HomePlanTaskCreateRequest'),
+          responses: {
+            '201': planOk('The plan with the new task.'),
+            '409': {
+              description: 'The plan holds the most added tasks (`conflict`).',
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/ErrorBody' } },
+              },
+            },
+            ...planErrors,
+          },
+        },
+      },
+      '/home-plans/{id}/tasks/{taskId}': {
+        patch: {
+          operationId: 'patchHomePlanTask',
+          summary: 'Check or hide a task',
+          description:
+            'Requires sign-in. `taskId` is a template task id or the id of an added task.',
+          parameters: [planPath('id'), planPath('taskId')],
+          requestBody: planBody('HomePlanTaskPatchRequest'),
+          responses: { '200': planOk('The plan after the change.'), ...planErrors },
+        },
+        delete: {
+          operationId: 'deleteHomePlanTask',
+          summary: 'Remove a task that the user added',
+          description:
+            'Requires sign-in. A template task cannot be removed. Hide it with the patch route.',
+          parameters: [planPath('id'), planPath('taskId')],
           responses: { '200': planOk('The plan after the change.'), ...planErrors },
         },
       },
