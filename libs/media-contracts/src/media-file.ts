@@ -47,3 +47,11 @@ export const uploadLinkSchema = z.object({
   expiresAt: z.iso.datetime(),
 });
 export type UploadLink = z.infer<typeof uploadLinkSchema>;
+
+/** The answer of `GET /internal/media/:id` to another service. */
+export const internalMediaSchema = z.object({
+  id: z.uuid(),
+  ownerAccountId: z.uuid(),
+  ready: z.boolean(),
+});
+export type InternalMedia = z.infer<typeof internalMediaSchema>;

@@ -1,4 +1,5 @@
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -20,6 +21,11 @@ export interface Storage {
   downloadUrl(key: string, ttlSeconds: number): Promise<string>;
   /** The size of a stored object, or null if the key does not exist. */
   size(key: string): Promise<number | null>;
+  /** The whole object. The caller checks `size` first, so the read stays bounded. */
+  get(key: string): Promise<Buffer>;
+  put(key: string, body: Buffer, contentType: string): Promise<void>;
+  /** Idempotent: a missing key is not an error. */
+  delete(key: string): Promise<void>;
 }
 
 /**
@@ -73,6 +79,18 @@ export function createS3Storage(client: S3Client, bucket: string): Storage {
       getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), {
         expiresIn: ttlSeconds,
       }),
+    async get(key) {
+      const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      return Buffer.from((await object.Body?.transformToByteArray()) ?? []);
+    },
+    async put(key, body, contentType) {
+      await client.send(
+        new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
+      );
+    },
+    async delete(key) {
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    },
     async size(key) {
       try {
         const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));

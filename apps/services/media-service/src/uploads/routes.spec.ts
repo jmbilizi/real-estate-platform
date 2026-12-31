@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { createApp, type CreateAppOptions } from '../app';
 import type { IntrospectionClient, IntrospectionOutcome } from '../shared/account-introspection';
-import type { Storage } from '../storage/storage';
+import { allPixels, stubStorage } from '../../tests/support/stub-storage';
 
 const OWNER = '0190a000-0000-7000-8000-0000000000a1';
 const FILE = '0190a000-0000-7000-8000-0000000000f1';
@@ -10,6 +10,7 @@ const limits = {
   linkTtlSeconds: 600,
   maxOpenUploads: 2,
   maxFiles: 5,
+  maxPixels: allPixels(1000),
   purposes: ['homes_listing_photo'],
 };
 const BODY = { purpose: 'homes_listing_photo', contentType: 'image/jpeg', sizeBytes: 500 };
@@ -18,16 +19,15 @@ const as = (outcome: IntrospectionOutcome): IntrospectionClient => ({
   introspect: async () => outcome,
 });
 const signedIn = as({ kind: 'account', accountId: OWNER, roles: ['User'] });
-const storage: Storage = {
-  uploadUrl: jest.fn(async (key: string) => `https://storage.test/${key}?sig=1`),
-  downloadUrl: jest.fn(),
-  size: jest.fn(),
-};
+const storage = stubStorage();
+const checks = { enqueue: jest.fn(), idle: async () => undefined };
 
 describe('upload routes', () => {
   const query = jest.fn();
   const appWith = (options: Partial<CreateAppOptions> = {}): ReturnType<typeof request> =>
-    request(createApp({ pool: { query }, introspection: signedIn, storage, limits, ...options }));
+    request(
+      createApp({ pool: { query }, introspection: signedIn, storage, limits, checks, ...options }),
+    );
   beforeEach(() => query.mockReset().mockResolvedValue({ rows: [{ id: FILE }] }));
 
   it('POST gives 401 for a signed-out caller and 503 when account-service is down', async () => {
