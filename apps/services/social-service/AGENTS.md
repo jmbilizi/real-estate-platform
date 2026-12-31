@@ -7,14 +7,14 @@ No gateway route reaches the service yet. Each page ticket adds its own route.
 
 ## Layout
 
-| Path                    | Contents                                            |
-| ----------------------- | --------------------------------------------------- |
-| `src/shared/`           | Pool, env helpers, error boundary                   |
-| `src/account-erasure/`  | `DELETE /internal/account/:accountId/data`          |
-| `src/openapi/`          | `/openapi.json`, generated from `@social/contracts` |
-| `db/migrations/`        | Migrations of schema `connect`                      |
-| `migrate.js`            | Migration entry point. Not in the webpack bundle    |
-| `libs/social-contracts` | Wire contract. See its `AGENTS.md`                  |
+| Path                    | Contents                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `src/shared/`           | Pool, env, error boundary, introspection and contacts clients, `requireRole` |
+| `src/account-erasure/`  | `DELETE /internal/account/:accountId/data`                                   |
+| `src/openapi/`          | `/openapi.json`, generated from `@social/contracts`                          |
+| `db/migrations/`        | Migrations of schema `connect`                                               |
+| `migrate.js`            | Migration entry point. Not in the webpack bundle                             |
+| `libs/social-contracts` | Wire contract. See its `AGENTS.md`                                           |
 
 ## Rules
 
@@ -30,6 +30,8 @@ No gateway route reaches the service yet. Each page ticket adds its own route.
   must stay idempotent.
 - **Add each public route to `src/openapi/openapi.ts`.** `openapi.spec.ts` compares the document
   with the live router.
+- **An account-service outage is 503, never "signed out".** Handle `kind: 'unavailable'` in each use
+  of the introspection client. `requireRole` does this for staff routes.
 - Wrap an async handler in `asyncRoute`. Express 4 does not await it.
 
 ## Database
