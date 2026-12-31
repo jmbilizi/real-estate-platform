@@ -12,7 +12,7 @@ import { ACCOUNT_ID_PATTERN } from '../shared/account-id';
 import type { IntrospectionClient } from '../shared/account-introspection';
 import { callerOf, requireAccount } from '../shared/caller';
 import type { UploadLimits } from '../shared/config';
-import type { Queryable } from '../shared/db';
+import { type Queryable, withAccountLock } from '../shared/db';
 import { asyncRoute } from '../shared/error-boundary';
 import type { Storage } from '../storage/storage';
 import { MEDIA_COLUMNS, type MediaRow, toMediaFile } from './media-row';
@@ -65,16 +65,19 @@ export function createUploadsRouter(deps: UploadDeps): Router {
       const accountId = callerOf(res);
       const id = randomUUID();
       const key = uploadKey(accountId, id);
-      const inserted = (await pool.query(INSERT_WITHIN_LIMITS, [
-        id,
-        accountId,
-        purpose,
-        contentType,
-        sizeBytes,
-        key,
-        limits.maxOpenUploads,
-        limits.maxFiles,
-      ])) as { rows: unknown[] };
+      // One lock per account: parallel requests must not all pass the same count.
+      const inserted = (await withAccountLock(pool, accountId, (db) =>
+        db.query(INSERT_WITHIN_LIMITS, [
+          id,
+          accountId,
+          purpose,
+          contentType,
+          sizeBytes,
+          key,
+          limits.maxOpenUploads,
+          limits.maxFiles,
+        ]),
+      )) as { rows: unknown[] };
       if (inserted.rows.length === 0) return res.status(429).json(TOO_MANY_FILES_BODY);
 
       const uploadUrl = await storage.uploadUrl(key, contentType, sizeBytes, limits.linkTtlSeconds);

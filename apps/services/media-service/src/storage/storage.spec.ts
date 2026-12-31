@@ -20,18 +20,19 @@ describe('storage', () => {
       'bucket',
     );
 
-  it.each([{}, { MEDIA_S3_BUCKET: 'b' }, { MEDIA_S3_BUCKET: 'b', MEDIA_S3_ACCESS_KEY_ID: 'a' }])(
-    'is null when the configuration is not complete: %j',
-    (env) => {
-      expect(storageFromEnv(env)).toBeNull();
-    },
-  );
+  it.each([
+    {},
+    { MEDIA_STORAGE_BUCKET: 'b' },
+    { MEDIA_STORAGE_BUCKET: 'b', MEDIA_STORAGE_ACCESS_KEY_ID: 'a' },
+  ])('is null when the configuration is not complete: %j', (env) => {
+    expect(storageFromEnv(env)).toBeNull();
+  });
 
   it('is set when bucket and credentials exist', () => {
     const env = {
-      MEDIA_S3_BUCKET: 'b',
-      MEDIA_S3_ACCESS_KEY_ID: 'a',
-      MEDIA_S3_SECRET_ACCESS_KEY: 's',
+      MEDIA_STORAGE_BUCKET: 'b',
+      MEDIA_STORAGE_ACCESS_KEY_ID: 'a',
+      MEDIA_STORAGE_SECRET_ACCESS_KEY: 's',
     };
     expect(storageFromEnv(env)).not.toBeNull();
   });

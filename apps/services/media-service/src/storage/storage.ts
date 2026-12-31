@@ -22,18 +22,18 @@ export interface Storage {
 }
 
 /**
- * Reads `MEDIA_S3_*`. Returns null when no storage is configured, so the service starts and answers
+ * Reads `MEDIA_STORAGE_*`. Returns null when no storage is configured, so the service starts and answers
  * 503 on upload routes. The repo holds no credential, bucket or account.
  */
 export function storageFromEnv(env: NodeJS.ProcessEnv = process.env): Storage | null {
-  const bucket = env['MEDIA_S3_BUCKET'];
-  const accessKeyId = env['MEDIA_S3_ACCESS_KEY_ID'];
-  const secretAccessKey = env['MEDIA_S3_SECRET_ACCESS_KEY'];
+  const bucket = env['MEDIA_STORAGE_BUCKET'];
+  const accessKeyId = env['MEDIA_STORAGE_ACCESS_KEY_ID'];
+  const secretAccessKey = env['MEDIA_STORAGE_SECRET_ACCESS_KEY'];
   if (!bucket || !accessKeyId || !secretAccessKey) return null;
   const client = new S3Client({
-    region: env['MEDIA_S3_REGION'] ?? 'us-east-1',
-    endpoint: env['MEDIA_S3_ENDPOINT'] || undefined,
-    forcePathStyle: env['MEDIA_S3_FORCE_PATH_STYLE'] === 'true',
+    region: env['MEDIA_STORAGE_REGION'] ?? 'us-east-1',
+    endpoint: env['MEDIA_STORAGE_ENDPOINT'] || undefined,
+    forcePathStyle: env['MEDIA_STORAGE_FORCE_PATH_STYLE'] === 'true',
     credentials: { accessKeyId, secretAccessKey },
   });
   return createS3Storage(client, bucket);
