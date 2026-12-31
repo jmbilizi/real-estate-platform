@@ -83,7 +83,7 @@ pnpm exec nx run media-service:e2e   # MEDIA_E2E_DISPOSABLE_DB=1 adds the down t
 
 ## Memory
 
-Measured on 2026-12-31 on macOS (arm64, Node 20, sharp 0.34.5) with `/usr/bin/time -l`. The test
+Measured on 2026-12-31 on macOS (x86_64, Node 20, sharp 0.34.5) with `/usr/bin/time -l`. The test
 process ran `processImage` once per file in a fresh process. It had an idle peak of 116 MB. The
 built service has an idle RSS of 87 MB. The files hold blocky noise (8 px blocks) and are all under
 15 MB. "Added" is the peak minus 116 MB.
