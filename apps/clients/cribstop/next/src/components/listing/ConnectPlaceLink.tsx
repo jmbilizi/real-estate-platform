@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { trackEvent } from '@/lib/analytics';
 import { cityPlace, neighborhoodPlace } from '@/lib/connect/place';
+import { titleCasePlace } from '@/lib/listing-format';
 import type { ListingDetailView } from '@/lib/api/listings';
 
 /**
@@ -14,9 +15,10 @@ export default function ConnectPlaceLink({
   listing: Pick<ListingDetailView, 'status' | 'neighborhood' | 'city' | 'state'>;
 }) {
   if (listing.status !== 'Active') return null;
+  const city = titleCasePlace(listing.city);
   const place = listing.neighborhood
-    ? neighborhoodPlace(listing.neighborhood, listing.city, listing.state)
-    : cityPlace(listing.city, listing.state);
+    ? neighborhoodPlace(titleCasePlace(listing.neighborhood), city, listing.state)
+    : cityPlace(city, listing.state);
   return (
     <p>
       <Link

@@ -22,6 +22,14 @@ describe('ConnectPlaceLink (#1166)', () => {
     ).toHaveAttribute('href', '/connect/alexandria-va/del-ray-neighborhood');
   });
 
+  it('shows a name that the feed writes in capitals as a normal name', () => {
+    render(<ConnectPlaceLink listing={{ ...home, neighborhood: 'FAIRFAX', city: 'MCLEAN' }} />);
+    expect(screen.getByRole('link', { name: 'What is new in Fairfax, Mclean' })).toHaveAttribute(
+      'href',
+      '/connect/mclean-va/fairfax-neighborhood',
+    );
+  });
+
   it('links to the city page when there is no neighborhood', () => {
     render(<ConnectPlaceLink listing={{ ...home, neighborhood: null }} />);
     expect(screen.getByRole('link', { name: 'What is new in Alexandria, VA' })).toHaveAttribute(
