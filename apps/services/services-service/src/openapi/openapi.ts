@@ -1,7 +1,11 @@
 import { z } from 'zod';
 import {
   createCategoryBodySchema,
+  credentialChangeSchema,
+  credentialInputSchema,
   errorBodySchema,
+  ownerCredentialListSchema,
+  ownerCredentialSchema,
   ownerProviderSchema,
   providerInputSchema,
   publicCategoryListSchema,
@@ -119,8 +123,54 @@ export function toOpenApiDocument(): OpenApiDocument {
           summary: 'Send the profile to staff.',
           responses: {
             '200': json('OwnerProvider'),
+            '400': error('A category that needs a licence has none. The message names it.'),
             '404': error('No profile yet.'),
             '409': error('The profile cannot be submitted in its status.'),
+            ...SIGNED_IN_ERRORS,
+          },
+        },
+      },
+      '/services/providers/me/credentials': {
+        get: {
+          summary: 'The credentials of the signed-in provider, with the staff check of each.',
+          responses: {
+            '200': json('OwnerCredentialList'),
+            '404': error('No profile yet.'),
+            ...SIGNED_IN_ERRORS,
+          },
+        },
+        post: {
+          summary: 'Add a credential for a category of the profile.',
+          requestBody: { required: true, content: { 'application/json': ref('CredentialInput') } },
+          responses: {
+            '201': json('OwnerCredential'),
+            '400': error(
+              'The credential is not valid, the category is not on the profile, or the limit of 50 is reached.',
+            ),
+            '409': error('The profile waits for staff.'),
+            '404': error('No profile yet.'),
+            ...SIGNED_IN_ERRORS,
+          },
+        },
+      },
+      '/services/providers/me/credentials/{id}': {
+        put: {
+          summary: 'Change a credential. A change of any field clears the staff check.',
+          requestBody: { required: true, content: { 'application/json': ref('CredentialChange') } },
+          responses: {
+            '200': json('OwnerCredential'),
+            '400': error('The credential is not valid.'),
+            '404': error('The credential is not yours or does not exist.'),
+            '409': error('The profile waits for staff.'),
+            ...SIGNED_IN_ERRORS,
+          },
+        },
+        delete: {
+          summary: 'Remove a credential.',
+          responses: {
+            '204': { description: 'Removed.' },
+            '404': error('The credential is not yours or does not exist.'),
+            '409': error('The profile waits for staff.'),
             ...SIGNED_IN_ERRORS,
           },
         },
@@ -136,6 +186,10 @@ export function toOpenApiDocument(): OpenApiDocument {
         UpdateCategory: schema(updateCategoryBodySchema, 'input'),
         ProviderInput: schema(providerInputSchema, 'input'),
         OwnerProvider: schema(ownerProviderSchema),
+        CredentialInput: schema(credentialInputSchema, 'input'),
+        CredentialChange: schema(credentialChangeSchema, 'input'),
+        OwnerCredential: schema(ownerCredentialSchema),
+        OwnerCredentialList: schema(ownerCredentialListSchema),
       },
     },
   };

@@ -2,7 +2,7 @@ import { type Database, inTransaction } from './shared/db';
 
 /**
  * Removes the account from the `services` schema. Returns the row count. The provider goes with
- * its categories and versions (ON DELETE CASCADE). A category audit row stays, without the actor,
+ * its categories, versions and credentials (ON DELETE CASCADE). A category audit row stays, without the actor,
  * because it records a change of the catalog and not a person.
  */
 export function eraseAccount(db: Database, accountId: string): Promise<number> {
