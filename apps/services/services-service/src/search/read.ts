@@ -1,6 +1,6 @@
 import { CURRENCY, type PublicService } from '@services/contracts';
-import type { Queryable } from '../shared/db';
-import { LOWEST_PRICE, VISIBLE } from './visible';
+import { type Database, inTransaction, type Queryable } from '../shared/db';
+import { lowestPrice, VISIBLE } from './visible';
 
 const OTHER_SERVICES_MAX = 20;
 
@@ -54,7 +54,16 @@ interface OtherRow {
  * One public service, or null when it is hidden for any reason of `VISIBLE`. Four queries for any
  * service. The credential number and every id of the provider stay in the database.
  */
-export async function readService(db: Queryable, id: string): Promise<PublicService | null> {
+export function readService(db: Database, id: string): Promise<PublicService | null> {
+  // One snapshot: an approval between the queries cannot mix old text with new offerings.
+  return inTransaction(
+    db,
+    (client) => readIn(client, id),
+    'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY',
+  );
+}
+
+async function readIn(db: Queryable, id: string): Promise<PublicService | null> {
   const found = (
     await db.query(
       `SELECT l.provider_id, l.category_id, l.published AS listing, p.published AS provider,
@@ -69,33 +78,31 @@ export async function readService(db: Queryable, id: string): Promise<PublicServ
   const row = found[0];
   if (!row) return null;
 
-  const [offerings, credentials, others] = await Promise.all([
-    db.query(
-      `SELECT name, description, included, duration_minutes, price_type, amount_cents
+  const offerings = await db.query(
+    `SELECT name, description, included, duration_minutes, price_type, amount_cents
          FROM services.service_offerings
         WHERE listing_id = $1 AND copy = 'published' ORDER BY position`,
-      [id],
-    ),
-    db.query(
-      `SELECT cr.kind, cr.type, cr.state, to_char(cr.expires_on, 'YYYY-MM-DD') AS expires_on,
+    [id],
+  );
+  const credentials = await db.query(
+    `SELECT cr.kind, cr.type, cr.state, to_char(cr.expires_on, 'YYYY-MM-DD') AS expires_on,
               cr.checked_at, cr.check_register
          FROM services.service_provider_credentials cr
         WHERE cr.provider_id = $1 AND cr.category_id = $2 AND cr.check_result = 'valid'
           AND (cr.expires_on IS NULL OR cr.expires_on >= current_date)
         ORDER BY cr.kind, cr.type, cr.id`,
-      [row.provider_id, row.category_id],
-    ),
-    db.query(
-      `SELECT l.id, l.published->>'title' AS title, lp.price_type, lp.amount_cents
+    [row.provider_id, row.category_id],
+  );
+  const others = await db.query(
+    `SELECT l.id, l.published->>'title' AS title, lp.price_type, lp.amount_cents
          FROM services.service_listings l
          JOIN services.service_providers p ON p.id = l.provider_id
          JOIN services.service_categories c ON c.id = l.category_id
-         CROSS JOIN LATERAL (${LOWEST_PRICE}) lp
+         CROSS JOIN LATERAL (${lowestPrice()}) lp
         WHERE l.provider_id = $1 AND l.id <> $2 AND ${VISIBLE}
         ORDER BY l.created_at, l.id LIMIT ${OTHER_SERVICES_MAX}`,
-      [row.provider_id, id],
-    ),
-  ]);
+    [row.provider_id, id],
+  );
 
   return {
     id,

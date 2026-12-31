@@ -29,7 +29,11 @@ export const searchQuerySchema = z.strictObject({
 });
 export type SearchQuery = z.infer<typeof searchQuerySchema>;
 
-/** The lowest price of the approved offerings: free, then the lowest amount, then a quote. */
+/**
+ * The lowest price of the approved offerings: free, then the lowest amount, then a quote. Amounts
+ * compare as plain numbers, so an hourly price and a fixed price rank by their cents. With a
+ * `priceType` filter, the card shows the lowest price of that type.
+ */
 export const lowestPriceSchema = z.object({
   priceType: priceTypeSchema,
   amountCents: z.number().int().nullable(),

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { errorBody, INVALID_REQUEST_BODY, searchQuerySchema } from '@services/contracts';
-import type { Queryable } from '../shared/db';
+import type { Database } from '../shared/db';
 import { asyncRoute } from '../shared/error-boundary';
 import { readService } from './read';
 import { decodeCursor, searchServices } from './repository';
@@ -10,7 +10,7 @@ const NO_SERVICE = errorBody('not_found', 'The service does not exist.');
 const NO_CATEGORY = errorBody('not_found', 'The category does not exist.');
 
 export interface SearchRouterDeps {
-  pool: Queryable;
+  pool: Database;
 }
 
 /** Public routes. They read the approved copies only, and they return no account data. */
