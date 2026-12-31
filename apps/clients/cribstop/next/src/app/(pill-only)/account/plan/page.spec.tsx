@@ -2,12 +2,30 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { HomePlan, SavedHome } from '@cribstop/property-contracts';
 import { renderWithClient } from '@/test/renderWithClient';
-import { createHomePlan, listHomePlans, patchHomePlan } from '@/lib/api/home-plans';
+import {
+  addHomePlanTask,
+  createHomePlan,
+  deleteHomePlanTask,
+  listHomePlans,
+  patchHomePlan,
+  patchHomePlanTask,
+  PlanApiError,
+} from '@/lib/api/home-plans';
+import { getMyRequests } from '@/lib/api/requests';
 import { listAllSavedHomes } from '@/lib/api/saved-homes';
 import { openAuthModal } from '@/lib/auth-modal';
 import MovePlanPage from './page';
 
-jest.mock('@/lib/api/home-plans');
+jest.mock('@/lib/api/home-plans', () => ({
+  ...jest.requireActual('@/lib/api/home-plans'),
+  listHomePlans: jest.fn(),
+  createHomePlan: jest.fn(),
+  patchHomePlan: jest.fn(),
+  addHomePlanTask: jest.fn(),
+  patchHomePlanTask: jest.fn(),
+  deleteHomePlanTask: jest.fn(),
+}));
+jest.mock('@/lib/api/requests', () => ({ getMyRequests: jest.fn() }));
 jest.mock('@/lib/api/saved-homes', () => ({ listAllSavedHomes: jest.fn() }));
 jest.mock('@/lib/auth-modal', () => ({ openAuthModal: jest.fn() }));
 let mockUser: { email: string } | null;
@@ -70,10 +88,13 @@ const aPlan = (homeId: string, over: Partial<HomePlan> = {}): HomePlan => ({
 });
 const plansRead = listHomePlans as jest.Mock;
 const homesRead = listAllSavedHomes as jest.Mock;
+const requestsRead = getMyRequests as jest.Mock;
+const HOME_R = '0190a000-0000-7000-8000-0000000000a5';
 
 beforeEach(() => {
   mockUser = { email: 'a@b.co' };
   jest.resetAllMocks();
+  requestsRead.mockResolvedValue({ results: [] });
 });
 
 describe('MovePlanPage', () => {
@@ -113,7 +134,9 @@ describe('MovePlanPage', () => {
     });
     homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St', null)]);
     renderWithClient(<MovePlanPage />);
-    const items = await screen.findAllByRole('listitem');
+    const items = (await screen.findAllByRole('heading', { level: 2 })).map(
+      (heading) => heading.closest('li') as HTMLElement,
+    );
     expect(items[0]).toHaveTextContent('12 Oak St, Bowie, MD');
     expect(items[0]).toHaveTextContent('This listing is no longer shown');
     expect(items[1]).toHaveTextContent('This listing is no longer shown');
@@ -125,7 +148,7 @@ describe('MovePlanPage', () => {
     homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St')]);
     (patchHomePlan as jest.Mock).mockResolvedValue(aPlan(HOME_A));
     renderWithClient(<MovePlanPage />);
-    const item = await screen.findByRole('listitem');
+    const item = (await screen.findByRole('heading', { level: 2 })).closest('li') as HTMLElement;
     expect(item).not.toHaveTextContent('no longer shown');
     await userEvent.selectOptions(within(item).getByLabelText('Stage'), 'touring');
     expect(patchHomePlan).toHaveBeenCalledWith(aPlan(HOME_A).id, { stage: 'touring' });
@@ -151,5 +174,89 @@ describe('MovePlanPage', () => {
     renderWithClient(<MovePlanPage />);
     await userEvent.selectOptions(await screen.findByLabelText('Stage'), 'moving');
     expect(await screen.findByRole('alert')).toHaveTextContent('could not save');
+  });
+
+  it('starts a plan from a request, and not twice for one home', async () => {
+    plansRead.mockResolvedValue({ items: [] });
+    homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St')]);
+    requestsRead.mockResolvedValue({
+      results: [
+        { listing: { propertyId: HOME_R, address: '5 Pine Rd', city: 'Laurel', state: 'MD' } },
+        { listing: { propertyId: HOME_A, address: '12 Oak St', city: 'Bowie', state: 'MD' } },
+        { listing: null },
+      ],
+    });
+    (createHomePlan as jest.Mock).mockResolvedValue(aPlan(HOME_R));
+    renderWithClient(<MovePlanPage />);
+    const section = await screen.findByRole('region', { name: 'Start a plan' });
+    expect(within(section).getAllByRole('listitem')).toHaveLength(2);
+    const row = within(section).getByText('5 Pine Rd, Laurel, MD').closest('li') as HTMLElement;
+    await userEvent.click(within(row).getByRole('button', { name: 'Plan to buy' }));
+    expect(createHomePlan).toHaveBeenCalledWith({ homeId: HOME_R, intent: 'buy' });
+  });
+
+  describe('tasks', () => {
+    const withTasks = () => {
+      plansRead.mockResolvedValue({
+        items: [
+          aPlan(HOME_A, {
+            tasks: [
+              ...aPlan(HOME_A).tasks,
+              {
+                id: 'u1',
+                kind: 'custom',
+                stage: 'moving',
+                title: 'Pack books',
+                detail: null,
+                sourceUrl: null,
+                serviceSlug: null,
+                done: false,
+                hidden: false,
+              },
+            ],
+          }),
+        ],
+      });
+      homesRead.mockResolvedValue([aHome(HOME_A, '12 Oak St')]);
+      for (const fn of [patchHomePlanTask, addHomePlanTask, deleteHomePlanTask]) {
+        (fn as jest.Mock).mockResolvedValue(aPlan(HOME_A));
+      }
+    };
+
+    it('checks a task and hides one, then shows it again', async () => {
+      withTasks();
+      renderWithClient(<MovePlanPage />);
+      await userEvent.click(await screen.findByText('Tasks'));
+      expect(screen.queryByText('Three')).toBeNull();
+      await userEvent.click(screen.getByRole('checkbox', { name: /Two/ }));
+      expect(patchHomePlanTask).toHaveBeenCalledWith(aPlan(HOME_A).id, 't2', { done: true });
+      await userEvent.click(screen.getByRole('button', { name: 'Hide: Two' }));
+      expect(patchHomePlanTask).toHaveBeenLastCalledWith(aPlan(HOME_A).id, 't2', { hidden: true });
+      await userEvent.click(screen.getByRole('button', { name: 'Show hidden tasks (1)' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Show again: Three' }));
+      expect(patchHomePlanTask).toHaveBeenLastCalledWith(aPlan(HOME_A).id, 't3', { hidden: false });
+    });
+
+    it('adds a task, removes an added task, and gives a template task no remove button', async () => {
+      withTasks();
+      renderWithClient(<MovePlanPage />);
+      await userEvent.click(await screen.findByText('Tasks'));
+      await userEvent.type(screen.getByLabelText('Add a task'), 'Call the utility');
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+      expect(addHomePlanTask).toHaveBeenCalledWith(aPlan(HOME_A).id, { title: 'Call the utility' });
+      expect(screen.queryByRole('button', { name: 'Remove: One' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Remove: Pack books' }));
+      expect(deleteHomePlanTask).toHaveBeenCalledWith(aPlan(HOME_A).id, 'u1');
+    });
+
+    it('says when the plan holds the most added tasks', async () => {
+      withTasks();
+      (addHomePlanTask as jest.Mock).mockRejectedValue(new PlanApiError(409));
+      renderWithClient(<MovePlanPage />);
+      await userEvent.click(await screen.findByText('Tasks'));
+      await userEvent.type(screen.getByLabelText('Add a task'), 'One more');
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('most added tasks');
+    });
   });
 });

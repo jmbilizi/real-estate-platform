@@ -1,19 +1,15 @@
 'use client';
 
 import type { HomePlan, HomePlanStage, SavedHome } from '@cribstop/property-contracts';
+import HomePlanTasks, { STAGE_LABEL, type TaskActions } from '@/components/HomePlanTasks';
 import { HOME_PLAN_STAGES } from '@cribstop/property-contracts';
 
-/** Display names of the stages. The enum is the contract's. A new stage fails the type here. */
-export const STAGE_LABEL: Record<HomePlanStage, string> = {
-  looking: 'Looking',
-  touring: 'Touring',
-  under_contract: 'Under contract',
-  moving: 'Moving',
-  settled: 'Settled',
-};
+export interface HomeLine {
+  title: string;
+  notShown: boolean;
+}
 
-/** The home line of a plan. A home with no listing to show keeps its plan (#1167). */
-export function homeLine(home: SavedHome | undefined): { title: string; notShown: boolean } {
+export function homeLine(home: SavedHome | undefined): HomeLine {
   if (!home) return { title: 'Home', notShown: true };
   const place = `${home.property.city}, ${home.property.state}`;
   return {
@@ -27,13 +23,15 @@ export default function HomePlanCard({
   home,
   busy,
   onPatch,
+  actions,
 }: {
   plan: HomePlan;
-  home: SavedHome | undefined;
+  home: HomeLine;
   busy: boolean;
   onPatch: (patch: { stage?: HomePlanStage | null; moveDate?: string | null }) => void;
+  actions: TaskActions;
 }) {
-  const { title, notShown } = homeLine(home);
+  const { title, notShown } = home;
   const done = plan.tasks.filter((task) => task.done).length;
   const open = plan.tasks.filter((task) => !task.hidden).length;
   return (
@@ -80,6 +78,7 @@ export default function HomePlanCard({
           />
         </label>
       </div>
+      <HomePlanTasks plan={plan} busy={busy} actions={actions} />
     </li>
   );
 }

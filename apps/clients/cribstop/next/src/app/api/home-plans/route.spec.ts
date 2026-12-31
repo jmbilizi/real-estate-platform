@@ -3,6 +3,8 @@ import { NextRequest } from 'next/server';
 import { fetchGateway } from '@/app/api/_lib/gateway';
 import { GET, POST } from './route';
 import { GET as GET_ONE, PATCH } from './[id]/route';
+import { POST as ADD_TASK } from './[id]/tasks/route';
+import { DELETE as DELETE_TASK, PATCH as PATCH_TASK } from './[id]/tasks/[taskId]/route';
 
 jest.mock('@/app/api/_lib/gateway', () => ({ fetchGateway: jest.fn() }));
 jest.mock('@/app/api/_lib/refresh', () => ({ tryRefreshToken: jest.fn() }));
@@ -73,5 +75,34 @@ describe('/api/home-plans', () => {
     expect((await PATCH(call('PATCH', {}), ctx)).status).toBe(400);
     expect((await PATCH(call('PATCH', { moveDate: '2027-02-30' }), ctx)).status).toBe(400);
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('/api/home-plans/[id]/tasks', () => {
+  const taskCtx = { params: Promise.resolve({ id: 'p1', taskId: 't/1' }) };
+
+  it('forwards an add, and rejects an empty or long title before the gateway', async () => {
+    mockFetch.mockResolvedValue(new Response(JSON.stringify({ id: 'p1' }), { status: 201 }));
+    expect((await ADD_TASK(call('POST', { title: 'Pack books' }), ctx)).status).toBe(201);
+    expect(mockFetch.mock.calls[0][0]).toBe('/property/home-plans/p%201/tasks');
+    expect((await ADD_TASK(call('POST', { title: '  ' }), ctx)).status).toBe(400);
+    expect((await ADD_TASK(call('POST', { title: 'x'.repeat(121) }), ctx)).status).toBe(400);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the 409 of the added-task cap through', async () => {
+    mockFetch.mockResolvedValue(
+      new Response(JSON.stringify({ error: { code: 'conflict' } }), { status: 409 }),
+    );
+    expect((await ADD_TASK(call('POST', { title: 'More' }), ctx)).status).toBe(409);
+  });
+
+  it('forwards a mark patch and a delete with the task id encoded', async () => {
+    mockFetch.mockResolvedValue(new Response(JSON.stringify({ id: 'p1' })));
+    expect((await PATCH_TASK(call('PATCH', { done: true }), taskCtx)).status).toBe(200);
+    expect(mockFetch.mock.calls[0][0]).toBe('/property/home-plans/p1/tasks/t%2F1');
+    expect((await PATCH_TASK(call('PATCH', {}), taskCtx)).status).toBe(400);
+    expect((await DELETE_TASK(call('DELETE'), taskCtx)).status).toBe(200);
+    expect(mockFetch.mock.calls[1][1].method).toBe('DELETE');
   });
 });
