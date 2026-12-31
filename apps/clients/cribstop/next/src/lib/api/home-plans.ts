@@ -35,11 +35,11 @@ async function call<T>(path: string, method: string, body?: unknown, signal?: Ab
 export const listHomePlans = (signal?: AbortSignal) =>
   call<HomePlanList>('/api/home-plans', 'GET', undefined, signal);
 
-export const createHomePlan = (request: HomePlanCreateRequest) =>
-  call<HomePlan>('/api/home-plans', 'POST', request);
-
 export const patchHomePlan = (id: string, patch: HomePlanPatchRequest) =>
   call<HomePlan>(`/api/home-plans/${encodeURIComponent(id)}`, 'PATCH', patch);
+
+export const createHomePlan = (request: HomePlanCreateRequest) =>
+  call<HomePlan>('/api/home-plans', 'POST', request);
 
 export const addHomePlanTask = (id: string, task: HomePlanTaskCreateRequest) =>
   call<HomePlan>(`/api/home-plans/${encodeURIComponent(id)}/tasks`, 'POST', task);

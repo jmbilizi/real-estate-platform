@@ -1,41 +1,83 @@
 'use client';
 
+import { useRef, useState } from 'react';
 import type { HomePlan, HomePlanStage, SavedHome } from '@cribstop/property-contracts';
-import HomePlanTasks, { STAGE_LABEL, type TaskActions } from '@/components/HomePlanTasks';
 import { HOME_PLAN_STAGES } from '@cribstop/property-contracts';
+
+/** Display names of the stages. The enum is the contract's. A new stage fails the type here. */
+export const STAGE_LABEL: Record<HomePlanStage, string> = {
+  looking: 'Looking',
+  touring: 'Touring',
+  under_contract: 'Under contract',
+  moving: 'Moving',
+  settled: 'Settled',
+};
+
+/** The contract sets no range. A move date outside it is a typing slip. */
+export const MOVE_YEAR_MIN = 2020;
+export const MOVE_YEAR_MAX = 2100;
 
 export interface HomeLine {
   title: string;
+  /** True only when the Property API says the home no longer displays. */
   notShown: boolean;
 }
 
-export function homeLine(home: SavedHome | undefined): HomeLine {
-  if (!home) return { title: 'Home', notShown: true };
+/** The title of a saved home. It makes no claim about the listing. */
+export function savedTitle(home: SavedHome): string {
   const place = `${home.property.city}, ${home.property.state}`;
-  return {
-    title: home.property.address ? `${home.property.address}, ${place}` : place,
-    notShown: home.listing === null,
-  };
+  return home.property.address ? `${home.property.address}, ${place}` : place;
 }
+
+/** Done and open tasks, both over the tasks the user has not hidden. */
+export function taskCount(plan: HomePlan): string {
+  const visible = plan.tasks.filter((task) => !task.hidden);
+  if (visible.length === 0) return 'No tasks';
+  const done = visible.filter((task) => task.done).length;
+  return `${done} of ${visible.length} ${visible.length === 1 ? 'task' : 'tasks'} done`;
+}
+
+type Patch = { stage?: HomePlanStage | null; moveDate?: string | null };
 
 export default function HomePlanCard({
   plan,
   home,
   busy,
   onPatch,
-  actions,
 }: {
   plan: HomePlan;
   home: HomeLine;
   busy: boolean;
-  onPatch: (patch: { stage?: HomePlanStage | null; moveDate?: string | null }) => void;
-  actions: TaskActions;
+  onPatch: (patch: Patch) => void;
 }) {
   const { title, notShown } = home;
-  const done = plan.tasks.filter((task) => task.done).length;
-  const open = plan.tasks.filter((task) => !task.hidden).length;
+  const [dateError, setDateError] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  // Controls stay enabled while a change saves, so focus stays. A second change is ignored.
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const send = (patch: Patch) => {
+    if (!busyRef.current) onPatch(patch);
+  };
+  const saveDate = (input: HTMLInputElement) => {
+    // A half-typed date reads as '' with badInput. It must not clear the saved date.
+    if (input.validity.badInput) return;
+    const value = input.value;
+    if (value === (plan.moveDate ?? '')) {
+      setDraft(null);
+      return;
+    }
+    const year = Number(value.slice(0, 4));
+    if (value !== '' && (year < MOVE_YEAR_MIN || year > MOVE_YEAR_MAX)) {
+      setDateError(true);
+      return;
+    }
+    setDateError(false);
+    setDraft(null);
+    send({ moveDate: value === '' ? null : value });
+  };
   return (
-    <li className="rounded-2xl border border-surface-border bg-white p-4 sm:p-5">
+    <li className="rounded-2xl border border-surface-border bg-white p-4 sm:p-5" aria-busy={busy}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className="text-base font-semibold text-ink">{title}</h2>
         <span className="text-xs font-medium uppercase tracking-wide text-ink-muted">
@@ -43,23 +85,21 @@ export default function HomePlanCard({
         </span>
       </div>
       {notShown && <p className="mt-1 text-sm text-ink-muted">This listing is no longer shown</p>}
-      <p className="mt-1 text-sm text-ink-muted">
-        {done} of {open} tasks done
-      </p>
+      <p className="mt-1 text-sm text-ink-muted">{taskCount(plan)}</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="block text-sm font-medium text-ink">
           Stage
           <select
+            aria-label={`Stage, ${title}`}
             value={plan.stageSetByUser ? plan.stage : ''}
-            disabled={busy}
             onChange={(event) =>
-              onPatch({
+              send({
                 stage: event.target.value === '' ? null : (event.target.value as HomePlanStage),
               })
             }
             className="mt-1 block min-h-11 w-full rounded-lg border border-surface-border bg-white px-3 text-sm"
           >
-            <option value="">{`Automatic (${STAGE_LABEL[plan.stage]})`}</option>
+            <option value="">{`Not set (shown as ${STAGE_LABEL[plan.stage]})`}</option>
             {HOME_PLAN_STAGES.map((stage) => (
               <option key={stage} value={stage}>
                 {STAGE_LABEL[stage]}
@@ -71,14 +111,27 @@ export default function HomePlanCard({
           Move date
           <input
             type="date"
-            value={plan.moveDate ?? ''}
-            disabled={busy}
-            onChange={(event) => onPatch({ moveDate: event.target.value || null })}
+            aria-label={`Move date, ${title}`}
+            aria-invalid={dateError}
+            min={`${MOVE_YEAR_MIN}-01-01`}
+            max={`${MOVE_YEAR_MAX}-12-31`}
+            value={draft ?? plan.moveDate ?? ''}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              // A picked day is a plain event and saves now. Typed digits save on blur.
+              const typed = event.nativeEvent instanceof InputEvent;
+              if (!typed) saveDate(event.target);
+            }}
+            onBlur={(event) => saveDate(event.target)}
             className="mt-1 block min-h-11 w-full rounded-lg border border-surface-border bg-white px-3 text-sm"
           />
+          {dateError && (
+            <span role="alert" className="mt-1 block text-sm font-normal text-ink">
+              {`Pick a date from ${MOVE_YEAR_MIN} to ${MOVE_YEAR_MAX}.`}
+            </span>
+          )}
         </label>
       </div>
-      <HomePlanTasks plan={plan} busy={busy} actions={actions} />
     </li>
   );
 }

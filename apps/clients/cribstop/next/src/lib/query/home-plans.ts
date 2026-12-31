@@ -1,4 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
+import { getHomeLine } from '@/lib/api/home-line';
 import { listHomePlans } from '@/lib/api/home-plans';
 import { getMyRequests } from '@/lib/api/requests';
 import { listAllSavedHomes } from '@/lib/api/saved-homes';
@@ -28,7 +29,16 @@ export function planHomesOptions(account: string) {
   });
 }
 
-/** The first page of the account's requests. A request names a home a plan can start from. */
+/** Public data keyed on the home. The cache clears when the account changes. */
+export function homeLineOptions(homeId: string) {
+  return queryOptions({
+    queryKey: ['home-line', homeId] as const,
+    queryFn: ({ signal }) => getHomeLine(homeId, signal),
+    staleTime: 60_000,
+  });
+}
+
+/** The first page of the account's requests (20). A request names a home a plan can start from. */
 export function planRequestsOptions(account: string) {
   return queryOptions({
     queryKey: [...planKeys.list(account), 'requests'] as const,
