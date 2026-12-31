@@ -58,3 +58,20 @@ export const feedResponseSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 export type FeedResponse = z.infer<typeof feedResponseSchema>;
+
+export const homePostSchema = postSchema.extend({
+  group: z.object({ groupKey: z.string(), kind: groupKindSchema, name: z.string() }),
+});
+export type HomePost = z.infer<typeof homePostSchema>;
+
+/**
+ * The cursor holds the `lastActivityAt` and the id of the last post of the page. The next page
+ * holds the posts that sort after it. A reply moves its post to the top of the list. A post that
+ * a page already gave is not repeated on a later page of the same pass. A post that moves up
+ * before its page is read is missing from that pass, and the next first page shows it at the top.
+ */
+export const homeFeedResponseSchema = z.object({
+  posts: z.array(homePostSchema),
+  nextCursor: z.string().nullable(),
+});
+export type HomeFeedResponse = z.infer<typeof homeFeedResponseSchema>;

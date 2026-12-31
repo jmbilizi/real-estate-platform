@@ -11,6 +11,7 @@ import {
   feedResponseSchema,
   groupDetailSchema,
   groupsResponseSchema,
+  homeFeedResponseSchema,
   joinGroupRequestSchema,
   memberResponseSchema,
   postSchema,
@@ -158,6 +159,24 @@ export function toOpenApiDocument(): OpenApiDocument {
           summary: 'Leaves a group.',
           parameters: [GROUP_KEY],
           responses: { '204': { description: 'The account left the group.' }, ...ERRORS },
+        },
+      },
+      '/connect/feed': {
+        get: {
+          summary:
+            'The posts of the groups that the caller joined, newest activity first, with no ranking. The group query narrows it to one joined group. A group that the caller did not join gives 404. A reply moves its post to the top, so a post that moves during a pass is not repeated.',
+          parameters: [
+            { name: 'group', in: 'query', schema: { type: 'string' } },
+            { name: 'cursor', in: 'query', schema: { type: 'string' } },
+            { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 50 } },
+          ],
+          responses: {
+            '200': json('HomeFeedResponse'),
+            '400': ERRORS['400'],
+            '401': ERRORS['401'],
+            '404': ERRORS['404'],
+            '503': ERRORS['503'],
+          },
         },
       },
       '/connect/groups/{groupKey}/posts': {
@@ -399,6 +418,7 @@ export function toOpenApiDocument(): OpenApiDocument {
         RepliesResponse: schema(repliesResponseSchema),
         CreateReplyRequest: schema(createReplyRequestSchema),
         FeedResponse: schema(feedResponseSchema),
+        HomeFeedResponse: schema(homeFeedResponseSchema),
         CreatePostRequest: schema(createPostRequestSchema),
         EditPostRequest: schema(editPostRequestSchema),
       },

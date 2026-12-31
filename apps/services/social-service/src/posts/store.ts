@@ -55,7 +55,7 @@ export interface PostsStore {
   remove(accountId: string, postId: string): Promise<boolean>;
 }
 
-interface PostRow {
+export interface PostRow {
   id: string;
   topic: string;
   topic_name: string;
@@ -77,14 +77,25 @@ interface PostRow {
 const TS = (column: string): string =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
-const COLUMNS = `p.id, p.topic, t.name AS topic_name, p.title, p.body, m.public_name AS author_name,
+export const COLUMNS = `p.id, p.topic, t.name AS topic_name, p.title, p.body, m.public_name AS author_name,
   ${TS('p.created_at')} AS created_at, ${TS('p.edited_at')} AS edited_at,
   ${TS('p.last_activity_at')} AS activity, (p.author_id = $1) AS mine, p.deleted_at IS NOT NULL AS removed,
   (SELECT count(*)::int FROM connect.replies r
     WHERE r.post_id = p.id AND r.deleted_at IS NULL AND ${shownToAll('r')}) AS reply_count,
   p.review_state = 'removed' AS staff_removed, ${REVIEW_COLUMNS('p')}`;
 
-const toPost = (row: PostRow): Post => ({
+/**
+ * Which posts a feed lists, for the viewer `$1` and the cursor `$3`, `$4`. The group feed and the
+ * home feed share it. A removed post shows only when it has replies, or to its author.
+ */
+export const LISTED = `${visibleTo('p', '$1')}
+  AND (p.deleted_at IS NULL
+       OR (p.review_state = 'removed' AND p.author_id = $1) OR EXISTS (
+        SELECT 1 FROM connect.replies r
+         WHERE r.post_id = p.id AND r.deleted_at IS NULL AND ${shownToAll('r')}))
+  AND ($3::timestamptz IS NULL OR (p.last_activity_at, p.id) < ($3::timestamptz, $4::uuid))`;
+
+export const toPost = (row: PostRow): Post => ({
   id: row.id,
   topic: { slug: row.topic, name: row.topic_name },
   title: row.removed
@@ -103,7 +114,7 @@ const toPost = (row: PostRow): Post => ({
   removed: row.removed,
 });
 
-const encodeCursor = (row: PostRow): string =>
+export const encodeCursor = (row: PostRow): string =>
   Buffer.from(JSON.stringify([row.activity, row.id])).toString('base64url');
 
 const CURSOR_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
@@ -190,13 +201,7 @@ export function createPostsStore(pool: Queryable): PostsStore {
         `SELECT ${COLUMNS}
            FROM connect.posts p JOIN connect.topics t ON t.slug = p.topic
         LEFT JOIN connect.members m ON m.account_id = p.author_id
-          WHERE p.group_key = $2 AND ${visibleTo('p', '$1')}
-            AND (p.deleted_at IS NULL
-                 OR (p.review_state = 'removed' AND p.author_id = $1) OR EXISTS (
-                  SELECT 1 FROM connect.replies r
-                   WHERE r.post_id = p.id AND r.deleted_at IS NULL AND ${shownToAll('r')}))
-            AND ($3::timestamptz IS NULL
-                 OR (p.last_activity_at, p.id) < ($3::timestamptz, $4::uuid))
+          WHERE p.group_key = $2 AND ${LISTED}
           ORDER BY p.last_activity_at DESC, p.id DESC
           LIMIT $5`,
         [viewer, groupKey, at?.[0] ?? null, at?.[1] ?? null, limit + 1],
