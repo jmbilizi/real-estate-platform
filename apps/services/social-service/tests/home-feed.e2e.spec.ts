@@ -132,6 +132,30 @@ describe('home feed', () => {
     expect((await app.get('/connect/feed?cursor=garbage')).status).toBe(400);
   });
 
+  it.each([
+    '2026-13-45T25:61:61.000000Z',
+    '2026-13-01T00:00:00.000000Z',
+    '2026-02-30T00:00:00.000000Z',
+    '0000-01-01T00:00:00.000000Z',
+  ])('gives 400, not 500, for the cursor time %s, here and in the group feed', async (time) => {
+    const cursor = Buffer.from(
+      JSON.stringify([time, '0190a000-0000-7000-8000-0000000000aa']),
+    ).toString('base64url');
+    expect((await app.get(`/connect/feed?cursor=${cursor}`)).status).toBe(400);
+    expect((await app.get(`/connect/groups/${A}/posts?cursor=${cursor}`)).status).toBe(400);
+  });
+
+  it('keeps the microseconds of a cursor that it issued', async () => {
+    await post(A, 'p1', 1);
+    await post(A, 'p2', 2);
+    const first = await app.get('/connect/feed?limit=1');
+    const [time] = JSON.parse(Buffer.from(first.body.nextCursor, 'base64url').toString());
+    expect(time).toMatch(/\.\d{6}Z$/);
+    expect(titles(await app.get(`/connect/feed?limit=1&cursor=${first.body.nextCursor}`))).toEqual([
+      'p2',
+    ]);
+  });
+
   it('shows a held post to its author only', async () => {
     await post(A, 'held', 1, { state: 'under_review' });
     await post(A, 'shown', 2);

@@ -120,6 +120,19 @@ export const encodeCursor = (row: PostRow): string =>
 const CURSOR_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 const CURSOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * True for a time that exists. A date that JavaScript rolls over (30 February) fails the round
+ * trip. Year 0000 does not exist in Postgres. The microseconds stay in the original text.
+ */
+const isRealTime = (text: string): boolean => {
+  const millis = new Date(text.slice(0, 23) + 'Z');
+  return (
+    !Number.isNaN(millis.getTime()) &&
+    text.slice(0, 4) !== '0000' &&
+    millis.toISOString().slice(0, 23) === text.slice(0, 23)
+  );
+};
+
 /** Null for a cursor that this store did not issue. */
 export function decodeCursor(cursor: string): [string, string] | null {
   try {
@@ -129,6 +142,7 @@ export function decodeCursor(cursor: string): [string, string] | null {
     return typeof activity === 'string' &&
       typeof id === 'string' &&
       CURSOR_TIME.test(activity) &&
+      isRealTime(activity) &&
       CURSOR_ID.test(id)
       ? [activity, id]
       : null;
