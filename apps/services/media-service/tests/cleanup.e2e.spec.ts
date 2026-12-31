@@ -13,6 +13,9 @@ const KEY = 'k'.repeat(40);
 const noSleep = async (): Promise<void> => undefined;
 const CONFIG = { unfinishedSeconds: 86400, rejectedSeconds: 3600, intervalSeconds: 60 };
 
+// The 503 test waits for the real retry delays of three failing rows.
+jest.setTimeout(30_000);
+
 describe('clean-up and erasure', () => {
   const pool = createPool();
   let s3: FakeS3;
