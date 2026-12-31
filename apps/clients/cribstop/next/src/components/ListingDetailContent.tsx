@@ -44,6 +44,7 @@ import { shareOrigin } from '@/lib/site-origin';
 import { useQuery } from '@tanstack/react-query';
 import { nearbyListingsOptions } from '@/lib/query/listings';
 import type { ListingDetailView } from '@/lib/api/listings';
+import ConnectPlaceLink from '@/components/listing/ConnectPlaceLink';
 import { useApp } from '@/lib/context';
 import { useToast } from '@/lib/useToast';
 import { useRecordRecentlyViewed } from '@/lib/useRecordRecentlyViewed';
@@ -621,6 +622,7 @@ export default function ListingDetailContent({
             This information is for personal, non-commercial use. Some properties may no longer be
             available.
           </p>
+          <ConnectPlaceLink listing={listing} />
         </footer>
       </div>
       {/* end body wrapper */}

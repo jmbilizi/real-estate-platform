@@ -986,6 +986,7 @@ exports[`toOpenApiDocument matches the committed golden document 1`] = `
                   "share_open",
                   "tour_cta",
                   "contact_cta",
+                  "connect_place_link",
                 ],
                 "type": "string",
               },
