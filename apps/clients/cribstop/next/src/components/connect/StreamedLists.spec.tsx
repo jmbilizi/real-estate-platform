@@ -6,6 +6,7 @@ import { CityNeighborhoods, IndexLists } from './StreamedLists';
 jest.mock('next/navigation', () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
 jest.mock('@/lib/connect/load', () => ({
   INDEX_NEIGHBORHOODS_MAX: 24,
+  INDEX_CITY_COUNT_MAX: 8,
   loadCityNeighborhoods: jest.fn(),
   loadConnectIndex: jest.fn(),
   loadFreshness: jest.fn(),
@@ -69,7 +70,10 @@ describe('streamed place lists (#1076)', () => {
       '/connect/alexandria-va',
     );
     expect(within(cities).getByText('80 active listings')).toBeInTheDocument();
-    expect(screen.getAllByText(/Highest count first, then by name/)).toHaveLength(2);
+    expect(
+      screen.getByText(/^Up to 8 cities that hold the largest neighborhoods/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Up to 24 neighborhoods/)).toBeInTheDocument();
     expect(screen.getAllByText(/as of Dec 29, 2026/)).toHaveLength(2);
   });
 
@@ -92,8 +96,7 @@ describe('streamed place lists (#1076)', () => {
     });
     render(await IndexLists());
     expect(screen.queryByText(/active listings$/)).toBeNull();
-    expect(screen.getByText(/Shows up to 24 neighborhoods/)).toBeInTheDocument();
-    expect(screen.getByText(/feed date is unavailable/)).toBeInTheDocument();
+    expect(screen.getByText(/^Up to 8 cities/)).toHaveTextContent(/feed date is unavailable/);
   });
 
   it('does not throw when a read rejects', async () => {

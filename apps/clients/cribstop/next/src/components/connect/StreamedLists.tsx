@@ -86,20 +86,20 @@ export async function IndexLists() {
   const counts = asOf
     ? `Counts are active listings as of ${asOf}, homes for sale and rentals together.`
     : 'The feed date is unavailable, so no counts show.';
-  const cap = `Shows up to ${INDEX_NEIGHBORHOODS_MAX} neighborhoods in ${BRAND.licensedStates} with the most active listings, and up to ${INDEX_CITY_COUNT_MAX} cities that hold large neighborhoods. Use Find a place for any other place.`;
-  const note = `Highest count first, then by name. ${cap} ${counts}`;
+  const cityNote = `Up to ${INDEX_CITY_COUNT_MAX} cities that hold the largest neighborhoods, highest count first. Use Find a place for any other city. ${counts}`;
+  const neighborhoodNote = `Up to ${INDEX_NEIGHBORHOODS_MAX} neighborhoods in ${BRAND.licensedStates} with the most active listings, highest count first. ${counts}`;
   return (
     <>
       <PlaceLinkList
         heading="Cities"
-        note={note}
+        note={cityNote}
         links={index.cities}
         navLabel="Cities"
         showCounts={freshness !== null}
       />
       <PlaceLinkList
         heading="Neighborhoods"
-        note={note}
+        note={neighborhoodNote}
         links={index.neighborhoods}
         navLabel="Neighborhoods"
         showCounts={freshness !== null}
