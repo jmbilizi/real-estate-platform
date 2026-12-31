@@ -1,6 +1,15 @@
 import { Suspense } from 'react';
 import { NEIGHBORHOODS_MIN_COUNT_DEFAULT } from '@cribstop/property-contracts';
-import { loadCityNeighborhoods, loadFreshness, type PlaceLinks } from '@/lib/connect/load';
+import {
+  type ConnectIndex,
+  INDEX_CITY_COUNT_MAX,
+  INDEX_NEIGHBORHOODS_MAX,
+  loadCityNeighborhoods,
+  loadConnectIndex,
+  loadFreshness,
+  type PlaceLinks,
+} from '@/lib/connect/load';
+import { BRAND } from '@/lib/brand';
 import { timeZoneForState } from '@/lib/time-zone';
 import { formatDate } from '@/lib/format';
 import type { Place } from '@/lib/connect/place';
@@ -51,6 +60,58 @@ export function CityNeighborhoodsSlot({ place }: { place: Place }) {
   return (
     <Suspense fallback={<ListSkeleton label="neighborhoods" />}>
       <CityNeighborhoods place={place} />
+    </Suspense>
+  );
+}
+
+export async function IndexLists() {
+  const [index, freshness] = await Promise.all([
+    loadConnectIndex().catch(
+      (): ConnectIndex => ({ neighborhoods: { status: 'failed' }, cities: { status: 'failed' } }),
+    ),
+    loadFreshness().catch(() => null),
+  ]);
+  // Both lists come from one read. One failure shows one retry card.
+  if (index.cities.status === 'failed' && index.neighborhoods.status === 'failed') {
+    return (
+      <PlaceLinkList
+        heading="Cities and neighborhoods"
+        note=""
+        links={{ status: 'failed' }}
+        navLabel="Places"
+      />
+    );
+  }
+  const asOf = freshness ? formatDate(freshness.asOf) : null;
+  const counts = asOf
+    ? `Counts are active listings as of ${asOf}, homes for sale and rentals together.`
+    : 'The feed date is unavailable, so no counts show.';
+  const cityNote = `Up to ${INDEX_CITY_COUNT_MAX} cities that hold the largest neighborhoods, highest count first. Use Find a place for any other city. ${counts}`;
+  const neighborhoodNote = `Up to ${INDEX_NEIGHBORHOODS_MAX} neighborhoods in ${BRAND.licensedStates} with the most active listings, highest count first. ${counts}`;
+  return (
+    <>
+      <PlaceLinkList
+        heading="Cities"
+        note={cityNote}
+        links={index.cities}
+        navLabel="Cities"
+        showCounts={freshness !== null}
+      />
+      <PlaceLinkList
+        heading="Neighborhoods"
+        note={neighborhoodNote}
+        links={index.neighborhoods}
+        navLabel="Neighborhoods"
+        showCounts={freshness !== null}
+      />
+    </>
+  );
+}
+
+export function IndexListsSlot() {
+  return (
+    <Suspense fallback={<ListSkeleton label="places" />}>
+      <IndexLists />
     </Suspense>
   );
 }

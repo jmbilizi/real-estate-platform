@@ -9,6 +9,7 @@ import {
   slugify,
   suggestResponseSchema,
 } from '@cribstop/property-contracts';
+import { BRAND } from '@/lib/brand';
 import { clientIpOf, proxyListingsRead } from '@/app/api/_lib/listings-gateway';
 import {
   cityPlace,
@@ -277,4 +278,66 @@ export async function loadCityNeighborhoods(
     .map((row) => toNeighborhoodLink(row, false))
     .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.name.localeCompare(b.name));
   return { status: 'ok', links };
+}
+
+/** How many cities the index page reads a count for. */
+export const INDEX_CITY_COUNT_MAX = 8;
+export const INDEX_NEIGHBORHOODS_MAX = 24;
+
+export interface ConnectIndex {
+  readonly neighborhoods: PlaceLinks;
+  readonly cities: PlaceLinks;
+}
+
+/**
+ * The places on `/connect`, in the licensed states only, as on the home page. One read per state,
+ * because the API takes one state. The cities are the cities of the largest neighborhoods. Each city count is its own exact read, so a city
+ * count is never a sum of neighborhood counts.
+ */
+export async function loadConnectIndex(read: Read = gatewayRead): Promise<ConnectIndex> {
+  const perState = await Promise.all(
+    BRAND.licensedStateCodes.map((state) =>
+      readNeighborhoods(read, new URLSearchParams({ state, limit: String(NEIGHBORHOOD_PAGE) })),
+    ),
+  );
+  if (perState.includes(null))
+    return { neighborhoods: { status: 'failed' }, cities: { status: 'failed' } };
+  const rows = perState
+    .flatMap((found) => found?.rows ?? [])
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+
+  const neighborhoods = rows
+    .slice(0, INDEX_NEIGHBORHOODS_MAX)
+    .map((row) => toNeighborhoodLink(row, true));
+  const seen = new Map<string, { city: string; state: string }>();
+  for (const row of rows) {
+    const key = `${row.state}|${row.city}`.toLowerCase();
+    if (!seen.has(key)) seen.set(key, { city: row.city, state: row.state });
+  }
+  const candidates = [...seen.values()].slice(0, INDEX_CITY_COUNT_MAX);
+  const counted = await Promise.all(
+    candidates.map(async ({ city, state }) => {
+      const envelope = asEnvelope(
+        await read(
+          '/',
+          new URLSearchParams({ city, state, status: 'Active', page: '1', pageSize: '1' }),
+        ),
+      );
+      const place = cityPlace(city, state);
+      return {
+        name: place.label,
+        detail: null,
+        count: envelope?.total ?? null,
+        path: place.path,
+        key: place.key,
+      };
+    }),
+  );
+  const cities = [...counted].sort(
+    (a, b) => (b.count ?? -1) - (a.count ?? -1) || a.name.localeCompare(b.name),
+  );
+  return {
+    neighborhoods: { status: 'ok', links: neighborhoods },
+    cities: { status: 'ok', links: cities },
+  };
 }

@@ -8,6 +8,7 @@ jest.mock('@/app/api/_lib/listings-gateway', () => ({
 
 import {
   loadCityNeighborhoods,
+  loadConnectIndex,
   loadFreshness,
   loadPlaceRows,
   type Read,
@@ -144,6 +145,46 @@ describe('loadFreshness', () => {
       })),
     ).toBeNull();
     expect(await loadFreshness(async () => null)).toBeNull();
+  });
+});
+
+describe('loadConnectIndex', () => {
+  it('orders neighborhoods by count then name and reads each city count', async () => {
+    const read: Read = async (path, q) => {
+      if (path === '/neighborhoods') {
+        const all = [row('B', 5), row('A', 5), row('C', 9, 'Bethesda', 'MD')];
+        const rows = all.filter((r) => r.state === q.get('state'));
+        return { results: rows, total: rows.length };
+      }
+      return envelope([], q.get('city') === 'Bethesda' ? 30 : 80);
+    };
+    const index = await loadConnectIndex(read);
+    expect(
+      index.neighborhoods.status === 'ok' && index.neighborhoods.links.map((l) => l.name),
+    ).toEqual(['C', 'A', 'B']);
+    expect(
+      index.cities.status === 'ok' && index.cities.links.map((l) => [l.name, l.count]),
+    ).toEqual([
+      ['Alexandria, VA', 80],
+      ['Bethesda, MD', 30],
+    ]);
+  });
+
+  it('asks for the licensed states only, and fails when one of them fails', async () => {
+    const states: (string | null)[] = [];
+    const index = await loadConnectIndex(async (path, q) => {
+      if (path !== '/neighborhoods') return envelope([], 1);
+      states.push(q.get('state'));
+      return q.get('state') === 'VA' ? null : { results: [], total: 0 };
+    });
+    expect(states).toEqual(['MD', 'DC', 'VA']);
+    expect(index.neighborhoods).toEqual({ status: 'failed' });
+  });
+
+  it('reports a failed read, not an empty list', async () => {
+    const index = await loadConnectIndex(async () => null);
+    expect(index.neighborhoods).toEqual({ status: 'failed' });
+    expect(index.cities).toEqual({ status: 'failed' });
   });
 });
 
