@@ -6,6 +6,39 @@ export interface Queryable {
   query(sql: string, values?: unknown[]): Promise<{ rows: unknown[] }>;
 }
 
+interface Connectable extends Queryable {
+  connect(): Promise<Queryable & { release(): void }>;
+}
+
+/**
+ * Runs `work` in a transaction that holds one lock per account. A second request of the same
+ * account waits, then reads the rows that the first one wrote. Without the lock, parallel
+ * requests all count the same rows and all pass a limit. A pool without `connect` (a test fake)
+ * runs `work` with no transaction.
+ */
+export async function withAccountLock<T>(
+  pool: Queryable,
+  accountId: string,
+  work: (db: Queryable) => Promise<T>,
+): Promise<T> {
+  if (!('connect' in pool)) return work(pool);
+  const client = await (pool as Connectable).connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+      `media:${accountId}`,
+    ]);
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is not set. See .env.example.`);

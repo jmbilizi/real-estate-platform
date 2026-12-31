@@ -22,7 +22,7 @@ export interface CreateAppOptions {
   internalKey?: () => string | undefined;
   readyTimeoutMs?: number;
   introspection?: IntrospectionClient;
-  /** Defaults to `MEDIA_S3_*`. Null means no storage: upload routes answer 503. */
+  /** Defaults to `MEDIA_STORAGE_*`. Null means no storage: upload routes answer 503. */
   storage?: Storage | null;
   limits?: UploadLimits;
   /** Defaults to a queue that runs `checkFile`. Tests pass their own to wait for it. */
