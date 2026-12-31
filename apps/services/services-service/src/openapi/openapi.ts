@@ -16,6 +16,7 @@ import {
   ownerProviderSchema,
   providerInputSchema,
   publicCategoryListSchema,
+  publicServiceSchema,
   searchPageSchema,
   staffCategoryListSchema,
   staffCategorySchema,
@@ -419,6 +420,16 @@ export function toOpenApiDocument(): OpenApiDocument {
           },
         },
       },
+      '/services/listings/{id}': {
+        get: {
+          summary: 'One public service. Approved versions only. A hidden service gives 404.',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': json('PublicService'),
+            '404': error('The service does not exist or it is not public.'),
+          },
+        },
+      },
     },
     components: {
       schemas: {
@@ -443,6 +454,7 @@ export function toOpenApiDocument(): OpenApiDocument {
         StaffListingQueue: schema(staffListingQueueSchema),
         StaffListing: schema(staffListingSchema),
         SearchPage: schema(searchPageSchema),
+        PublicService: schema(publicServiceSchema),
         OwnerListing: schema(ownerListingSchema),
         OwnerListingList: schema(ownerListingListSchema),
         OwnerCredentialList: schema(ownerCredentialListSchema),
