@@ -3,6 +3,7 @@ import { NOT_FOUND_BODY } from '@services/contracts';
 import { createAccountErasureRouter } from './account-erasure/routes';
 import { createCategoryRouter } from './categories/routes';
 import { createListingRouter } from './listings/routes';
+import { createSearchRouter } from './search/routes';
 import { createStaffListingRouter } from './listings/staff-routes';
 import { createProviderRouter } from './providers/routes';
 import { createStaffProviderRouter } from './providers/staff-routes';
@@ -73,6 +74,7 @@ export function createApp(options: CreateAppOptions): Express {
   app.use(createStaffProviderRouter({ pool, introspection }));
   app.use(createListingRouter({ pool, introspection }));
   app.use(createStaffListingRouter({ pool, introspection }));
+  app.use(createSearchRouter({ pool }));
 
   app.use((_req, res) => {
     res.status(404).json(NOT_FOUND_BODY);
