@@ -3,12 +3,13 @@ import { notFound } from 'next/navigation';
 import { BRAND } from '@/lib/brand';
 import { publishableOrigin } from '@/lib/publishable-origin';
 import PlaceView, { PlaceError } from '@/components/connect/PlaceView';
+import { CityNeighborhoodsSlot } from '@/components/connect/StreamedLists';
 import { placeDescription, placeTitle } from './copy';
 import { loadPlaceRows } from './load';
 import { freshness, resolveRoute } from './page-data';
 
-export async function placeMetadata(city: string): Promise<Metadata> {
-  const resolved = await resolveRoute(city);
+export async function placeMetadata(city: string, neighborhood?: string): Promise<Metadata> {
+  const resolved = await resolveRoute(city, neighborhood);
   if (resolved.status !== 'found') {
     return { title: `${BRAND.brokerage} — ${BRAND.titleSuffix}`, robots: { index: false } };
   }
@@ -28,11 +29,19 @@ export async function placeMetadata(city: string): Promise<Metadata> {
   };
 }
 
-export async function PlaceRoute({ city }: { city: string }) {
-  const resolved = await resolveRoute(city);
+export async function PlaceRoute({ city, neighborhood }: { city: string; neighborhood?: string }) {
+  const resolved = await resolveRoute(city, neighborhood);
   if (resolved.status === 'not-found') notFound();
   if (resolved.status === 'error') return <PlaceError />;
   const { place, activeCount } = resolved;
   const [rows, fresh] = await Promise.all([loadPlaceRows(place), freshness()]);
-  return <PlaceView place={place} activeCount={activeCount} freshness={fresh} rows={rows} />;
+  return (
+    <PlaceView
+      place={place}
+      activeCount={activeCount}
+      freshness={fresh}
+      rows={rows}
+      neighborhoodsSlot={place.kind === 'city' ? <CityNeighborhoodsSlot place={place} /> : null}
+    />
+  );
 }

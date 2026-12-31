@@ -1016,6 +1016,10 @@ time.
   centroids and the photos come from that one read. A live-status request needs only
   `idx_listings_live_cards` and the collapse probes. Do not add a lookup that scans the cards once
   per group. A live text search here finds its cards in the text indexes, as the list does.
+- `GET /listings/cities` (#1264, `cities.ts`) counts cities from `idx_listings_live_cards` with the
+  default status filter and the collapse, so a count equals the `total` of a default search of that
+  city. Keep it equal: a change to the default filter of `GET /listings` changes this read too.
+  `tests/listings-cities.e2e.spec.ts` compares the two.
 - Not covered, so still slow on a cold cache: a neighborhoods read of sold records, sold with text,
   `amenities`, `bounds`, `boundary`, `area` and `officeKey`. They read the heap. A sold search with
   no place, or with a city and no state, reads the whole sold index. A search that matches most live
